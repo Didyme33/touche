@@ -1,0 +1,191 @@
+package com.didyme.touche.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.widget.RadioGroup
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import com.didyme.touche.BuildConfig
+import com.didyme.touche.R
+import com.didyme.touche.bench.Bench
+import com.didyme.touche.ime.Prefs
+import java.util.Locale
+
+/** L'app : activer le clavier, le régler, et lire le banc de fluidité. */
+class SettingsActivity : Activity() {
+
+    private lateinit var prefs: Prefs
+    private lateinit var report: TextView
+    private val refresh = object : Runnable {
+        override fun run() {
+            report.text = buildReport()
+            report.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+        prefs = Prefs(this)
+        report = findViewById(R.id.report)
+
+        findViewById<TextView>(R.id.subtitle).text = "Clavier hors ligne · version ${BuildConfig.VERSION_NAME}"
+        findViewById<TextView>(R.id.enable).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+        findViewById<TextView>(R.id.pick).setOnClickListener {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        }
+
+        bindSwitch(R.id.vibrate, prefs.vibrate) { prefs.vibrate = it }
+        bindSwitch(R.id.sound, prefs.sound) { prefs.sound = it }
+        bindSwitch(R.id.autoCaps, prefs.autoCaps) { prefs.autoCaps = it }
+        bindSwitch(R.id.preview, prefs.preview) { prefs.preview = it }
+
+        val heightLabel = findViewById<TextView>(R.id.heightLabel)
+        val height = findViewById<SeekBar>(R.id.height)
+        height.max = Prefs.KEY_HEIGHT_MAX - Prefs.KEY_HEIGHT_MIN
+        height.progress = prefs.keyHeightDp - Prefs.KEY_HEIGHT_MIN
+        heightLabel.text = "Hauteur des touches : ${prefs.keyHeightDp} dp"
+        height.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                heightLabel.text = "Hauteur des touches : ${p + Prefs.KEY_HEIGHT_MIN} dp"
+            }
+            override fun onStartTrackingTouch(s: SeekBar) {}
+            override fun onStopTrackingTouch(s: SeekBar) { prefs.keyHeightDp = s.progress + Prefs.KEY_HEIGHT_MIN }
+        })
+
+        val theme = findViewById<RadioGroup>(R.id.theme)
+        theme.check(
+            when (prefs.theme) {
+                Prefs.THEME_LIGHT -> R.id.themeLight
+                Prefs.THEME_DARK -> R.id.themeDark
+                else -> R.id.themeSystem
+            }
+        )
+        theme.setOnCheckedChangeListener { _, id ->
+            prefs.theme = when (id) {
+                R.id.themeLight -> Prefs.THEME_LIGHT
+                R.id.themeDark -> Prefs.THEME_DARK
+                else -> Prefs.THEME_SYSTEM
+            }
+        }
+
+        findViewById<TextView>(R.id.copy).setOnClickListener {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Rapport Touche", buildReport()))
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Rapport copié", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<TextView>(R.id.clear).setOnClickListener {
+            Bench.clear()
+            report.text = buildReport()
+        }
+        findViewById<TextView>(R.id.privacy).text = privacyText()
+    }
+
+    private fun bindSwitch(id: Int, value: Boolean, set: (Boolean) -> Unit) {
+        val s = findViewById<Switch>(id)
+        s.isChecked = value
+        s.setOnCheckedChangeListener { _, v -> set(v) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateStatus()
+        report.post(refresh)
+    }
+
+    override fun onPause() {
+        report.removeCallbacks(refresh)
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Au retour du sélecteur de clavier, qui ne met pas l'activité en pause.
+        if (hasFocus) updateStatus()
+    }
+
+    private fun isEnabled(): Boolean =
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+            .enabledInputMethodList.any { it.packageName == packageName }
+
+    private fun isCurrent(): Boolean =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.startsWith("$packageName/") == true
+
+    private fun updateStatus() {
+        val enabled = isEnabled()
+        val current = isCurrent()
+        findViewById<TextView>(R.id.status).text = when {
+            current -> "✓ Touche est votre clavier actuel."
+            enabled -> "Touche est activé. Choisissez-le comme clavier actuel."
+            else -> "Touche n'est pas encore activé dans les réglages d'Android."
+        }
+        findViewById<TextView>(R.id.enable).visibility = if (enabled) TextView.GONE else TextView.VISIBLE
+        findViewById<TextView>(R.id.pick).visibility = if (current) TextView.GONE else TextView.VISIBLE
+    }
+
+    private fun hasNetworkPermission(): Boolean {
+        val requested = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+        return requested?.contains(Manifest.permission.INTERNET) == true ||
+            checkSelfPermission(Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun privacyText(): String {
+        val net = if (hasNetworkPermission()) "✗ Permission Réseau : PRÉSENTE (anomalie)" else "✓ Permission Réseau : absente"
+        return "$net\nCe que vous tapez ne quitte jamais le téléphone. Touche n'embarque aucune bibliothèque " +
+            "tierce : aucun service Google, aucune statistique d'usage."
+    }
+
+    private fun refreshRate(): Float {
+        val d = if (Build.VERSION.SDK_INT >= 30) display else {
+            @Suppress("DEPRECATION") windowManager.defaultDisplay
+        }
+        return d?.refreshRate ?: 60f
+    }
+
+    private fun buildReport(): String {
+        val hz = refreshRate()
+        val frameNs = (1e9 / hz).toLong()
+        val soc = if (Build.VERSION.SDK_INT >= 31) " (${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL})" else ""
+        val t2d = Bench.touchToDraw.sorted()
+        val frames = Bench.frames.sorted()
+        val open = Bench.open.sorted()
+        val p95 = if (t2d.isEmpty()) 0 else com.didyme.touche.bench.Samples.percentile(t2d, 95)
+        val p50open = if (open.isEmpty()) 0 else com.didyme.touche.bench.Samples.percentile(open, 50)
+        fun verdict(ok: Boolean, has: Boolean) = if (!has) "—" else if (ok) "✓" else "✗"
+        val jankPct = if (frames.isEmpty()) 0.0 else 100.0 * Bench.jankyFrames / frames.size
+        return buildString {
+            appendLine("Touche ${BuildConfig.VERSION_NAME} · rapport du banc")
+            appendLine("Appareil : ${Build.MANUFACTURER} ${Build.MODEL}$soc")
+            appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine(String.format(Locale.FRANCE, "Écran : %.0f Hz, soit %s ms par image", hz, Bench.ms(frameNs)))
+            appendLine("Touches ${prefs.keyHeightDp} dp · vibration ${oui(prefs.vibrate)} · son ${oui(prefs.sound)} · aperçu ${oui(prefs.preview)}")
+            appendLine(if (hasNetworkPermission()) "Permission Réseau : PRÉSENTE ✗" else "Permission Réseau : absente ✓")
+            appendLine()
+            appendLine(Bench.line("Toucher → dessin", Bench.touchToDraw))
+            appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs)} ms (une image) ${verdict(p95 <= frameNs, t2d.isNotEmpty())}")
+            appendLine(Bench.line("Traitement du toucher", Bench.touchHandling))
+            appendLine(Bench.line("Images du clavier", Bench.frames))
+            appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
+                Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))
+            appendLine(Bench.line("Ouverture du clavier", Bench.open))
+            appendLine("  cible : médiane < 150 ms ${verdict(p50open < 150_000_000, open.isNotEmpty())}")
+            val cold = Bench.coldStartNs
+            append(if (cold > 0) "Démarrage à froid du service → 1er dessin : ${Bench.ms(cold)} ms" else "Démarrage à froid : pas encore mesuré")
+        }
+    }
+
+    private fun oui(b: Boolean) = if (b) "oui" else "non"
+}

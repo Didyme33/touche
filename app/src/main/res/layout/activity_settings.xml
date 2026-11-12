@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingTop="20dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            style="@style/Touche.Title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name" />
+
+        <TextView
+            android:id="@+id/subtitle"
+            style="@style/Touche.Muted"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <!-- Activer -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Activer Touche" />
+            <TextView
+                android:id="@+id/status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/enable"
+                    style="@style/Touche.Button"
+                    android:text="Activer dans Android" />
+                <TextView
+                    android:id="@+id/pick"
+                    style="@style/Touche.Button.Outline"
+                    android:layout_marginStart="8dp"
+                    android:text="Choisir Touche" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Essayer + banc -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Banc de fluidité" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tapez vite pendant une minute, ici ou dans n'importe quelle app, puis copiez le rapport. Les mesures restent sur le téléphone." />
+            <EditText
+                android:id="@+id/tryField"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/field"
+                android:fontFamily="@font/atkinson_next"
+                android:gravity="top"
+                android:hint="Tapez ici…"
+                android:inputType="textMultiLine|textCapSentences"
+                android:minLines="3"
+                android:padding="12dp"
+                android:textColor="@color/ink"
+                android:textColorHint="@color/muted"
+                android:textSize="16sp" />
+            <TextView
+                android:id="@+id/report"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="monospace"
+                android:textIsSelectable="true"
+                android:textSize="11.5sp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/copy"
+                    style="@style/Touche.Button"
+                    android:text="Copier le rapport" />
+                <TextView
+                    android:id="@+id/clear"
+                    style="@style/Touche.Button.Outline"
+                    android:layout_marginStart="8dp"
+                    android:text="Effacer les mesures" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Réglages -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Réglages" />
+            <Switch
+                android:id="@+id/vibrate"
+                style="@style/Touche.Switch"
+                android:text="Vibration au toucher" />
+            <Switch
+                android:id="@+id/sound"
+                style="@style/Touche.Switch"
+                android:text="Son des touches" />
+            <Switch
+                android:id="@+id/autoCaps"
+                style="@style/Touche.Switch"
+                android:text="Majuscule en début de phrase" />
+            <Switch
+                android:id="@+id/preview"
+                style="@style/Touche.Switch"
+                android:text="Aperçu de la touche au-dessus du doigt" />
+            <TextView
+                android:id="@+id/heightLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" />
+            <SeekBar
+                android:id="@+id/height"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Thème du clavier" />
+            <RadioGroup
+                android:id="@+id/theme"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <RadioButton
+                    android:id="@+id/themeSystem"
+                    style="@style/Touche.Radio"
+                    android:text="Système" />
+                <RadioButton
+                    android:id="@+id/themeLight"
+                    style="@style/Touche.Radio"
+                    android:text="Clair" />
+                <RadioButton
+                    android:id="@+id/themeDark"
+                    style="@style/Touche.Radio"
+                    android:text="Sombre" />
+            </RadioGroup>
+        </LinearLayout>
+
+        <!-- Gestes -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Gestes" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• Appui long sur la virgule : réglages" />
+        </LinearLayout>
+
+        <!-- Confidentialité -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Confidentialité" />
+            <TextView
+                android:id="@+id/privacy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

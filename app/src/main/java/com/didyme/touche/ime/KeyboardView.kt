@@ -1,0 +1,566 @@
+package com.didyme.touche.ime
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.media.AudioManager
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import com.didyme.touche.R
+import com.didyme.touche.bench.Bench
+import com.didyme.touche.keyboard.Geometry
+import com.didyme.touche.keyboard.KeyType
+import com.didyme.touche.keyboard.LayoutSpec
+import com.didyme.touche.keyboard.Metrics
+import com.didyme.touche.keyboard.PopupItem
+import com.didyme.touche.keyboard.Shift
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * La grille des touches, peinte directement sur le Canvas (règle « fluidité ») :
+ * pas de vue par touche, pas de recomposition, aucune allocation pendant la frappe.
+ *
+ * La vue est plus haute que le clavier : une réserve transparente au-dessus ([headroom]) reçoit
+ * les aperçus et les listes d'appui long de la première rangée. Le service la déclare hors de la
+ * zone de toucher, si bien que l'app en dessous reste utilisable.
+ */
+class KeyboardView(context: Context, private val host: Host) : View(context) {
+
+    interface Host {
+        val shift: Shift
+        fun commitText(text: String)
+        fun delete()
+        fun enter()
+        fun shiftDown()
+        fun shiftUp()
+        fun switchTo(type: KeyType)
+        fun moveCursor(steps: Int)
+        fun selectWordsBefore(count: Int)
+        fun deleteSelectedWords(count: Int)
+        fun pickInputMethod()
+        fun openSettings()
+    }
+
+    private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, DONE }
+
+    private class Ptr {
+        var id = -1
+        var key = -1
+        var downX = 0f
+        var mode = Mode.IDLE
+        var steps = 0
+        var repeated = false
+    }
+
+    // --- Réglages appliqués par le service ---------------------------------------------------
+    private var theme = KeyboardTheme.DARK
+    private var keyHeightDp = 52
+    private var vibrate = true
+    private var sound = false
+    private var showPreview = true
+
+    var enterIcon: Path = Icons.enter
+        set(v) { field = v; invalidate() }
+
+    // --- Agencement --------------------------------------------------------------------------
+    private var layout: LayoutSpec? = null
+    private var geometry: Geometry? = null
+    private var lettersLayout = true
+    private var lower = emptyArray<String>()
+    private var upper = emptyArray<String>()
+    private var popupLower = emptyArray<Array<String>>()
+    private var popupUpper = emptyArray<Array<String>>()
+
+    /** Hauteur de la réserve transparente au-dessus des touches, en pixels. */
+    var headroom = 0
+        private set
+    private var bottomInset = 0
+
+    // --- Pointeurs ---------------------------------------------------------------------------
+    private val ptrs = Array(10) { Ptr() }
+    private var longPressPtr: Ptr? = null
+    private var repeatPtr: Ptr? = null
+    private var popupPtr: Ptr? = null
+    private var popupSel = 0
+    private val popupRect = RectF()
+    private var popupItemW = 0f
+
+    private val longPress = Runnable { onLongPress() }
+    private val repeat = object : Runnable {
+        override fun run() {
+            val p = repeatPtr ?: return
+            if (p.id == -1 || p.mode != Mode.PRESS) return
+            p.repeated = true
+            host.delete()
+            feedback(KeyType.DELETE)
+            postDelayed(this, REPEAT_INTERVAL_MS)
+        }
+    }
+
+    // --- Peinture (allouée une fois) ----------------------------------------------------------
+    private val density = resources.displayMetrics.density
+    private val scaled = resources.displayMetrics.scaledDensity
+    private val font: Typeface = resources.getFont(R.font.atkinson_next)
+    private val bg = Paint()
+    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val letterPaint = textPaint(22f, 400)
+    private val modPaint = textPaint(15f, 500)
+    private val hintPaint = textPaint(10f, 400)
+    private val spacePaint = textPaint(12.5f, 400)
+    private val bubbleText = textPaint(30f, 400)
+    private val popupText = textPaint(22f, 400)
+    private val iconStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = 1.7f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val iconFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL_AND_STROKE; strokeWidth = 1.7f; strokeJoin = Paint.Join.ROUND
+    }
+    private val rect = RectF()
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private fun textPaint(sp: Float, weight: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = font
+        textSize = sp * scaled
+        textAlign = Paint.Align.CENTER
+        fontVariationSettings = "'wght' $weight"
+    }
+
+    private fun dp(v: Float) = v * density
+
+    // --- Configuration -----------------------------------------------------------------------
+
+    fun configure(theme: KeyboardTheme, keyHeightDp: Int, vibrate: Boolean, sound: Boolean, preview: Boolean) {
+        val resize = keyHeightDp != this.keyHeightDp
+        this.theme = theme
+        this.keyHeightDp = keyHeightDp
+        this.vibrate = vibrate
+        this.sound = sound
+        this.showPreview = preview
+        keyPaint.color = theme.key
+        shadowPaint.color = theme.shadow
+        if (resize) { geometry = null; requestLayout() }
+        invalidate()
+    }
+
+    fun setLayout(spec: LayoutSpec, letters: Boolean) {
+        if (spec === layout) return
+        cancelAll()
+        layout = spec
+        lettersLayout = letters
+        val keys = spec.rows.flatten()
+        lower = Array(keys.size) { keys[it].text }
+        upper = Array(keys.size) { upperOf(keys[it].text) }
+        popupLower = Array(keys.size) { i -> keys[i].popups.map { it.text }.toTypedArray() }
+        popupUpper = Array(keys.size) { i -> keys[i].popups.map { upperOf(it.text) }.toTypedArray() }
+        geometry = null
+        requestLayout()
+        invalidate()
+    }
+
+    /** « ß » reste « ß » : une majuscule qui changerait la longueur n'est pas une touche. */
+    private fun upperOf(s: String): String {
+        val u = s.uppercase()
+        return if (u.length == s.length) u else s
+    }
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val b = if (Build.VERSION.SDK_INT >= 30) {
+            // La barre de navigation du clavier (⌄ et changement de clavier) compte dans systemBars,
+            // pas dans navigationBars, qui ne couvre que la poignée des gestes.
+            insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.tappableElement()).bottom
+        } else {
+            @Suppress("DEPRECATION") insets.systemWindowInsetBottom
+        }
+        if (b != bottomInset) { bottomInset = b; requestLayout() }
+        return insets
+    }
+
+    private fun metrics(width: Int) = Metrics(
+        width = width.toFloat(),
+        keyHeight = dp(keyHeightDp.toFloat()),
+        gapH = dp(6f),
+        gapV = dp(9f),
+        padSide = dp(3f),
+        padTop = dp(8f),
+        padBottom = dp(6f),
+    )
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val spec = layout
+        if (spec == null || w == 0) { setMeasuredDimension(w, 0); return }
+        val g = geometry?.takeIf { it.m.width == w.toFloat() } ?: Geometry(spec, metrics(w)).also { geometry = it }
+        headroom = (g.m.keyHeight * 1.35f + dp(10f)).toInt()
+        setMeasuredDimension(w, headroom + g.height.toInt() + bottomInset)
+    }
+
+    // --- Dessin ------------------------------------------------------------------------------
+
+    override fun onDraw(c: Canvas) {
+        Bench.drawing(System.nanoTime())
+        val g = geometry ?: return
+        val top = headroom.toFloat()
+        bg.color = theme.background
+        c.drawRect(0f, top, width.toFloat(), height.toFloat(), bg)
+        for (i in g.keys.indices) drawKey(c, g, i, top)
+        drawPreview(c, g, top)
+        drawPopup(c, g, top)
+    }
+
+    private fun isPressed(i: Int): Boolean {
+        for (p in ptrs) if (p.id != -1 && p.key == i && p.mode != Mode.DONE && p.mode != Mode.POPUP) return true
+        return false
+    }
+
+    private fun drawKey(c: Canvas, g: Geometry, i: Int, top: Float) {
+        val k = g.keys[i]
+        val type = k.spec.type
+        val lastRow = k.row == g.layout.rows.size - 1
+        val mod = (type != KeyType.CHAR && type != KeyType.SPACE) || (type == KeyType.CHAR && lastRow)
+        val pressed = isPressed(i)
+        val shift = host.shift.state
+        val color = when {
+            type == KeyType.ENTER -> theme.accent
+            type == KeyType.SHIFT && shift == Shift.State.LOCKED -> theme.accentSoft
+            pressed -> if (mod) theme.keyModPressed else theme.keyPressed
+            mod -> theme.keyMod
+            else -> theme.key
+        }
+        val r = dp(8f)
+        rect.set(k.left, top + k.top + dp(1f), k.right, top + k.bottom + dp(1f))
+        c.drawRoundRect(rect, r, r, shadowPaint)
+        rect.set(k.left, top + k.top, k.right, top + k.bottom)
+        keyPaint.color = color
+        c.drawRoundRect(rect, r, r, keyPaint)
+        if (type == KeyType.ENTER && pressed) {
+            keyPaint.color = 0x33000000
+            c.drawRoundRect(rect, r, r, keyPaint)
+        }
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        when (type) {
+            KeyType.CHAR -> {
+                val label = if (lettersLayout && host.shift.isUpper) upper[i] else lower[i]
+                letterPaint.color = theme.legend
+                c.drawText(label, cx, baseline(letterPaint, cy), letterPaint)
+                val hint = k.spec.hint
+                if (hint != null) {
+                    hintPaint.color = theme.legendMuted
+                    hintPaint.textAlign = Paint.Align.RIGHT
+                    c.drawText(hint, rect.right - dp(4f), rect.top + dp(3f) - hintPaint.ascent(), hintPaint)
+                }
+            }
+            KeyType.SPACE -> {
+                spacePaint.color = theme.legendMuted
+                c.drawText(g.layout.name, cx, baseline(spacePaint, cy), spacePaint)
+            }
+            KeyType.SHIFT -> {
+                val col = if (shift == Shift.State.LOCKED) theme.accent else theme.legend
+                if (shift == Shift.State.OFF) icon(c, Icons.shift, cx, cy, col, false)
+                else icon(c, Icons.shift, cx, cy, col, true)
+                if (shift == Shift.State.LOCKED) icon(c, Icons.shiftLock, cx, cy, col, false)
+            }
+            KeyType.DELETE -> icon(c, Icons.delete, cx, cy, theme.legend, false)
+            KeyType.ENTER -> icon(c, enterIcon, cx, cy, theme.accentInk, false)
+            KeyType.SYMBOLS -> modLabel(c, "?123", cx, cy)
+            KeyType.SYMBOLS2 -> modLabel(c, "=\\<", cx, cy)
+            KeyType.LETTERS -> modLabel(c, "ABC", cx, cy)
+            KeyType.SETTINGS -> icon(c, Icons.settings, cx, cy, theme.legend, false)
+        }
+    }
+
+    private fun modLabel(c: Canvas, s: String, cx: Float, cy: Float) {
+        modPaint.color = theme.legend
+        c.drawText(s, cx, baseline(modPaint, cy), modPaint)
+    }
+
+    private fun baseline(p: Paint, cy: Float) = cy - (p.ascent() + p.descent()) / 2
+
+    private fun icon(c: Canvas, path: Path, cx: Float, cy: Float, color: Int, filled: Boolean) {
+        val s = dp(22f) / 24f
+        val paint = if (filled) iconFill else iconStroke
+        paint.color = color
+        c.save()
+        c.translate(cx - 12f * s, cy - 12f * s)
+        c.scale(s, s)
+        c.drawPath(path, paint)
+        c.restore()
+    }
+
+    private fun bubbleColor() = if (theme === KeyboardTheme.DARK) theme.keyMod else theme.key
+
+    private fun drawPreview(c: Canvas, g: Geometry, top: Float) {
+        if (!showPreview) return
+        // L'aperçu suit le dernier doigt posé sur une lettre.
+        var p: Ptr? = null
+        for (q in ptrs) if (q.id != -1 && q.mode == Mode.PRESS && g.keys[q.key].spec.type == KeyType.CHAR) p = q
+        p ?: return
+        val k = g.keys[p.key]
+        val w = max(k.width * 1.3f, dp(46f))
+        val h = k.height * 1.3f
+        val bottom = top + k.top - dp(2f)
+        rect.set(k.centerX - w / 2, bottom - h, k.centerX + w / 2, bottom)
+        if (rect.left < 0) rect.offset(-rect.left, 0f)
+        if (rect.right > width) rect.offset(width - rect.right, 0f)
+        bubble(c, rect)
+        val label = if (lettersLayout && host.shift.isUpper) upper[p.key] else lower[p.key]
+        bubbleText.color = theme.legend
+        c.drawText(label, rect.centerX(), baseline(bubbleText, rect.centerY()), bubbleText)
+    }
+
+    private fun bubble(c: Canvas, r: RectF) {
+        val radius = dp(10f)
+        bubblePaint.color = bubbleColor()
+        bubblePaint.setShadowLayer(dp(8f), 0f, dp(3f), 0x59000000)
+        c.drawRoundRect(r, radius, radius, bubblePaint)
+        bubblePaint.clearShadowLayer()
+    }
+
+    private fun drawPopup(c: Canvas, g: Geometry, top: Float) {
+        val p = popupPtr ?: return
+        val items = popupItems(p.key)
+        bubble(c, popupRect)
+        val k = g.keys[p.key]
+        for (i in items.indices) {
+            val l = popupRect.left + dp(4f) + i * popupItemW
+            rect.set(l, popupRect.top + dp(4f), l + popupItemW, popupRect.bottom - dp(4f))
+            val selected = i == popupSel
+            if (selected) {
+                keyPaint.color = theme.accent
+                c.drawRoundRect(rect, dp(7f), dp(7f), keyPaint)
+            }
+            val color = if (selected) theme.accentInk else theme.legend
+            val spec = k.spec.popups[i]
+            if (spec.type == KeyType.SETTINGS) {
+                icon(c, Icons.settings, rect.centerX(), rect.centerY(), color, false)
+            } else {
+                popupText.color = color
+                c.drawText(items[i], rect.centerX(), baseline(popupText, rect.centerY()), popupText)
+            }
+        }
+    }
+
+    private fun popupItems(key: Int) = if (lettersLayout && host.shift.isUpper) popupUpper[key] else popupLower[key]
+
+    // --- Toucher -----------------------------------------------------------------------------
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val t0 = System.nanoTime()
+        val off = headroom.toFloat()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = e.actionIndex
+                Bench.touched(if (Build.VERSION.SDK_INT >= 34) e.eventTimeNanos else e.eventTime * 1_000_000)
+                down(e.getPointerId(i), e.getX(i), e.getY(i) - off)
+            }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i) - off)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> up(e.getPointerId(e.actionIndex))
+            MotionEvent.ACTION_CANCEL -> cancelAll()
+        }
+        Bench.touchHandling.add(System.nanoTime() - t0)
+        return true
+    }
+
+    private fun find(id: Int): Ptr? {
+        for (p in ptrs) if (p.id == id) return p
+        return null
+    }
+
+    private fun typeOf(key: Int) = geometry!!.keys[key].spec.type
+
+    private fun down(id: Int, x: Float, y: Float) {
+        val g = geometry ?: return
+        val k = g.hit(x, y)
+        if (k < 0) return
+        // Frappe roulée : un nouveau doigt valide les lettres encore tenues, dans l'ordre.
+        for (q in ptrs) {
+            if (q.id != -1 && q.mode == Mode.PRESS && typeOf(q.key) == KeyType.CHAR) {
+                commitKey(q.key)
+                q.mode = Mode.DONE
+            }
+        }
+        val p = ptrs.firstOrNull { it.id == -1 } ?: return
+        p.id = id; p.key = k; p.downX = x; p.mode = Mode.PRESS; p.steps = 0; p.repeated = false
+        val type = g.keys[k].spec.type
+        feedback(type)
+        removeCallbacks(longPress)
+        longPressPtr = null
+        when (type) {
+            KeyType.SHIFT -> host.shiftDown()
+            KeyType.DELETE -> { repeatPtr = p; removeCallbacks(repeat); postDelayed(repeat, REPEAT_START_MS) }
+            KeyType.SPACE -> scheduleLongPress(p)
+            KeyType.CHAR -> if (g.keys[k].spec.popups.isNotEmpty()) scheduleLongPress(p)
+            else -> {}
+        }
+        invalidate()
+    }
+
+    private fun scheduleLongPress(p: Ptr) {
+        removeCallbacks(longPress)
+        longPressPtr = p
+        postDelayed(longPress, LONG_PRESS_MS)
+    }
+
+    private fun move(id: Int, x: Float, y: Float) {
+        val p = find(id) ?: return
+        val g = geometry ?: return
+        val unit = (g.m.width - 2 * g.m.padSide) / g.layout.units
+        val slop = dp(10f)
+        when (p.mode) {
+            Mode.PRESS -> when (typeOf(p.key)) {
+                KeyType.SPACE -> if (abs(x - p.downX) > slop) {
+                    p.mode = Mode.CURSOR
+                    p.downX = x
+                    removeCallbacks(longPress)
+                }
+                KeyType.DELETE -> if (!p.repeated && p.downX - x > slop) {
+                    p.mode = Mode.DELETE_SELECT
+                    removeCallbacks(repeat)
+                }
+                KeyType.CHAR -> {
+                    // Le doigt glisse sur une autre lettre avant de se lever : c'est elle qui compte.
+                    val k = g.hit(x, y)
+                    if (k >= 0 && k != p.key && typeOf(k) == KeyType.CHAR) {
+                        p.key = k
+                        if (g.keys[k].spec.popups.isNotEmpty()) scheduleLongPress(p) else removeCallbacks(longPress)
+                        invalidate()
+                    }
+                }
+                else -> {}
+            }
+            Mode.CURSOR -> {
+                val s = ((x - p.downX) / (unit * CURSOR_STEP)).toInt()
+                if (s != p.steps) {
+                    host.moveCursor(s - p.steps)
+                    p.steps = s
+                    tick()
+                }
+            }
+            Mode.DELETE_SELECT -> {
+                val dist = p.downX - x - slop
+                val words = if (dist < 0) 0 else 1 + (dist / (unit * WORD_STEP)).toInt()
+                if (words != p.steps) {
+                    host.selectWordsBefore(words)
+                    p.steps = words
+                    tick()
+                }
+            }
+            Mode.POPUP -> {
+                val n = popupItems(p.key).size
+                val sel = ((x - popupRect.left - dp(4f)) / popupItemW).toInt().coerceIn(0, n - 1)
+                if (sel != popupSel) { popupSel = sel; invalidate() }
+            }
+            else -> {}
+        }
+    }
+
+    private fun up(id: Int) {
+        val p = find(id) ?: return
+        if (longPressPtr === p) { removeCallbacks(longPress); longPressPtr = null }
+        if (repeatPtr === p) { removeCallbacks(repeat); repeatPtr = null }
+        val type = typeOf(p.key)
+        when (p.mode) {
+            Mode.PRESS -> when (type) {
+                KeyType.CHAR -> commitKey(p.key)
+                KeyType.SPACE -> host.commitText(" ")
+                KeyType.DELETE -> if (!p.repeated) host.delete()
+                KeyType.ENTER -> host.enter()
+                KeyType.SYMBOLS, KeyType.SYMBOLS2, KeyType.LETTERS -> host.switchTo(type)
+                else -> {}
+            }
+            Mode.POPUP -> {
+                val item: PopupItem = geometry!!.keys[p.key].spec.popups[popupSel]
+                if (item.type == KeyType.SETTINGS) host.openSettings()
+                else host.commitText(popupItems(p.key)[popupSel])
+                popupPtr = null
+            }
+            Mode.DELETE_SELECT -> host.deleteSelectedWords(p.steps)
+            else -> {}
+        }
+        if (type == KeyType.SHIFT) host.shiftUp()
+        p.id = -1
+        p.mode = Mode.IDLE
+        invalidate()
+    }
+
+    private fun commitKey(key: Int) {
+        host.commitText(if (lettersLayout && host.shift.isUpper) upper[key] else lower[key])
+    }
+
+    private fun onLongPress() {
+        val p = longPressPtr ?: return
+        longPressPtr = null
+        if (p.id == -1 || p.mode != Mode.PRESS) return
+        val g = geometry ?: return
+        val k = g.keys[p.key]
+        when (k.spec.type) {
+            KeyType.SPACE -> { p.mode = Mode.DONE; host.pickInputMethod() }
+            KeyType.CHAR -> {
+                val n = k.spec.popups.size
+                if (n == 0) return
+                p.mode = Mode.POPUP
+                popupPtr = p
+                popupSel = 0
+                popupItemW = max(k.width, dp(34f))
+                val pad = dp(4f)
+                val w = n * popupItemW + 2 * pad
+                val h = k.height + 2 * pad
+                var left = k.centerX - popupItemW / 2 - pad
+                left = left.coerceIn(dp(2f), width - w - dp(2f))
+                val bottom = headroom + k.top - dp(2f)
+                popupRect.set(left, bottom - h, left + w, bottom)
+                if (vibrate) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                invalidate()
+            }
+            else -> {}
+        }
+    }
+
+    fun cancelAll() {
+        removeCallbacks(longPress)
+        removeCallbacks(repeat)
+        longPressPtr = null
+        repeatPtr = null
+        popupPtr = null
+        for (p in ptrs) { p.id = -1; p.mode = Mode.IDLE }
+        invalidate()
+    }
+
+    // --- Retour au toucher ---------------------------------------------------------------------
+
+    private fun feedback(type: KeyType) {
+        if (vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (sound) {
+            val fx = when (type) {
+                KeyType.DELETE -> AudioManager.FX_KEYPRESS_DELETE
+                KeyType.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
+                KeyType.ENTER -> AudioManager.FX_KEYPRESS_RETURN
+                else -> AudioManager.FX_KEYPRESS_STANDARD
+            }
+            audio.playSoundEffect(fx, -1f)
+        }
+    }
+
+    private fun tick() {
+        if (vibrate) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private companion object {
+        const val LONG_PRESS_MS = 300L
+        const val REPEAT_START_MS = 400L
+        const val REPEAT_INTERVAL_MS = 50L
+        /** Un cran de curseur tous les 0,4 largeur de touche. */
+        const val CURSOR_STEP = 0.4f
+        /** Un mot de plus à effacer tous les 0,9 largeur de touche. */
+        const val WORD_STEP = 0.9f
+    }
+}

@@ -1,0 +1,58 @@
+package com.didyme.touche.ime
+
+import android.graphics.Path
+
+/**
+ * Pictogrammes des touches, tracés dans une grille de 24 × 24 comme ceux de la maquette.
+ * Construits une fois ; [KeyboardView] les met à l'échelle au dessin.
+ */
+object Icons {
+    val shift = Path().apply {
+        moveTo(12f, 4f); lineTo(20f, 12f); lineTo(15.5f, 12f); lineTo(15.5f, 19f)
+        lineTo(8.5f, 19f); lineTo(8.5f, 12f); lineTo(4f, 12f); close()
+    }
+    /** Trait sous la flèche quand les majuscules sont verrouillées. */
+    val shiftLock = Path().apply { moveTo(8.5f, 22f); lineTo(15.5f, 22f) }
+
+    val delete = Path().apply {
+        moveTo(9f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(9f, 19f); lineTo(3f, 12f); close()
+        moveTo(12f, 9.5f); lineTo(17f, 14.5f)
+        moveTo(17f, 9.5f); lineTo(12f, 14.5f)
+    }
+
+    val enter = Path().apply {
+        moveTo(19f, 5f); lineTo(19f, 12f); lineTo(6f, 12f)
+        moveTo(10f, 8f); lineTo(6f, 12f); lineTo(10f, 16f)
+    }
+
+    val search = Path().apply {
+        addCircle(11f, 11f, 6.5f, Path.Direction.CW)
+        moveTo(16f, 16f); lineTo(20.5f, 20.5f)
+    }
+
+    val send = Path().apply {
+        moveTo(4f, 12f); lineTo(20f, 4f); lineTo(14f, 20f); lineTo(11.5f, 13.5f); close()
+    }
+
+    val next = Path().apply {
+        moveTo(4f, 12f); lineTo(19f, 12f)
+        moveTo(14f, 7f); lineTo(19f, 12f); lineTo(14f, 17f)
+    }
+
+    val previous = Path().apply {
+        moveTo(20f, 12f); lineTo(5f, 12f)
+        moveTo(10f, 7f); lineTo(5f, 12f); lineTo(10f, 17f)
+    }
+
+    val done = Path().apply {
+        moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f)
+    }
+
+    val settings = Path().apply {
+        addCircle(12f, 12f, 3f, Path.Direction.CW)
+        moveTo(12f, 2.5f); lineTo(12f, 5.5f); moveTo(12f, 18.5f); lineTo(12f, 21.5f)
+        moveTo(2.5f, 12f); lineTo(5.5f, 12f); moveTo(18.5f, 12f); lineTo(21.5f, 12f)
+        moveTo(5.3f, 5.3f); lineTo(7.4f, 7.4f); moveTo(16.6f, 16.6f); lineTo(18.7f, 18.7f)
+        moveTo(5.3f, 18.7f); lineTo(7.4f, 16.6f); moveTo(16.6f, 7.4f); lineTo(18.7f, 5.3f)
+    }
+}

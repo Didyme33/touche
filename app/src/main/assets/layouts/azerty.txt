@@ -1,0 +1,11 @@
+# AZERTY français.
+# Une ligne par rangée, touches séparées par des espaces.
+# « NOM:1.5 » donne une largeur relative (1 par défaut). Mots réservés :
+# SHIFT DELETE ENTER SPACE SYMBOLS SYMBOLS2 LETTERS.
+name = Français
+popups = fr
+
+a z e r t y u i o p
+q s d f g h j k l m
+SHIFT:1.5 w x c v b n ' DELETE:1.5
+SYMBOLS:1.5 , SPACE:5 . ENTER:1.5

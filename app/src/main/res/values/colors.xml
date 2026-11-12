@@ -1,0 +1,14 @@
+<resources>
+    <color name="paper">#F3F4F6</color>
+    <color name="sheet">#FFFFFF</color>
+    <color name="ink">#14171C</color>
+    <color name="muted">#5A6170</color>
+    <color name="line">#D8DBE1</color>
+    <color name="accent">#2C55E0</color>
+    <color name="accent_ink">#FFFFFF</color>
+    <color name="ok">#1D7F55</color>
+    <color name="risk">#B33A2E</color>
+    <color name="ic_bg">#15171C</color>
+    <color name="ic_key">#2A2D35</color>
+    <color name="ic_accent">#7F9CFF</color>
+</resources>

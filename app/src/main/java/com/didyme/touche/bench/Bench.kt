@@ -1,0 +1,93 @@
+package com.didyme.touche.bench
+
+import java.util.Locale
+
+/** Une série de mesures en nanosecondes, gardée dans un anneau de taille fixe (aucune allocation). */
+class Samples(capacity: Int = 4096) {
+    private val ring = LongArray(capacity)
+    private var next = 0
+    var count = 0
+        private set
+
+    @Synchronized fun add(ns: Long) {
+        ring[next] = ns
+        next = (next + 1) % ring.size
+        if (count < ring.size) count++
+    }
+
+    @Synchronized fun clear() { next = 0; count = 0 }
+
+    @Synchronized fun sorted(): LongArray = ring.copyOf(count).also { it.sort() }
+
+    fun last(): Long? = synchronized(this) {
+        if (count == 0) null else ring[(next - 1 + ring.size) % ring.size]
+    }
+
+    companion object {
+        /** Percentile (0..100) d'un tableau trié, par le rang le plus proche. */
+        fun percentile(sorted: LongArray, p: Int): Long {
+            if (sorted.isEmpty()) return 0
+            val rank = Math.ceil(p / 100.0 * sorted.size).toInt().coerceIn(1, sorted.size)
+            return sorted[rank - 1]
+        }
+    }
+}
+
+/**
+ * Le banc de fluidité (règle R5). Le clavier y dépose ses mesures pendant qu'on tape ;
+ * l'écran Banc de l'app en fait un rapport à copier. Rien ne quitte le téléphone.
+ */
+object Bench {
+    /** Du toucher (horodatage du système) au début du dessin de la touche enfoncée. */
+    val touchToDraw = Samples()
+    /** Temps passé dans notre code pour traiter un toucher. */
+    val touchHandling = Samples()
+    /** Durée totale de chaque image du clavier (FrameMetrics). */
+    val frames = Samples()
+    /** Ouverture du clavier : début de la saisie → premier dessin. */
+    val open = Samples()
+
+    @Volatile var jankyFrames = 0
+    @Volatile var coldStartNs = 0L
+
+    @Volatile private var pendingTouchNs = 0L
+    @Volatile private var openStartNs = 0L
+    @Volatile private var serviceCreatedNs = 0L
+
+    fun serviceCreated(now: Long) { serviceCreatedNs = now; coldStartNs = 0 }
+    fun openStarted(now: Long) { openStartNs = now }
+    fun touched(eventNs: Long) { pendingTouchNs = eventNs }
+
+    fun frame(totalNs: Long, janky: Boolean) {
+        frames.add(totalNs)
+        if (janky) jankyFrames++
+    }
+
+    /** Appelé au début de chaque dessin du clavier. */
+    fun drawing(now: Long) {
+        val t = pendingTouchNs
+        if (t != 0L) { touchToDraw.add(now - t); pendingTouchNs = 0 }
+        val o = openStartNs
+        if (o != 0L) { open.add(now - o); openStartNs = 0 }
+        val c = serviceCreatedNs
+        if (c != 0L && coldStartNs == 0L) { coldStartNs = now - c; serviceCreatedNs = 0 }
+    }
+
+    fun clear() {
+        touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
+        jankyFrames = 0
+    }
+
+    /** Une ligne de statistiques : médiane, 95 %, 99 %, max, en millisecondes. */
+    fun line(label: String, s: Samples): String {
+        val v = s.sorted()
+        if (v.isEmpty()) return "$label : aucune mesure"
+        return String.format(
+            Locale.FRANCE, "%s (n=%d) : médiane %s · 95 %% %s · 99 %% %s · max %s ms",
+            label, v.size, ms(Samples.percentile(v, 50)), ms(Samples.percentile(v, 95)),
+            ms(Samples.percentile(v, 99)), ms(v.last()),
+        )
+    }
+
+    fun ms(ns: Long): String = String.format(Locale.FRANCE, "%.2f", ns / 1e6)
+}

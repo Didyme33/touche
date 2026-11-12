@@ -1,0 +1,19 @@
+# Appui long. « touche indice | variantes » : l'indice s'affiche en haut à droite
+# de la touche et ouvre la liste. SETTINGS = ouvrir les réglages de Touche.
+a 1 | à â æ á ä ã å
+z 2 | ž ź ż
+e 3 | é è ê ë €
+r 4 |
+t 5 |
+y 6 | ÿ ý
+u 7 | ù û ü ú
+i 8 | î ï ì í
+o 9 | ô œ ö ò ó õ ø
+p 0 |
+c | ç ć č
+n | ñ ń
+s | ß ś š
+l | ł
+' | ’ " « » ‹ ›
+, | SETTINGS ; :
+. | … ? ! - @ / ' "

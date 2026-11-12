@@ -1,0 +1,48 @@
+package com.didyme.touche.ime
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/** Réglages du clavier, partagés entre le service et l'écran des réglages (même processus). */
+class Prefs(context: Context) {
+    val sp: SharedPreferences = context.getSharedPreferences("touche", Context.MODE_PRIVATE)
+
+    var vibrate: Boolean
+        get() = sp.getBoolean(KEY_VIBRATE, true)
+        set(v) = sp.edit().putBoolean(KEY_VIBRATE, v).apply()
+
+    var sound: Boolean
+        get() = sp.getBoolean(KEY_SOUND, false)
+        set(v) = sp.edit().putBoolean(KEY_SOUND, v).apply()
+
+    var autoCaps: Boolean
+        get() = sp.getBoolean(KEY_AUTO_CAPS, true)
+        set(v) = sp.edit().putBoolean(KEY_AUTO_CAPS, v).apply()
+
+    var preview: Boolean
+        get() = sp.getBoolean(KEY_PREVIEW, true)
+        set(v) = sp.edit().putBoolean(KEY_PREVIEW, v).apply()
+
+    /** Hauteur des touches en dp, de [KEY_HEIGHT_MIN] à [KEY_HEIGHT_MAX]. */
+    var keyHeightDp: Int
+        get() = sp.getInt(KEY_HEIGHT, 52).coerceIn(KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)
+        set(v) = sp.edit().putInt(KEY_HEIGHT, v.coerceIn(KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)).apply()
+
+    var theme: String
+        get() = sp.getString(KEY_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
+        set(v) = sp.edit().putString(KEY_THEME, v).apply()
+
+    companion object {
+        const val KEY_VIBRATE = "vibrate"
+        const val KEY_SOUND = "sound"
+        const val KEY_AUTO_CAPS = "auto_caps"
+        const val KEY_PREVIEW = "preview"
+        const val KEY_HEIGHT = "key_height"
+        const val KEY_THEME = "theme"
+        const val KEY_HEIGHT_MIN = 44
+        const val KEY_HEIGHT_MAX = 64
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
+    }
+}

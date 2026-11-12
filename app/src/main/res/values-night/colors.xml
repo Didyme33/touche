@@ -1,0 +1,11 @@
+<resources>
+    <color name="paper">#0E1014</color>
+    <color name="sheet">#161920</color>
+    <color name="ink">#E8EAEF</color>
+    <color name="muted">#9AA1AE</color>
+    <color name="line">#272B34</color>
+    <color name="accent">#7F9CFF</color>
+    <color name="accent_ink">#0B1020</color>
+    <color name="ok">#5CC48F</color>
+    <color name="risk">#F07B6E</color>
+</resources>

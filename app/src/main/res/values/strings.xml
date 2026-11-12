@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Touche</string>
+    <string name="ime_name">Touche</string>
+    <string name="subtype_fr_azerty">Français (AZERTY)</string>
+</resources>
