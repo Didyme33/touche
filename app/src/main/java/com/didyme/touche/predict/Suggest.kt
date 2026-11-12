@@ -141,8 +141,12 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         fun offer(c: Candidate) {
             if (user.isBlocked(c.text)) return
             val k = c.text.lowercase()
-            val old = best[k]
-            if (old == null || c.total < old.total) best[k] = c
+            val old = best[k] ?: run { best[k] = c; return }
+            // Un même mot trouvé comme complétion et comme correction (« bie » → « bien ») :
+            // le meilleur score, et il reste une correction possible.
+            val keep = if (c.total < old.total) c else old
+            val fix = if (!c.completion) c else if (!old.completion) old else null
+            best[k] = if (fix != null && keep.completion) Candidate(keep.text, keep.total, fix.match, false, keep.offensive) else keep
         }
         raws.sortBy { it.total }
         for (r in raws) {
@@ -334,8 +338,13 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
                 }
                 // Lettre doublée oubliée (« fonctione » → « fonctionne ») : faute courante, peu coûteuse.
                 if (ch == last && i > 0) go(ci, i, cost + DOUBLE, edits, ch)
-                // Lettre oubliée dans la frappe.
-                else if (edits < maxEdits && i > 0) go(ci, i, cost + DELETE, edits + 1, ch)
+                // Lettre oubliée dans la frappe : la faute la plus courante quand on tape vite ;
+                // la dernière lettre l'est plus encore (« bie » → « bien »), la première rarement.
+                else if (edits < maxEdits) when {
+                    i == n -> go(ci, i, cost + END_MISSING, edits + 1, ch)
+                    i > 0 -> go(ci, i, cost + DELETE, edits + 1, ch)
+                    n >= 3 -> go(ci, i, cost + DELETE + 1f, edits + 1, ch)
+                }
             }
             if (i < n) {
                 // Lettre doublée en trop (« fonctionnne »).
@@ -382,7 +391,7 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         // inversées, élague alors fort.
         go(0, 0, 0f, 0, '\u0000')
         completions()
-        maxEdits = when { n <= 2 -> 0; n <= 5 -> 1; else -> 2 }
+        maxEdits = when { n <= 2 -> 0; n <= 8 -> 1; else -> 2 }
         if (maxEdits > 0) { pass2 = true; go(0, 0, 0f, 0, '\u0000') }
     }
 
@@ -444,8 +453,9 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         /** Au-delà de 1,6 largeur de touche, ce n'est plus une touche voisine. */
         const val NEAR = 1.25f
         const val SUB_FAR = 6f
-        const val INSERT = 5f
-        const val DELETE = 5f
+        const val INSERT = 4f
+        const val DELETE = 3.5f
+        const val END_MISSING = 2f
         const val TRANSPOSE = 4f
         /** Lettre doublée oubliée ou en trop. */
         const val DOUBLE = 1.5f
@@ -454,10 +464,10 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         const val COMPLETION_MATCH_MAX = 3f
         const val MAX_COMPLETIONS = 8
         /** Candidats gardés pour le classement, et décodés au plus. */
-        const val KEEP = 12
+        const val KEEP = 8
         const val DECODE = 24
         /** Marge au-delà du 12ᵉ meilleur score avant d'abandonner une branche. */
-        const val SLACK = 3f
+        const val SLACK = 2f
         /** Gain maximal attendu du mot précédent sur la fréquence seule, pour élaguer. */
         const val LM_SLACK = 3.5f
         const val BIGRAM = 0.7f

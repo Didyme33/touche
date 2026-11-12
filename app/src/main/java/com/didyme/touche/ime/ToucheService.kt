@@ -269,6 +269,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     override fun onChar(text: String, x: Float, y: Float) {
+        val t0 = System.nanoTime()
+        onCharImpl(text, x, y)
+        Bench.action.add(System.nanoTime() - t0)
+    }
+
+    private fun onCharImpl(text: String, x: Float, y: Float) {
         val ic = currentInputConnection ?: return
         spaceAfterWord = false
         if (fieldSuggests && isWordChar(text)) {
@@ -307,6 +313,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     override fun onSpace() {
+        val t0 = System.nanoTime()
+        onSpaceImpl()
+        Bench.action.add(System.nanoTime() - t0)
+    }
+
+    private fun onSpaceImpl() {
         val ic = currentInputConnection ?: return
         pendingEdits++
         if (typed.isNotEmpty()) {
@@ -350,7 +362,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         }
         ic.commitText(final, 1)
         lastCorrection = if (final != literal) Correction(literal, final, sep) else null
-        committed(final, typed.copy())
+        if (final != literal) Bench.corrected(literal, final)
+        // Le modèle du toucher n'apprend que des mots tapés sans correction : une correction
+        // erronée ne doit pas déplacer les touches.
+        committed(final, if (final == literal) typed.copy() else null)
         typed.clear()
         generation++
     }
@@ -369,6 +384,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     override fun delete() {
+        val t0 = System.nanoTime()
+        deleteImpl()
+        Bench.action.add(System.nanoTime() - t0)
+    }
+
+    private fun deleteImpl() {
         val ic = currentInputConnection ?: return
         val ei = currentInputEditorInfo
         spaceAfterWord = false
@@ -376,6 +397,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         if (corr != null && typed.isEmpty()) {
             // ⌫ juste après une correction : on revient à ce qui avait été tapé, et on l'apprend.
             lastCorrection = null
+            Bench.reverted(corr.typed, corr.final)
             ic.beginBatchEdit()
             ic.deleteSurroundingText(corr.final.length + corr.sep.length, 0)
             typed.set(corr.typed)
@@ -405,6 +427,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     override fun pickSuggestion(slot: Int) {
+        val t0 = System.nanoTime()
+        pickSuggestionImpl(slot)
+        Bench.action.add(System.nanoTime() - t0)
+    }
+
+    private fun pickSuggestionImpl(slot: Int) {
         val text = slotText.getOrNull(slot) ?: return
         val ic = currentInputConnection ?: return
         val literal = typed.toString()

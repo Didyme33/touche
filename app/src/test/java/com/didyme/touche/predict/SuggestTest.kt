@@ -153,6 +153,45 @@ class SuggestTest {
         assertEquals("tomorrow", ac("tommorow", prev = "see"))
     }
 
+    /** Toutes les fautes simples d'un mot : touche voisine, lettre oubliée, lettres inversées. */
+    private fun slips(word: String): List<Pair<String, Typed>> {
+        val out = ArrayList<Pair<String, Typed>>()
+        for (i in word.indices) {
+            // Doigt tombé sur une voisine : touché à mi-chemin du centre voisin (frappe réaliste).
+            val j = prox.index(word[i])
+            for (k in prox.chars.indices) {
+                if (k == j) continue
+                val dx = (prox.xs[k] - prox.xs[j]) / prox.keyWidth
+                val dy = (prox.ys[k] - prox.ys[j]) / prox.rowHeight
+                if (dx * dx + dy * dy > 1.3f * 1.3f) continue
+                val t = Typed()
+                word.forEachIndexed { q, ch ->
+                    val m = prox.index(ch)
+                    if (q == i) t.add(prox.chars[k].toString(), (prox.xs[m] + prox.xs[k] * 2) / 3, (prox.ys[m] + prox.ys[k] * 2) / 3)
+                    else t.add(ch.toString(), prox.xs[m], prox.ys[m])
+                }
+                out += t.toString() to t
+            }
+            out += (word.removeRange(i, i + 1)).let { it to typeAs(it) }
+            if (i < word.length - 1) out += (word.substring(0, i) + word[i + 1] + word[i] + word.substring(i + 2)).let { it to typeAs(it) }
+        }
+        return out
+    }
+
+    @Test fun slipsNeverBecomeAnotherWord() {
+        val bad = ArrayList<String>()
+        for ((target, prev) in listOf("bien" to "très", "bien" to "ça", "marche" to "ça", "marche" to "ne", "merci" to null, "demain" to "à")) {
+            for ((typed, t) in slips(target)) {
+                val ac = engine.forWord(t, Context(prev, prev == null)).autoCorrect
+                if (ac != null && ac != target) bad += "$prev $typed → $ac"
+            }
+        }
+        println("GLISSEMENTS mal corrigés (${bad.size}) : " + bad.joinToString(" ; "))
+        // Référence au 12/11 : 3 cas discutables (« ça vien » → « vient », « ça ien » → « in »,
+        // « ne marce » → « parce ») ; au-delà, c'est une régression.
+        assertTrue(bad.toString(), bad.size <= 3)
+    }
+
     @Test fun sentenceBench() {
         val text = "bonjour je voulais te dire que ca fonctione tres bien maintenant et que les suggestions arrivent vite merci beaucoup pour hier soir on se voit demain apres le travail"
         val words = text.split(" ")

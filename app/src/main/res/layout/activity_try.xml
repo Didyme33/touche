@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        style="@style/Touche.Heading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Champ d'essai" />
+
+    <TextView
+        style="@style/Touche.Muted"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Tapez vite pendant une minute, puis revenez dans Touche pour copier le rapport. Ce champ tourne à part, comme une vraie app : les mesures sont justes." />
+
+    <EditText
+        android:id="@+id/tryField"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:background="@drawable/field"
+        android:fontFamily="@font/atkinson_next"
+        android:gravity="top"
+        android:hint="Tapez ici…"
+        android:inputType="textMultiLine|textCapSentences"
+        android:padding="12dp"
+        android:textColor="@color/ink"
+        android:textColorHint="@color/muted"
+        android:textSize="16sp" />
+</LinearLayout>

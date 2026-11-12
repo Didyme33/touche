@@ -66,22 +66,12 @@
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Tapez vite pendant une minute, ici ou dans n'importe quelle app, puis copiez le rapport. Les mesures restent sur le téléphone." />
-            <EditText
-                android:id="@+id/tryField"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:text="Tapez vite pendant une minute dans le champ d'essai ou dans n'importe quelle app, puis revenez copier le rapport. Les mesures restent sur le téléphone. Le rapport cite vos 20 dernières corrections (mot tapé → mot mis) : relisez-le avant de le partager." />
+            <TextView
+                android:id="@+id/openTry"
+                style="@style/Touche.Button.Outline"
                 android:layout_marginTop="12dp"
-                android:background="@drawable/field"
-                android:fontFamily="@font/atkinson_next"
-                android:gravity="top"
-                android:hint="Tapez ici…"
-                android:inputType="textMultiLine|textCapSentences"
-                android:minLines="3"
-                android:padding="12dp"
-                android:textColor="@color/ink"
-                android:textColorHint="@color/muted"
-                android:textSize="16sp" />
+                android:text="Ouvrir le champ d'essai" />
             <TextView
                 android:id="@+id/report"
                 android:layout_width="match_parent"

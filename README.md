@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.2.2 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
+> État : **v0.2.3 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
 > presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
 
 ## Confidentialité
@@ -46,8 +46,10 @@ Construits par `dict-src/build_dict.py` (script `dict-src/build_all.sh`) et emba
 
 | | mots | enchaînements | taille |
 | --- | --- | --- | --- |
-| français | 147 423 | 432 328 | 10,4 Mo |
-| anglais | 94 427 | 321 283 | 6,6 Mo |
+| français | 147 423 | 662 139 | 11,5 Mo |
+| anglais | 94 427 | 503 282 | 7,7 Mo |
+
+Jusqu'à 32 mots suivants par mot (vus au moins 3 fois).
 
 Trois sources : la **langue parlée** (25 millions de répliques de sous-titres par langue,
 OpenSubtitles 2018 via OPUS : fréquences et mots qui se suivent), les **listes de mots valides**
@@ -61,7 +63,8 @@ parcours de l'arbre avec un coût par touche voisine (gaussienne centrée sur l'
 lettres en trop, oubliées, inversées ; score = coût de frappe + −ln p(mot | mot précédent).
 Distances en largeurs de touche à l'horizontale et en hauteurs de rangée à la verticale (la touche
 du dessus est aussi voisine que celle d'à côté). Lettre doublée oubliée ou en trop : faute peu
-coûteuse (« fonctione » → « fonctionne »). Sans accent tapé, la forme accentuée l'emporte plus
+coûteuse (« fonctione » → « fonctionne ») ; lettre oubliée moins coûteuse qu'une touche voisine
+touchée en plein centre, la dernière encore moins (« bie » → « bien »). Sans accent tapé, la forme accentuée l'emporte plus
 facilement (« ca » → « ça »). Recherche en deux passes : sans faute puis complétions, ce qui fixe
 le seuil, puis avec lettres oubliées, en trop ou inversées, fortement élaguée. L'arbre et les mots
 suivants sont recopiés dans des tableaux (sur Android, lire un fichier projeté passe par un appel
@@ -82,7 +85,8 @@ déjà lancé au lieu de le refaire.
 - Frappe roulée à plusieurs doigts ; une lettre compte là où le doigt se lève.
 - Touche Entrée adaptée au champ (envoyer, chercher, suivant, OK).
 - Thème clair, sombre ou celui du système ; hauteur des touches de 44 à 64 dp.
-- **Banc de fluidité** dans l'app : toucher → dessin, temps de traitement, durée des images et
+- **Banc de fluidité** dans l'app (le champ d'essai tourne dans un processus à part, comme une
+  vraie app ; le rapport cite les 20 dernières corrections pour comprendre une correction gênante) : toucher → dessin, temps de traitement, durée des images et
   images en retard (FrameMetrics), ouverture du clavier, démarrage à froid. Rapport à copier.
 
 ## Architecture

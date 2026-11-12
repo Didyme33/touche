@@ -91,6 +91,9 @@ class SettingsActivity : Activity() {
             }
         }
 
+        findViewById<TextView>(R.id.openTry).setOnClickListener {
+            startActivity(Intent(this, TryActivity::class.java))
+        }
         findViewById<TextView>(R.id.copy).setOnClickListener {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("Rapport Touche", buildReport()))
@@ -210,12 +213,15 @@ class SettingsActivity : Activity() {
             appendLine(Bench.line("Traitement du toucher", Bench.touchHandling))
             appendLine(Bench.line("Suggestions par lettre", Bench.suggest))
             appendLine("  cible : 95 % < 4 ms ${verdict(p95sug < 4_000_000, sug.isNotEmpty())}")
+            appendLine(Bench.line("Action du clavier (fil principal)", Bench.action))
             appendLine(Bench.line("Images pendant la frappe", Bench.frames))
             appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
                 Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))
             appendLine(Bench.line("Ouverture du clavier", Bench.open))
             appendLine("  cible : médiane < 150 ms ${verdict(p50open < 150_000_000, open.isNotEmpty())}")
             val cold = Bench.coldStartNs
+            val log = Bench.correctionLog()
+            appendLine(if (log.isEmpty()) "Corrections récentes : aucune" else "Corrections récentes : " + log.joinToString(" ; "))
             append(if (cold > 0) "Création du clavier → 1er dessin : ${Bench.ms(cold)} ms" else "Démarrage à froid : pas encore mesuré")
         }
     }

@@ -23,6 +23,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.TryActivity"
+            android:exported="false"
+            android:label="Champ d'essai"
+            android:process=":essai"
+            android:windowSoftInputMode="adjustResize|stateVisible" />
+
         <service
             android:name=".ime.ToucheService"
             android:exported="true"

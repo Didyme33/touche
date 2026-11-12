@@ -46,6 +46,26 @@ object Bench {
     val receiveToDraw = Samples()
     /** Calcul des suggestions pour une lettre. */
     val suggest = Samples()
+    /** Temps des actions du clavier sur le fil principal (lettre, espace, effacement, choix). */
+    val action = Samples()
+
+    /**
+     * Les 20 dernières corrections automatiques (« tapé → mis », et si ⌫ l'a annulée), pour
+     * comprendre une correction gênante. En mémoire seulement, effacé avec les mesures.
+     */
+    private val corrections = ArrayDeque<String>()
+
+    @Synchronized fun corrected(typed: String, final: String) {
+        if (corrections.size == 20) corrections.removeFirst()
+        corrections.addLast("$typed → $final")
+    }
+
+    @Synchronized fun reverted(typed: String, final: String) {
+        val i = corrections.lastIndexOf("$typed → $final")
+        if (i >= 0) corrections[i] = "$typed → $final (annulée par ⌫)"
+    }
+
+    @Synchronized fun correctionLog(): List<String> = corrections.toList()
     /** Temps passé dans notre code pour traiter un toucher. */
     val touchHandling = Samples()
     /** Durée totale de chaque image du clavier (FrameMetrics). */
@@ -95,7 +115,8 @@ object Bench {
 
     fun clear() {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
-        dispatch.clear(); receiveToDraw.clear(); suggest.clear()
+        dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
+        synchronized(this) { corrections.clear() }
         jankyFrames = 0
     }
 
