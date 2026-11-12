@@ -717,7 +717,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         box.removeAllViews()
         val theme = KeyboardTheme.resolve(this, prefs.theme)
         val content: View = when (p) {
-            Panel.EMOJI -> EmojiPanel(this, theme, this, Media.emojis(this)) { prefs.emojiRecents }
+            Panel.EMOJI -> EmojiPanel(this, theme, this, Media.emojis(this), { prefs.emojiRecents }, ::toned)
             Panel.CLIPS -> ClipPanel(this, theme, this, Media.clips.list(System.currentTimeMillis()))
             Panel.GIFS -> {
                 val gifs = Media.gifs(this)
@@ -753,7 +753,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         pendingEdits++
         ic.commitText(text, 1)
-        prefs.emojiRecents = (listOf(text) + prefs.emojiRecents.filter { it != text }).take(32)
+        // Une seule couleur de peau par emoji dans les récents : la dernière employée.
+        val emojis = Media.emojis(this)
+        val base = emojis.baseOf(text)
+        prefs.emojiRecents = (listOf(text) + prefs.emojiRecents.filter { emojis.baseOf(it) != base }).take(32)
         prevWord = null
         if (Build.VERSION.SDK_INT >= 27) view?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
     }
@@ -768,9 +771,22 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         updateSearch()
     }
 
+    /** L'emoji dans la couleur de peau retenue pour lui. */
+    private fun toned(base: String): String = tones()[base] ?: base
+
+    /** Les couleurs de peau retenues, lues une fois (appelé pour chaque case de la grille). */
+    private var emojiTones: Map<String, String>? = null
+    private fun tones() = emojiTones ?: prefs.emojiTones.also { emojiTones = it }
+
+    override fun setTone(base: String, variant: String) {
+        val m = if (variant == base) tones() - base else tones() + (base to variant)
+        emojiTones = m
+        prefs.emojiTones = m
+    }
+
     private fun updateSearch() {
         val q = emojiQuery ?: return
-        emojiResults = Media.emojis(this).search(q.toString(), 12).map { it.text }
+        emojiResults = Media.emojis(this).search(q.toString(), 12).map { toned(it.text) }
         view?.setSearch(q.toString(), emojiResults)
         view?.invalidate()
     }

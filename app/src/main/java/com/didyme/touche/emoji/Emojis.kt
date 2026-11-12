@@ -34,6 +34,11 @@ class Emojis(tsv: String, private val supported: (String) -> Boolean = { true })
 
     private val byGroup: Map<Int, List<Emoji>> = all.groupBy { it.group }
     private val byText: Map<String, Emoji> = all.associateBy { it.text }
+    /** Variante de couleur de peau → emoji de base. */
+    private val baseByVariant: Map<String, String> = HashMap<String, String>().also { m ->
+        for (e in all) for (v in e.variants) m[v] = e.text
+    }
+    private val tonesCache = HashMap<String, List<String>>()
 
     /** Clés de recherche (sans accents), précalculées. */
     private val keysFr = all.map { e -> e.keywordsFr.map { norm(it) } }
@@ -41,6 +46,23 @@ class Emojis(tsv: String, private val supported: (String) -> Boolean = { true })
 
     fun group(g: Int): List<Emoji> = byGroup[g] ?: emptyList()
     fun find(text: String): Emoji? = byText[text]
+
+    /** L'emoji de base d'une variante de couleur de peau (lui-même s'il n'en est pas une). */
+    fun baseOf(text: String): String = baseByVariant[text] ?: text
+
+    /**
+     * Les cinq couleurs de peau proposées pour [base], de la plus claire à la plus foncée. Pour
+     * les emoji à plusieurs personnes (25 combinaisons), seulement celles d'une seule couleur.
+     * Vide si l'emoji n'a pas de variantes ou si la police ne sait pas les dessiner.
+     */
+    fun tones(base: String): List<String> = synchronized(tonesCache) {
+        tonesCache.getOrPut(base) {
+            val e = byText[base] ?: return@getOrPut emptyList()
+            e.variants.filter { v ->
+                v.codePoints().filter { it in TONE_FIRST..TONE_LAST }.distinct().count() == 1L && supported(v)
+            }.takeIf { it.size == 5 } ?: emptyList()
+        }
+    }
 
     /**
      * Emoji correspondant à [query] : mot clé exact d'abord, puis mot clé qui commence par la
@@ -72,6 +94,10 @@ class Emojis(tsv: String, private val supported: (String) -> Boolean = { true })
     }
 
     companion object {
+        /** Modificateurs de couleur de peau (Fitzpatrick 1-2 à 6). */
+        const val TONE_FIRST = 0x1F3FB
+        const val TONE_LAST = 0x1F3FF
+
         /** Catégories affichées, avec l'emoji qui les représente (points de code). */
         val GROUP_ICONS = intArrayOf(0x1F600, 0x1F44B, 0x1F43B, 0x1F354, 0x26BD, 0x1F697, 0x1F4A1, 0x2764, 0x1F3C1)
 

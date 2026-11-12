@@ -3,11 +3,15 @@ package com.didyme.touche.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
@@ -17,6 +21,7 @@ import android.widget.GridView
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import com.didyme.touche.R
 import com.didyme.touche.clip.Clip
@@ -29,6 +34,8 @@ interface PanelHost {
     fun panelBack()
     fun panelDelete()
     fun commitEmoji(text: String)
+    /** Retient la couleur de peau choisie pour [base] (la [variant], ou [base] lui-même). */
+    fun setTone(base: String, variant: String)
     fun startEmojiSearch()
     fun openGifs()
     fun openEmojiPanel()
@@ -87,12 +94,33 @@ abstract class Panel(context: Context, protected val theme: KeyboardTheme, prote
 class EmojiPanel(
     context: Context, theme: KeyboardTheme, host: PanelHost,
     private val emojis: Emojis, private val recents: () -> List<String>,
+    /** L'emoji de base dans la couleur de peau retenue. */
+    private val toned: (String) -> String,
 ) : Panel(context, theme, host) {
 
     private var group = 0          // 0 = récents
     private var items: List<String> = emptyList()
     private val tabs = ArrayList<TextView>()
     private val grid = GridView(context)
+    private var popup: PopupWindow? = null
+
+    /** Une case : l'emoji, et un petit coin si d'autres couleurs de peau existent. */
+    private inner class Cell : TextView(context) {
+        var hasTones = false
+        private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.legendMuted }
+        private val path = Path()
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!hasTones) return
+            val s = 5 * density
+            val r = width / 2f + 17 * density
+            val b = height / 2f + 17 * density
+            path.rewind()
+            path.moveTo(r, b - s); path.lineTo(r, b); path.lineTo(r - s, b); path.close()
+            canvas.drawPath(path, mark)
+        }
+    }
 
     // Déclaré avant init, qui s'en sert.
     private val adapter: BaseAdapter = object : BaseAdapter() {
@@ -100,16 +128,71 @@ class EmojiPanel(
         override fun getItem(p: Int) = items[p]
         override fun getItemId(p: Int) = p.toLong()
         override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
-            val t = (convert as? TextView) ?: TextView(context).apply {
+            val t = (convert as? Cell) ?: Cell().apply {
                 textSize = 26f
                 gravity = Gravity.CENTER
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48f))
-                setOnClickListener { host.commitEmoji(tag as String) }
+                setOnClickListener { host.commitEmoji(text.toString()) }
+                setOnLongClickListener { v -> showTones(v as Cell) }
             }
-            t.text = items[p]
-            t.tag = items[p]
+            val base = emojis.baseOf(items[p])
+            t.text = if (group == 0) items[p] else toned(base)
+            t.tag = base
+            t.hasTones = emojis.tones(base).isNotEmpty()
             return t
         }
+    }
+
+    /** Appui long : les couleurs de peau au-dessus de l'emoji (au-dessous s'il est en haut). */
+    private fun showTones(cell: Cell): Boolean {
+        val base = cell.tag as String
+        val tones = emojis.tones(base)
+        if (tones.isEmpty()) return false
+        popup?.dismiss()
+        val size = dp(46f)
+        val pad = dp(4f)
+        val current = cell.text.toString()
+        val row = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+            background = rounded(theme.keyMod, 14f)
+            elevation = 6 * density
+        }
+        for (v in listOf(base) + tones) {
+            row.addView(TextView(context).apply {
+                text = v
+                textSize = 26f
+                gravity = Gravity.CENTER
+                if (v == current) background = rounded(theme.accentSoft, 10f)
+                setOnClickListener {
+                    popup?.dismiss()
+                    host.setTone(base, v)
+                    host.commitEmoji(v)
+                    if (group != 0) adapter.notifyDataSetChanged()
+                }
+            }, LayoutParams(size, size))
+        }
+        val w = size * 6 + 2 * pad
+        val h = size + 2 * pad
+        val cellAt = IntArray(2).also { cell.getLocationInWindow(it) }
+        val panelAt = IntArray(2).also { getLocationInWindow(it) }
+        val x = (cellAt[0] + cell.width / 2 - w / 2).coerceIn(panelAt[0] + pad, panelAt[0] + width - w - pad)
+        val above = cellAt[1] - h - pad
+        val y = if (above >= panelAt[1]) above else cellAt[1] + cell.height + pad
+        popup = PopupWindow(row, w, h, false).apply {
+            isOutsideTouchable = true
+            isClippingEnabled = false
+            elevation = 6 * density
+            showAtLocation(this@EmojiPanel, Gravity.NO_GRAVITY, x, y)
+        }
+        cell.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        popup?.dismiss()
+        popup = null
+        super.onDetachedFromWindow()
     }
 
     init {
@@ -140,6 +223,7 @@ class EmojiPanel(
     }
 
     fun select(g: Int) {
+        popup?.dismiss()
         group = g
         items = if (g == 0) recents() else emojis.group(g).map { it.text }
         tabs.forEachIndexed { i, t -> t.background = if (i == g) rounded(theme.accentSoft, 10f) else null }

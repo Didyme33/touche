@@ -52,6 +52,14 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_EMOJI_RECENTS, "")!!.split(' ').filter { it.isNotEmpty() }
         set(v) = sp.edit().putString(KEY_EMOJI_RECENTS, v.joinToString(" ")).apply()
 
+    /** Couleur de peau choisie pour chaque emoji : emoji de base → variante. */
+    var emojiTones: Map<String, String>
+        get() = sp.getString(KEY_EMOJI_TONES, "")!!.split(' ').mapNotNull {
+            val i = it.indexOf('=')
+            if (i > 0) it.substring(0, i) to it.substring(i + 1) else null
+        }.toMap()
+        set(v) = sp.edit().putString(KEY_EMOJI_TONES, v.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
+
     /** Hauteur des touches en dp, de [KEY_HEIGHT_MIN] à [KEY_HEIGHT_MAX]. */
     var keyHeightDp: Int
         get() = sp.getInt(KEY_HEIGHT, 52).coerceIn(KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)
@@ -75,6 +83,7 @@ class Prefs(context: Context) {
         const val KEY_CLIP_HISTORY = "clip_history"
         const val KEY_GIF_COLON = "gif_colon"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
+        const val KEY_EMOJI_TONES = "emoji_tones"
         const val KEY_HEIGHT_MIN = 44
         const val KEY_HEIGHT_MAX = 64
         const val THEME_SYSTEM = "system"

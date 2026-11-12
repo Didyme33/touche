@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.3.0 (phase 2 : emoji, presse-papiers, Mes GIF)**. Traduction, dictée,
+> État : **v0.3.2 (phase 2 : emoji, presse-papiers, Mes GIF)**. Traduction, dictée,
 > reformulation, OCR et GIF Klipy arrivent dans les phases suivantes.
 
 ## Confidentialité
@@ -27,6 +27,8 @@ une autre app à part.
   (ou en anglais) : « Rechercher », puis les lettres du clavier écrivent la recherche et les
   résultats s'affichent dans la barre (« merci » → 🙏, « mdr » → 😂). 1 906 emoji (Unicode 16,
   noms et mots clés CLDR), seulement ceux que la police du téléphone sait dessiner.
+  **Couleur de peau** : un petit coin signale les emoji qui en ont ; appui long pour choisir,
+  le choix est retenu pour cet emoji (grille, récents et recherche).
 - **Barre d'outils ◆** : Presse-papiers, Mes GIF, Réglages.
 - **Presse-papiers** : les textes copiés restent une heure (épinglés : toujours), chiffrés
   (AES-GCM, Keystore). Jamais les mots de passe copiés depuis un gestionnaire (Android 13+ :

@@ -19,6 +19,24 @@ class MediaTest {
         assertTrue(emojis.find(cp(0x1F44D))!!.variants.size == 5)   // pouce levé : 5 couleurs de peau
     }
 
+    @Test fun skinTones() {
+        val thumb = cp(0x1F44D)
+        val tones = emojis.tones(thumb)
+        assertEquals((0x1F3FB..0x1F3FF).map { thumb + cp(it) }, tones)
+        assertEquals(thumb, emojis.baseOf(tones[2]))
+        assertEquals(thumb, emojis.baseOf(thumb))
+        // Deux personnes : 25 combinaisons, on propose les 5 d'une seule couleur.
+        val couple = emojis.all.first { it.name == "deux personnes se tenant la main" }
+        assertEquals(25, couple.variants.size)
+        val ct = emojis.tones(couple.text)
+        assertEquals(5, ct.size)
+        assertTrue(ct.all { v -> v.codePoints().filter { it in 0x1F3FB..0x1F3FF }.distinct().count() == 1L })
+        assertTrue(ct.all { emojis.baseOf(it) == couple.text })
+        // Sans variantes : rien à proposer.
+        assertTrue(emojis.tones(cp(0x1F600)).isEmpty())
+        assertTrue(emojis.all.count { emojis.tones(it.text).isNotEmpty() } > 300)
+    }
+
     @Test fun searchInFrench() {
         fun top(q: String) = emojis.search(q, 8).map { it.text }
         assertTrue(top("merci").toString(), cp(0x1F64F) in top("merci"))       // mains en prière
