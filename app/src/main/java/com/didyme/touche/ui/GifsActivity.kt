@@ -48,8 +48,9 @@ class GifsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data ?: return
         if (requestCode == PICK && resultCode == RESULT_OK) {
-            startActivity(Intent(this, AddGifActivity::class.java).setData(uri)
-                .setType(contentResolver.getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            // setDataAndType : setType seul effacerait l'adresse du fichier.
+            startActivity(Intent(this, AddGifActivity::class.java)
+                .setDataAndType(uri, contentResolver.getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
         }
     }
 
