@@ -76,6 +76,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
 
     private class Correction(val typed: String, val final: String, val sep: String)
 
+    /** Mot rendu par ⌫ après une correction : il sera validé tel quel, sans être recorrigé. */
+    private var keepAsTyped: String? = null
+
     /** Le champ veut des suggestions, de la correction, de l'apprentissage. */
     private var fieldSuggests = false
     private var fieldCorrects = false
@@ -85,6 +88,17 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     // Même priorité que l'affichage : sinon le système le relègue sur les petits cœurs.
     private val worker = HandlerThread("touche-suggest", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val workerHandler = Handler(worker.looper)
+    /**
+     * Indique au système que le calcul des suggestions est pressé (cible 4 ms) : il le place sur
+     * les gros cœurs au lieu des petits (Android 12+).
+     */
+    private val hint: android.os.PerformanceHintManager.Session? by lazy {
+        if (Build.VERSION.SDK_INT < 31) return@lazy null
+        try {
+            getSystemService(android.os.PerformanceHintManager::class.java)
+                ?.createHintSession(intArrayOf(worker.threadId), 4_000_000L)
+        } catch (_: Exception) { null }
+    }
     private val main = Handler(Looper.getMainLooper())
     private var generation = 0
     private var result: SuggestResult? = null
@@ -104,7 +118,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         if (m.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) return@OnFrameMetricsAvailableListener
         val total = m.getMetric(FrameMetrics.TOTAL_DURATION)
         val deadline = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) else 16_666_667L
-        Bench.frame(total, total > deadline)
+        val gpu = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.GPU_DURATION) else 0L
+        Bench.frame(total, total > deadline, if (Build.VERSION.SDK_INT >= 31) deadline else 0L,
+            m.getMetric(FrameMetrics.DRAW_DURATION), gpu)
     }
 
     override fun onCreate() {
@@ -148,6 +164,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     /** Mesure chaque image de la fenêtre du clavier pour le banc. */
     private fun watchFrames() {
         val w = window?.window ?: return
+        // Pendant la frappe, l'écran du Pixel peut rester à 60 Hz : on demande la haute fréquence
+        // au toucher (Android 15+). Seulement quand le clavier dessine : pas de surcoût au repos.
+        if (Build.VERSION.SDK_INT >= 35) w.setFrameRateBoostOnTouchEnabled(true)
         if (w === framesWindow) return
         framesWindow?.removeOnFrameMetricsAvailableListener(frameListener)
         val t = frameThread ?: HandlerThread("touche-frames").also { it.start(); frameThread = it }
@@ -357,9 +376,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         val ic = currentInputConnection ?: return
         val literal = typed.toString()
         var final = literal
-        if (correct && fieldCorrects) {
+        if (correct && fieldCorrects && literal != keepAsTyped) {
             resultFor(typed)?.autoCorrect?.let { final = it }
         }
+        keepAsTyped = null
         ic.commitText(final, 1)
         lastCorrection = if (final != literal) Correction(literal, final, sep) else null
         if (final != literal) Bench.corrected(literal, final)
@@ -401,10 +421,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
             ic.beginBatchEdit()
             ic.deleteSurroundingText(corr.final.length + corr.sep.length, 0)
             typed.set(corr.typed)
+            keepAsTyped = corr.typed
             pendingEdits++
             ic.setComposingText(corr.typed, 1)
             ic.endBatchEdit()
-            if (fieldLearns) Engine.user.insist(corr.typed)
+            // Pas d'apprentissage immédiat : ⌫ visait peut-être l'espace. Le mot sera appris s'il
+            // est validé tel quel (puis retapé une 2ᵉ fois).
             requestSuggestions()
             return
         }
@@ -456,6 +478,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
 
     private fun resetComposing() {
         typed.clear()
+        keepAsTyped = null
         generation++
         lastCorrection = null
         autoSpace = false
@@ -485,7 +508,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         val c = ctx()
         val task = FutureTask {
             val t0 = System.nanoTime()
-            engine.forWord(snapshot, c).also { Bench.suggest.add(System.nanoTime() - t0) }
+            engine.forWord(snapshot, c).also {
+                val d = System.nanoTime() - t0
+                Bench.suggest.add(d)
+                if (Build.VERSION.SDK_INT >= 31) hint?.reportActualWorkDuration(d)
+            }
         }
         pending = task
         pendingGen = gen
@@ -528,7 +555,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
                 val r = result?.takeIf { resultGen == generation && it.typed == typed.toString() }
                 if (r != null) {
                     val literal = r.typed
-                    val center = r.autoCorrect?.takeIf { fieldCorrects } ?: literal
+                    val center = r.autoCorrect?.takeIf { fieldCorrects && literal != keepAsTyped } ?: literal
                     slotText[1] = center
                     if (center != literal) { slotText[0] = literal; bold = 1 }
                     val rest = r.candidates.map { it.text }.filter { it != center && it != literal }.distinct()

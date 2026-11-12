@@ -74,6 +74,12 @@ object Bench {
     val open = Samples()
 
     @Volatile var jankyFrames = 0
+    /** Images du clavier à 120 Hz (échéance ≤ 10 ms) et plus lentes, pendant la frappe. */
+    @Volatile var framesFast = 0
+    @Volatile var framesSlow = 0
+    /** Part du dessin (onDraw enregistré) et du GPU dans chaque image. */
+    val frameDraw = Samples()
+    val frameGpu = Samples()
     @Volatile var coldStartNs = 0L
 
     @Volatile private var pendingTouchNs = 0L
@@ -93,10 +99,13 @@ object Bench {
     }
 
     /** Une image du clavier ; ignorée hors frappe (ouverture, animations du système). */
-    fun frame(totalNs: Long, janky: Boolean) {
+    fun frame(totalNs: Long, janky: Boolean, deadlineNs: Long = 0, drawNs: Long = 0, gpuNs: Long = 0) {
         if (System.nanoTime() - lastTouchNs > TYPING_WINDOW_NS) return
         frames.add(totalNs)
         if (janky) jankyFrames++
+        if (deadlineNs > 0) { if (deadlineNs <= 10_000_000) framesFast++ else framesSlow++ }
+        if (drawNs > 0) frameDraw.add(drawNs)
+        if (gpuNs > 0) frameGpu.add(gpuNs)
     }
 
     /** Appelé au début de chaque dessin du clavier. */
@@ -117,7 +126,8 @@ object Bench {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
         dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
         synchronized(this) { corrections.clear() }
-        jankyFrames = 0
+        jankyFrames = 0; framesFast = 0; framesSlow = 0
+        frameDraw.clear(); frameGpu.clear()
     }
 
     /** Une ligne de statistiques : médiane, 95 %, 99 %, max, en millisecondes. */

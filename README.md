@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.2.3 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
+> État : **v0.2.4 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
 > presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
 
 ## Confidentialité
@@ -28,7 +28,8 @@ une autre app à part.
 - **Correction automatique** à l'espace et à la ponctuation, prudente : touches voisines (le modèle
   sait où le doigt est tombé), lettre en trop, oubliée ou inversée, accents et apostrophes oubliés
   (« jai » → « j'ai », « ete » → « été », « peutetre » → « peut-être »). **⌫ juste après** revient à
-  ce qui avait été tapé et apprend le mot. Jamais de correction vers un gros mot.
+  ce qui avait été tapé, qui reste tel quel à l'espace (sans être appris d'office : ⌫ visait
+  peut-être l'espace). Jamais de correction vers un gros mot.
 - **Français et anglais en même temps**, sans changer de clavier ; le clavier suit la langue des
   derniers mots.
 - **Apprentissage**, chiffré sur le téléphone :

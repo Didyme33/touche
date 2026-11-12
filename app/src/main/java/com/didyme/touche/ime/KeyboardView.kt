@@ -163,6 +163,11 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     // --- Configuration -----------------------------------------------------------------------
 
+    init {
+        // Android 15+ : chaque image du clavier demande la fréquence haute de l'écran.
+        if (Build.VERSION.SDK_INT >= 35) requestedFrameRate = REQUESTED_FRAME_RATE_CATEGORY_HIGH
+    }
+
     fun configure(theme: KeyboardTheme, keyHeightDp: Int, vibrate: Boolean, sound: Boolean, preview: Boolean) {
         val resize = keyHeightDp != this.keyHeightDp
         this.theme = theme

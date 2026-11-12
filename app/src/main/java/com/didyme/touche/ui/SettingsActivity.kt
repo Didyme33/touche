@@ -217,6 +217,14 @@ class SettingsActivity : Activity() {
             appendLine(Bench.line("Images pendant la frappe", Bench.frames))
             appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
                 Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))
+            val fast = Bench.framesFast
+            val slow = Bench.framesSlow
+            if (fast + slow > 0) appendLine(String.format(Locale.FRANCE,
+                "  écran pendant la frappe : %d %% des images à 120 Hz, %d %% plus lentes", 100 * fast / (fast + slow), 100 * slow / (fast + slow)))
+            val fd = Bench.frameDraw.sorted()
+            val fg = Bench.frameGpu.sorted()
+            if (fd.isNotEmpty()) appendLine("  médianes : dessin ${Bench.ms(com.didyme.touche.bench.Samples.percentile(fd, 50))} ms" +
+                (if (fg.isNotEmpty()) " · GPU ${Bench.ms(com.didyme.touche.bench.Samples.percentile(fg, 50))} ms" else ""))
             appendLine(Bench.line("Ouverture du clavier", Bench.open))
             appendLine("  cible : médiane < 150 ms ${verdict(p50open < 150_000_000, open.isNotEmpty())}")
             val cold = Bench.coldStartNs
