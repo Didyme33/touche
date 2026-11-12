@@ -240,6 +240,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.toolsOpen = false
         view?.tools = null
         view?.micVisible = prefs.micInStrip && fieldMic
+        // Dictée utilisée récemment : Kroko se prépare tout de suite (≈ 2 à 5 s), pour être prêt au
+        // toucher du micro. Parakeet, plus lourd, attend que l'on dicte vraiment.
+        if (fieldMic && System.currentTimeMillis() - prefs.lastDictation < 48 * 3_600_000L) engines.prewarm(prefs.dictationLang)
         // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
         // pour ne pas retarder l'ouverture.
         afterFrame { Engine.start(this); readContext(); updateAutoCaps(); showSuggestions() }
@@ -915,6 +918,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var recorder: Thread? = null
     @Volatile private var recording = false
     private var dictLive = false
+    private var dictStart = 0L
     /** Le texte en direct déjà affiché (à remplacer). */
     private var dictPartial = ""
 
@@ -946,10 +950,15 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
         val missing = dictationMissing(lang)
         if (missing.isNotEmpty()) { showDictationMissing(missing); return }
-        p.showMic(false, "Préparation…")
         if (typed.isNotEmpty()) { target()?.finishComposingText(); resetComposing() }
         dictPartial = ""
+        // Le micro s'ouvre tout de suite : le son part vers `:moteurs`, qui le garde jusqu'à ce que
+        // les modèles soient prêts. On peut parler sans attendre le chargement.
+        dictStart = SystemClock.elapsedRealtime()
+        prefs.lastDictation = System.currentTimeMillis()
         engines.startDictation(lang)
+        p.showMic(true, "J'écoute · préparation…")
+        record()
     }
 
     private fun showDictationMissing(missing: List<String>) {
@@ -1066,7 +1075,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             onBandTranslation(seq, text)
         }
         override fun onMissing(ids: List<String>) {
-            if (dictPanel != null) showDictationMissing(ids)
+            if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }
         override fun onError(seq: Int, error: String) {
@@ -1078,6 +1087,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             dictLive = live
             p.setLanguage(prefs.dictationLang, langName(prefs.dictationLang), live)
             p.showMic(true, "J'écoute · touchez pour arrêter")
+            android.util.Log.i("Touche", "dictée : micro → prête en ${SystemClock.elapsedRealtime() - dictStart} ms")
             record()
         }
         override fun onPartial(text: String) { if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }

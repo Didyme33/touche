@@ -28,8 +28,27 @@ const val SAMPLE_RATE = 16000
 class Recognizers(private val ctx: Context) : Closeable {
     private var parakeet: OfflineRecognizer? = null
     private val kroko = HashMap<String, OnlineRecognizer>()
+    /** Chargement de Parakeet en cours, sur un fil à part (plusieurs secondes : 670 Mo). */
+    private var loading: java.util.concurrent.Future<OfflineRecognizer>? = null
 
-    fun parakeet(): OfflineRecognizer = parakeet ?: run {
+    /** Lance le chargement de Parakeet sans attendre : Kroko écrit déjà pendant ce temps. */
+    @Synchronized fun preloadParakeet() {
+        if (parakeet != null || loading != null) return
+        loading = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "parakeet").apply { priority = Thread.NORM_PRIORITY - 1 } }
+            .submit<OfflineRecognizer> {
+                val t0 = System.nanoTime()
+                loadParakeet().also { android.util.Log.i("Touche", "dictée : Parakeet chargé en ${(System.nanoTime() - t0) / 1_000_000} ms") }
+            }
+    }
+
+    /** Parakeet, en attendant la fin de son chargement s'il le faut (à la première pause seulement). */
+    fun parakeet(): OfflineRecognizer {
+        parakeet?.let { return it }
+        val f = synchronized(this) { loading ?: run { preloadParakeet(); loading!! } }
+        return f.get().also { synchronized(this) { parakeet = it; loading = null } }
+    }
+
+    private fun loadParakeet(): OfflineRecognizer = run {
         val m = Catalog.get(ctx).getValue(Catalog.PARAKEET)
         val d = Lend.dir(ctx, m, "Dictée")
         OfflineRecognizer(config = OfflineRecognizerConfig(
@@ -39,7 +58,7 @@ class Recognizers(private val ctx: Context) : Closeable {
                 tokens = "$d/${m.path("tokens")}"
                 modelType = "nemo_transducer"
             },
-        )).also { parakeet = it }
+        ))
     }
 
     fun kroko(lang: String): OnlineRecognizer? {
@@ -60,6 +79,7 @@ class Recognizers(private val ctx: Context) : Closeable {
     }
 
     override fun close() {
+        runCatching { loading?.get() }.getOrNull()?.release(); loading = null
         parakeet?.release(); parakeet = null
         kroko.values.forEach { it.release() }; kroko.clear()
     }

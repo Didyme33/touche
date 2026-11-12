@@ -65,6 +65,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("mic_in_strip", true)
         set(v) = sp.edit().putBoolean("mic_in_strip", v).apply()
 
+    /** Dernière dictée (ms) : si elle est récente, Kroko se prépare dès l'ouverture du clavier. */
+    var lastDictation: Long
+        get() = sp.getLong("last_dictation", 0L)
+        set(v) = sp.edit().putLong("last_dictation", v).apply()
+
     /** Langue de la dictée. */
     var dictationLang: String
         get() = sp.getString("dictation_lang", "fr") ?: "fr"

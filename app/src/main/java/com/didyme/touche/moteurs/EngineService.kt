@@ -73,8 +73,11 @@ class EngineService : Service() {
                 client = msg.replyTo
                 val c = client
                 fun send(what: Int, text: String) = try { c?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString("text", text) } }) } catch (_: Exception) {}
-                recognizers.parakeet() // chargé avant de dire « prêt » : la première phrase n'attend pas
+                // Parakeet (le plus long) se charge à part ; Kroko suffit pour commencer à écrire.
+                val t0 = System.nanoTime()
                 dictation = Dictation(this, recognizers, lang, { send(Msg.PARTIAL, it) }, { send(Msg.FINAL, it) })
+                recognizers.preloadParakeet()
+                Log.i("Touche", "dictée : prête (Kroko ${if (dictation!!.hasLive) "chargé" else "absent"}) en ${(System.nanoTime() - t0) / 1_000_000} ms")
                 reply(msg, Msg.READY, Bundle().apply { putBoolean("live", dictation!!.hasLive) })
             }
             Msg.DICT_AUDIO -> dictation?.accept(d.getFloatArray("pcm")!!)
@@ -83,10 +86,19 @@ class EngineService : Service() {
                 reply(msg, Msg.DONE, Bundle())
             }
             Msg.RESET -> { Lend.forget(); release.run() }
+            Msg.PREWARM -> {
+                val lang = d.getString("lang")!!
+                if ("kroko-$lang" in Reserve.installed(this)) {
+                    val t0 = System.nanoTime()
+                    recognizers.kroko(lang)
+                    Log.i("Touche", "dictée : Kroko préparé d'avance en ${(System.nanoTime() - t0) / 1_000_000} ms")
+                }
+            }
         }
     }
 
-    companion object { const val IDLE_MS = 3 * 60_000L }
+    /** Les modèles restent en mémoire 10 min après le dernier usage : la dictée suivante démarre aussitôt. */
+    companion object { const val IDLE_MS = 10 * 60_000L }
 }
 
 /** Les messages entre le clavier et `:moteurs`. arg1 = numéro de requête (traduction). */
@@ -96,6 +108,7 @@ object Msg {
     const val DICT_AUDIO = 3
     const val DICT_STOP = 4
     const val RESET = 5
+    const val PREWARM = 6
     const val TRANSLATED = 10
     const val MISSING = 11
     const val ERROR = 12

@@ -64,7 +64,7 @@ class Engines(private val ctx: Context) {
 
     private fun send(what: Int, data: Bundle, seq: Int = 0) {
         main.removeCallbacks(unbind)
-        main.postDelayed(unbind, 4 * 60_000L)
+        main.postDelayed(unbind, 11 * 60_000L)
         val m = Message.obtain(null, what, seq, 0).apply { this.data = data; replyTo = replies }
         val s = service
         if (s != null) { runCatching { s.send(m) }; return }
@@ -74,6 +74,9 @@ class Engines(private val ctx: Context) {
 
     fun translate(seq: Int, text: String, src: String, tgt: String) =
         send(Msg.TRANSLATE, Bundle().apply { putString("text", text); putString("src", src); putString("tgt", tgt) }, seq)
+
+    /** Prépare le modèle du direct (Kroko) en arrière-plan, sans écouter. */
+    fun prewarm(lang: String) = send(Msg.PREWARM, Bundle().apply { putString("lang", lang) })
 
     fun startDictation(lang: String) = send(Msg.DICT_START, Bundle().apply { putString("lang", lang) })
     fun audio(pcm: FloatArray) = send(Msg.DICT_AUDIO, Bundle().apply { putFloatArray("pcm", pcm) })
