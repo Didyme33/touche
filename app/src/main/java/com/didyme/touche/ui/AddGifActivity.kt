@@ -64,10 +64,14 @@ class AddGifActivity : Activity() {
             if (existing != null) {
                 gifs.update(existing.id, words, suggest.isChecked)
             } else {
-                val ok = contentResolver.openInputStream(source!!)?.let {
-                    gifs.add(it, mime!!, words, suggest.isChecked, System.currentTimeMillis())
-                }
+                // L'app d'origine peut avoir retiré l'accès entre-temps : refus, pas plantage.
+                val ok = try {
+                    contentResolver.openInputStream(source!!)?.let {
+                        gifs.add(it, mime!!, words, suggest.isChecked, System.currentTimeMillis())
+                    }
+                } catch (_: Exception) { null }
                 if (ok == null) { info.text = "Fichier refusé (plus de 15 Mo, ou illisible)."; return@setOnClickListener }
+                Media.prepareGif(this, ok)
             }
             finish()
         }

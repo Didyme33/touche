@@ -33,6 +33,38 @@ object Media {
     @Synchronized fun gifs(ctx: Context): MyGifs =
         gifs ?: MyGifs(File(ctx.applicationContext.noBackupFilesDir, "gifs")).also { gifs = it }
 
+    // --- Versions GIF ----------------------------------------------------------------------------
+
+    private val converter = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "touche-gif").apply { priority = Thread.MIN_PRIORITY }
+    }
+    private val preparing = HashSet<String>()
+
+    /**
+     * Prépare la version GIF de [g] si elle manque (WebP, vidéo), puis appelle [done] avec le
+     * fichier (ou null en cas d'échec), sur le fil de conversion.
+     */
+    fun prepareGif(ctx: Context, g: MyGif, done: ((File?) -> Unit)? = null) {
+        val gifs = gifs(ctx)
+        val out = gifs.gifVersion(g)
+        if (!gifs.needsGifVersion(g)) { done?.invoke(null); return }
+        if (out.exists()) { done?.invoke(out); return }
+        synchronized(preparing) { if (!preparing.add(g.id) && done == null) return }
+        converter.execute {
+            val t0 = System.nanoTime()
+            val ok = out.exists() || GifConvert.convert(gifs.file(g), g.mime, out)
+            android.util.Log.i("Touche", "GIF ${g.id} (${g.mime}) → ${if (ok) "${out.length() / 1024} Ko" else "échec"} en ${(System.nanoTime() - t0) / 1_000_000} ms")
+            synchronized(preparing) { preparing.remove(g.id) }
+            done?.invoke(if (ok && gifs.get(g.id) != null) out else null)
+        }
+    }
+
+    /** Prépare en arrière-plan les versions GIF qui manquent (GIF ajoutés avant la 0.3.3). */
+    fun prepareMissing(ctx: Context) {
+        val gifs = gifs(ctx)
+        for (g in gifs.all()) if (gifs.needsGifVersion(g) && !gifs.gifVersion(g).exists()) prepareGif(ctx, g)
+    }
+
     // --- Presse-papiers --------------------------------------------------------------------------
 
     val clips = Clips()

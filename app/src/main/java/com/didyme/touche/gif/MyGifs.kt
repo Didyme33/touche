@@ -44,14 +44,30 @@ class MyGifs(val dir: File) {
     /** Copie le fichier reçu (partage, sélecteur) dans l'espace privé ; null s'il est refusé. */
     @Synchronized
     fun add(input: InputStream, mime: String, keywords: List<String>, suggest: Boolean, now: Long): MyGif? {
-        val ext = when (mime) { "image/gif" -> "gif"; "image/webp" -> "webp"; "video/mp4" -> "mp4"; "image/png" -> "png"; else -> return null }
-        val g = MyGif(UUID.randomUUID().toString().substring(0, 12), ext, mime, clean(keywords), suggest, now)
-        val f = File(dir, g.fileName)
-        input.use { i -> f.outputStream().use { o -> if (i.copyTo(o) > MAX_BYTES) { f.delete(); return null } } }
+        val id = UUID.randomUUID().toString().substring(0, 12)
+        val tmp = File(dir, "$id.tmp")
+        input.use { i -> tmp.outputStream().use { o -> if (i.copyTo(o) > MAX_BYTES) { tmp.delete(); return null } } }
+        // Le type annoncé est parfois faux (un « .gif » du web qui est en fait un WebP) : on lit
+        // le début du fichier.
+        val head = ByteArray(16)
+        val n = tmp.inputStream().use { it.read(head) }
+        val real = sniff(head.copyOf(maxOf(n, 0))) ?: mime
+        val ext = extOf(real) ?: run { tmp.delete(); return null }
+        val g = MyGif(id, ext, real, clean(keywords), suggest, now)
+        tmp.renameTo(File(dir, g.fileName))
         items += g
         save()
         return g
     }
+
+    /**
+     * La version GIF d'un WebP ou d'une vidéo, pour les apps qui n'animent que les vrais GIF.
+     * Construite par `GifConvert`, en arrière-plan.
+     */
+    fun gifVersion(g: MyGif) = File(dir, g.id + GIF_VERSION)
+
+    /** Ce GIF gagne-t-il à être converti (animé, mais pas au format GIF) ? */
+    fun needsGifVersion(g: MyGif) = g.mime == "image/webp" || g.mime == "video/mp4"
 
     @Synchronized fun update(id: String, keywords: List<String>, suggest: Boolean) {
         val i = items.indexOfFirst { it.id == id }
@@ -68,6 +84,7 @@ class MyGifs(val dir: File) {
     @Synchronized fun delete(id: String) {
         val g = get(id) ?: return
         File(dir, g.fileName).delete()
+        gifVersion(g).delete()
         items.remove(g)
         save()
     }
@@ -106,5 +123,22 @@ class MyGifs(val dir: File) {
     companion object {
         const val MAX_BYTES = 15L * 1024 * 1024
         val MIMES = arrayOf("image/gif", "image/webp", "video/mp4", "image/png")
+        const val GIF_VERSION = ".v.gif"
+
+        fun extOf(mime: String) = when (mime) {
+            "image/gif" -> "gif"; "image/webp" -> "webp"; "video/mp4" -> "mp4"; "image/png" -> "png"; else -> null
+        }
+
+        /** Le type d'après les premiers octets du fichier, ou null s'il n'est pas reconnu. */
+        fun sniff(h: ByteArray): String? {
+            fun at(i: Int, s: String) = h.size >= i + s.length && String(h, i, s.length, Charsets.ISO_8859_1) == s
+            return when {
+                at(0, "GIF8") -> "image/gif"
+                at(0, "RIFF") && at(8, "WEBP") -> "image/webp"
+                at(0, "\u0089PNG") -> "image/png"
+                at(4, "ftyp") -> "video/mp4"
+                else -> null
+            }
+        }
     }
 }

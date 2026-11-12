@@ -21,6 +21,30 @@
         android:layout_height="wrap_content"
         android:text="Tapez vite pendant une minute, puis revenez dans Touche pour copier le rapport. Ce champ tourne à part, comme une vraie app : les mesures sont justes." />
 
+    <LinearLayout
+        android:id="@+id/received"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/receivedImage"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/receivedInfo"
+            style="@style/Touche.Muted"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
     <EditText
         android:id="@+id/tryField"
         android:layout_width="match_parent"
@@ -36,5 +60,6 @@
         android:textColor="@color/ink"
         android:textColorHint="@color/muted"
         android:textSize="16sp" />
+
 </LinearLayout>
 </FrameLayout>

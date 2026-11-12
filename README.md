@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.3.2 (phase 2 : emoji, presse-papiers, Mes GIF)**. Traduction, dictée,
+> État : **v0.3.3 (phase 2 : emoji, presse-papiers, Mes GIF)**. Traduction, dictée,
 > reformulation, OCR et GIF Klipy arrivent dans les phases suivantes.
 
 ## Confidentialité
@@ -38,6 +38,11 @@ une autre app à part.
   fait apparaître la vignette dans la barre (option : seulement après « : »). Envoi par
   `commitContent` : l'app reçoit le droit de lire ce seul fichier (fournisseur non exporté).
   Fichiers dans l'espace privé de l'app, aucun réseau.
+- **Toujours animé** : Signal, Molly… ne gardent l'animation que des vrais GIF (les WebP sont
+  recompressés en image fixe, les vidéos refusées). Touche convertit donc WebP et MP4 en GIF
+  (320 px au plus, 150 images, palette commune, encodeur maison sans dépendance) dès l'ajout, et
+  envoie le GIF quand l'app l'accepte. Le type réel du fichier est lu dans ses premiers octets.
+  Le champ d'essai accepte les images comme Signal et affiche ce qu'il reçoit (« animé ✓ »).
 
 ## Prédiction (v0.2)
 

@@ -17,16 +17,21 @@ import java.io.FileNotFoundException
 class GifProvider : ContentProvider() {
     override fun onCreate() = true
 
-    private fun fileOf(uri: Uri): File {
-        val ctx = context ?: throw FileNotFoundException()
-        val name = uri.lastPathSegment ?: throw FileNotFoundException()
-        val g = Media.gifs(ctx).all().firstOrNull { it.fileName == name } ?: throw FileNotFoundException(name)
-        return Media.gifs(ctx).file(g)
+    /** Le fichier et son type : l'original (« id.webp »), ou sa version GIF (« id.v.gif »). */
+    private fun lookup(uri: Uri): Pair<File, String>? {
+        val ctx = context ?: return null
+        val name = uri.lastPathSegment ?: return null
+        val gifs = Media.gifs(ctx)
+        for (g in gifs.all()) {
+            if (g.fileName == name) return gifs.file(g) to g.mime
+            if (g.id + MyGifs.GIF_VERSION == name) return gifs.gifVersion(g).takeIf { it.exists() }?.let { it to "image/gif" }
+        }
+        return null
     }
 
-    override fun getType(uri: Uri): String? = context?.let { ctx ->
-        Media.gifs(ctx).all().firstOrNull { it.fileName == uri.lastPathSegment }?.mime
-    }
+    private fun fileOf(uri: Uri): File = lookup(uri)?.first ?: throw FileNotFoundException(uri.lastPathSegment)
+
+    override fun getType(uri: Uri): String? = lookup(uri)?.second
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw SecurityException("Lecture seule")

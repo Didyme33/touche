@@ -154,6 +154,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         prefs.sp.registerOnSharedPreferenceChangeListener(this)
         Engine.onReady = { main.post { if (typed.isEmpty()) showSuggestions() } }
         Media.loadClips(this)
+        // Versions GIF des WebP et vidéos de Mes GIF, en tâche de fond (déjà faites : rien).
+        main.postDelayed({ Media.prepareMissing(this) }, 3000)
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).addPrimaryClipChangedListener(clipListener)
         // Les dictionnaires se chargent après le premier affichage : au premier lancement, leur
         // copie depuis l'APK monopolise la lecture des ressources (1 s d'attente sinon).
@@ -846,20 +848,48 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Mes GIF ------------------------------------------------------------------------------
 
+    /**
+     * Envoie un GIF personnel. Si l'app accepte les GIF, on lui envoie toujours un vrai GIF :
+     * Signal, Molly… recompressent les autres images (WebP compris) en image fixe. Un WebP ou une
+     * vidéo est donc converti (une fois, puis gardé) ; sinon on envoie l'original si l'app le prend.
+     */
     override fun sendGif(g: com.didyme.touche.gif.MyGif) {
-        val ic = currentInputConnection ?: return
         val ei = currentInputEditorInfo ?: return
-        val accepted = ei.contentMimeTypes?.any { android.content.ClipDescription.compareMimeTypes(g.mime, it) } == true
-        if (!accepted) {
-            flash("Pas de GIF dans ce champ")
-            return
+        val types = ei.contentMimeTypes ?: emptyArray()
+        fun accepts(mime: String) = types.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+        val gifs = Media.gifs(this)
+        if (panel == Panel.GIFS) panelBack()
+        when {
+            gifs.needsGifVersion(g) && accepts("image/gif") -> {
+                val ready = gifs.gifVersion(g)
+                if (ready.exists()) { commitGif(g, "${g.id}${com.didyme.touche.gif.MyGifs.GIF_VERSION}", "image/gif"); return }
+                flash("Préparation du GIF…")
+                val field = ei.fieldId to ei.packageName
+                Media.prepareGif(this, g) { file ->
+                    main.post {
+                        val now = currentInputEditorInfo
+                        when {
+                            // Le champ a changé entre-temps : on n'envoie rien ailleurs.
+                            now == null || (now.fieldId to now.packageName) != field -> {}
+                            file != null -> { commitGif(g, file.name, "image/gif"); showSuggestions() }
+                            accepts(g.mime) -> { commitGif(g, g.fileName, g.mime); showSuggestions() }
+                            else -> flash("Conversion impossible")
+                        }
+                    }
+                }
+            }
+            accepts(g.mime) -> commitGif(g, g.fileName, g.mime)
+            else -> flash("Pas de GIF dans ce champ")
         }
-        val uri = android.net.Uri.parse("content://$packageName.gifs/${g.fileName}")
-        val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(g.keywords.firstOrNull() ?: "GIF", arrayOf(g.mime)))
+    }
+
+    private fun commitGif(g: com.didyme.touche.gif.MyGif, name: String, mime: String) {
+        val ic = currentInputConnection ?: return
+        val uri = android.net.Uri.parse("content://$packageName.gifs/$name")
+        val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(g.keywords.firstOrNull() ?: "GIF", arrayOf(mime)))
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
         if (ok) Media.gifs(this).used(g.id) else flash("GIF refusé par l'app")
-        if (panel == Panel.GIFS) panelBack()
     }
 
     override fun manageGifs() {
