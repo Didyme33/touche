@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.2.1 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
+> État : **v0.2.2 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
 > presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
 
 ## Confidentialité
@@ -59,8 +59,14 @@ Format : un arbre de préfixes sur des clés sans accents ni apostrophes, lu par
 (`predict/Dictionary.kt`) : rien n'est chargé dans le tas. Recherche (`predict/Suggest.kt`) :
 parcours de l'arbre avec un coût par touche voisine (gaussienne centrée sur l'endroit touché),
 lettres en trop, oubliées, inversées ; score = coût de frappe + −ln p(mot | mot précédent).
-Les candidats ne sont décodés qu'une fois classés, et les branches sans espoir abandonnées :
-environ 0,6 ms par lettre sur PC (95 % sous 1,2 ms), mesuré sur le Pixel par le banc. Le calcul
+Distances en largeurs de touche à l'horizontale et en hauteurs de rangée à la verticale (la touche
+du dessus est aussi voisine que celle d'à côté). Lettre doublée oubliée ou en trop : faute peu
+coûteuse (« fonctione » → « fonctionne »). Sans accent tapé, la forme accentuée l'emporte plus
+facilement (« ca » → « ça »). Recherche en deux passes : sans faute puis complétions, ce qui fixe
+le seuil, puis avec lettres oubliées, en trop ou inversées, fortement élaguée. L'arbre et les mots
+suivants sont recopiés dans des tableaux (sur Android, lire un fichier projeté passe par un appel
+natif). Les candidats ne sont décodés qu'une fois classés : 95 % des lettres sous 0,5 ms sur PC,
+sous 4 ms sur l'émulateur. Le calcul
 tourne sur un fil dédié à la priorité de l'affichage ; à l'espace, le clavier reprend le calcul
 déjà lancé au lieu de le refaire.
 

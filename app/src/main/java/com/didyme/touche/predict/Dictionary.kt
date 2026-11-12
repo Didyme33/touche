@@ -5,9 +5,11 @@ import java.nio.ByteOrder
 import java.text.Normalizer
 
 /**
- * Un dictionnaire construit par `dict-src/build_dict.py`, lu directement dans le fichier projeté
- * en mémoire : rien n'est recopié au chargement, et les lectures sont sûres entre fils (lectures
- * absolues seulement).
+ * Un dictionnaire construit par `dict-src/build_dict.py`. L'arbre et les mots suivants, parcourus
+ * des milliers de fois par lettre, sont recopiés dans des tableaux (≈ 8 Mo pour le français) :
+ * sur Android, chaque lecture d'un fichier projeté passe par un appel natif, dix fois plus lent
+ * que sur PC. Les mots eux-mêmes, lus seulement pour les meilleurs candidats, restent dans le
+ * fichier projeté. Lectures seules : sûr entre fils.
  *
  * Les mots sont rangés dans un arbre de préfixes sur leur **clé** (minuscules, sans accents ni
  * apostrophes ni traits d'union) : « ete » mène à « été », « jai » à « j'ai ».
@@ -33,6 +35,19 @@ class Dictionary(buffer: ByteBuffer, val lang: String) {
     private val oNext: Int
     private val oNextCost: Int
 
+    private val letters: CharArray
+    private val childStarts: IntArray
+    private val childCounts: ShortArray
+    private val listStarts: IntArray
+    private val listCounts: ByteArray
+    private val bests: ByteArray
+    private val lists: IntArray
+    private val costs: ByteArray
+    private val flags: ByteArray
+    private val nextStarts: IntArray
+    private val nexts: IntArray
+    private val nextCosts: ByteArray
+
     init {
         require(b.getInt(0) == 0x43494454) { "Pas un dictionnaire Touche" } // "TDIC"
         require(b.getInt(4) == 1) { "Version de dictionnaire inconnue" }
@@ -57,7 +72,24 @@ class Dictionary(buffer: ByteBuffer, val lang: String) {
         oNextStart = o; o += 4 * (n + 2)
         oNext = o; o += 4 * nb
         oNextCost = o
+
+        letters = CharArray(nn).also { at(oLetter).asCharBuffer().get(it) }
+        childStarts = IntArray(nn).also { at(oChildStart).asIntBuffer().get(it) }
+        childCounts = ShortArray(nn).also { at(oChildCount).asShortBuffer().get(it) }
+        listStarts = IntArray(nn).also { at(oListStart).asIntBuffer().get(it) }
+        listCounts = ByteArray(nn).also { at(oListCount).get(it) }
+        bests = ByteArray(nn).also { at(oBest).get(it) }
+        lists = IntArray(nl).also { at(oList).asIntBuffer().get(it) }
+        costs = ByteArray(n).also { at(oCost).get(it) }
+        flags = ByteArray(n).also { at(oFlags).get(it) }
+        nextStarts = IntArray(n + 2).also { at(oNextStart).asIntBuffer().get(it) }
+        nexts = IntArray(nb).also { at(oNext).asIntBuffer().get(it) }
+        nextCosts = ByteArray(nb).also { at(oNextCost).get(it) }
     }
+
+    /** Vue du fichier à partir de [offset], pour une copie en bloc. */
+    private fun at(offset: Int): ByteBuffer =
+        b.duplicate().order(ByteOrder.LITTLE_ENDIAN).position(offset) as ByteBuffer
 
     private fun align(v: Int) = (v + 3) and 3.inv()
 
@@ -67,25 +99,25 @@ class Dictionary(buffer: ByteBuffer, val lang: String) {
         val s = b.getInt(oStarts + 4 * i)
         val e = b.getInt(oStarts + 4 * (i + 1))
         val bytes = ByteArray(e - s)
-        for (k in bytes.indices) bytes[k] = b.get(oBlob + s + k)
+        at(oBlob + s).get(bytes)
         return String(bytes, Charsets.UTF_8)
     }
 
     /** Coût du mot seul : −ln p, en nats. */
-    fun cost(i: Int): Float = (b.get(oCost + i).toInt() and 0xFF) / Q
+    fun cost(i: Int): Float = (costs[i].toInt() and 0xFF) / Q
 
-    fun isOffensive(i: Int) = b.get(oFlags + i).toInt() and 1 != 0
+    fun isOffensive(i: Int) = flags[i].toInt() and 1 != 0
 
     // --- Arbre --------------------------------------------------------------------------------
 
-    fun letter(node: Int): Char = b.getShort(oLetter + 2 * node).toInt().toChar()
-    fun childStart(node: Int) = b.getInt(oChildStart + 4 * node)
-    fun childCount(node: Int) = b.getShort(oChildCount + 2 * node).toInt() and 0xFFFF
-    fun listStart(node: Int) = b.getInt(oListStart + 4 * node)
-    fun listCount(node: Int) = b.get(oListCount + node).toInt() and 0xFF
-    fun listWord(k: Int) = b.getInt(oList + 4 * k)
+    fun letter(node: Int): Char = letters[node]
+    fun childStart(node: Int) = childStarts[node]
+    fun childCount(node: Int) = childCounts[node].toInt() and 0xFFFF
+    fun listStart(node: Int) = listStarts[node]
+    fun listCount(node: Int) = listCounts[node].toInt() and 0xFF
+    fun listWord(k: Int) = lists[k]
     /** Meilleur coût de mot (non grossier) dans ce sous-arbre, en nats. */
-    fun best(node: Int): Float = (b.get(oBest + node).toInt() and 0xFF) / Q
+    fun best(node: Int): Float = (bests[node].toInt() and 0xFF) / Q
 
     /** Enfant portant [c], ou -1. Les enfants sont triés : recherche dichotomique. */
     fun child(node: Int, c: Char): Int {
@@ -133,22 +165,20 @@ class Dictionary(buffer: ByteBuffer, val lang: String) {
     val sentenceStart get() = wordCount
 
     fun nextOf(prev: Int, out: (word: Int, cost: Float) -> Unit) {
-        val s = b.getInt(oNextStart + 4 * prev)
-        val e = b.getInt(oNextStart + 4 * (prev + 1))
-        for (k in s until e) out(b.getInt(oNext + 4 * k), (b.get(oNextCost + k).toInt() and 0xFF) / Q)
+        for (k in nextStarts[prev] until nextStarts[prev + 1]) out(nexts[k], (nextCosts[k].toInt() and 0xFF) / Q)
     }
 
     /** Coût de [word] juste après [prev] (−ln p(word | prev)), ou NaN si ce couple n'est pas connu. */
     fun nextCost(prev: Int, word: Int): Float {
-        var lo = b.getInt(oNextStart + 4 * prev)
-        var hi = b.getInt(oNextStart + 4 * (prev + 1)) - 1
+        var lo = nextStarts[prev]
+        var hi = nextStarts[prev + 1] - 1
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            val w = b.getInt(oNext + 4 * mid)
+            val w = nexts[mid]
             when {
                 w < word -> lo = mid + 1
                 w > word -> hi = mid - 1
-                else -> return (b.get(oNextCost + mid).toInt() and 0xFF) / Q
+                else -> return (nextCosts[mid].toInt() and 0xFF) / Q
             }
         }
         return Float.NaN

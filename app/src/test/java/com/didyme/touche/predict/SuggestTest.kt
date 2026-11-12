@@ -37,9 +37,17 @@ class SuggestTest {
                 FloatArray(keys.size) { keys[it].centerX },
                 FloatArray(keys.size) { (keys[it].top + keys[it].bottom) / 2 },
                 keys[0].width + 21f,
+                182f + 31f,
             )
             engine.proximity = prox
         }
+    }
+
+    /** Frappe au centre des touches de [typedAs], le mot visé étant ce qu'on tape. */
+    private fun typeAs(word: String): Typed {
+        val t = Typed()
+        for (ch in word) { val j = prox.index(ch); t.add(ch.toString(), prox.xs[j], prox.ys[j]) }
+        return t
     }
 
     /** Frappe au centre de chaque touche, décalée de [dx] largeurs de touche sur les lettres [off]. */
@@ -62,6 +70,12 @@ class SuggestTest {
         assertEquals("merci", ac("mercu", off = setOf(4)))
     }
 
+    @Test fun verticalNeighbours() {
+        // u visé, j touché (juste en dessous) ; a visé, q touché (en dessous).
+        assertEquals("bonjour", engine.forWord(typeAs("bonjojr"), Context(null, false)).autoCorrect)
+        assertEquals("salut", engine.forWord(typeAs("sqlut"), Context(null, false)).autoCorrect)
+    }
+
     @Test fun missingApostrophesAndAccents() {
         assertEquals("j'ai", ac("jai"))
         assertEquals("c'est", ac("cest"))
@@ -79,6 +93,10 @@ class SuggestTest {
 
     @Test fun realWordsAreKept() {
         assertNull(ac("merci"))
+        assertNull(ac("ou"))
+        assertNull(ac("la"))
+        assertNull(ac("sur"))
+        assertNull(ac("des"))
         assertNull(ac("bon"))
         assertNull(ac("a"))
     }
@@ -125,6 +143,35 @@ class SuggestTest {
         // Sérialisation complète.
         val back = UserWords().apply { load(u.serialize()) }
         assertTrue(back.isKnown("Touchéphone") && back.isBlocked("beaucoup") && back.offsetX('o') > 0.25f)
+    }
+
+    @Test fun doubledLetters() {
+        assertEquals("fonctionne", ac("fonctione", prev = "ça"))
+        assertEquals("fonctionne", ac("fonctionnne", prev = "ça"))
+        assertEquals("ça", ac("ca"))
+        assertEquals("appelle", ac("apelle", prev = "je"))
+        assertEquals("tomorrow", ac("tommorow", prev = "see"))
+    }
+
+    @Test fun sentenceBench() {
+        val text = "bonjour je voulais te dire que ca fonctione tres bien maintenant et que les suggestions arrivent vite merci beaucoup pour hier soir on se voit demain apres le travail"
+        val words = text.split(" ")
+        repeat(2) { words.forEach { w -> for (k in 1..w.length) engine.forWord(type(w.substring(0, k)), Context("je", false)) } }
+        val times = ArrayList<Pair<Double, String>>()
+        repeat(3) {
+            var prev: String? = null
+            words.forEach { w ->
+                for (k in 1..w.length) {
+                    val a = System.nanoTime(); engine.forWord(type(w.substring(0, k)), Context(prev, prev == null))
+                    times += (System.nanoTime() - a) / 1e6 to w.substring(0, k)
+                }
+                prev = w
+            }
+        }
+        val sorted = times.map { it.first }.sorted()
+        times.sortBy { -it.first }
+        println("PHRASE p50 %.2f p95 %.2f max %.2f ; pires : %s".format(sorted[sorted.size / 2], sorted[sorted.size * 95 / 100], sorted.last(),
+            times.distinctBy { it.second }.take(8).joinToString { "%s=%.1f".format(it.second, it.first) }))
     }
 
     @Test fun speed() {

@@ -633,6 +633,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             FloatArray(keys.size) { keys[it].centerX },
             FloatArray(keys.size) { (keys[it].top + keys[it].bottom) / 2 },
             keys.first().width + g.m.gapH,
+            g.m.keyHeight + g.m.gapV,
         )
     }
 

@@ -216,7 +216,7 @@ class SettingsActivity : Activity() {
             appendLine(Bench.line("Ouverture du clavier", Bench.open))
             appendLine("  cible : médiane < 150 ms ${verdict(p50open < 150_000_000, open.isNotEmpty())}")
             val cold = Bench.coldStartNs
-            append(if (cold > 0) "Démarrage à froid du service → 1er dessin : ${Bench.ms(cold)} ms" else "Démarrage à froid : pas encore mesuré")
+            append(if (cold > 0) "Création du clavier → 1er dessin : ${Bench.ms(cold)} ms" else "Démarrage à froid : pas encore mesuré")
         }
     }
 

@@ -6,8 +6,12 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 
-/** Centres des touches de lettres, pour savoir quelles lettres sont voisines de l'endroit touché. */
-class Proximity(val chars: CharArray, val xs: FloatArray, val ys: FloatArray, val keyWidth: Float) {
+/**
+ * Centres des touches de lettres. Distances mesurées en largeurs de touche à l'horizontale et en
+ * hauteurs de rangée à la verticale : une touche est plus haute que large, et la touche du dessus
+ * est aussi voisine que celle d'à côté.
+ */
+class Proximity(val chars: CharArray, val xs: FloatArray, val ys: FloatArray, val keyWidth: Float, val rowHeight: Float = keyWidth) {
     private val idx = IntArray(128) { -1 }
 
     init {
@@ -172,7 +176,9 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
             val same = c.firstOrNull {
                 !it.completion && !it.offensive && it.match == 0f && it.text != literal && Dictionary.keyOf(it.text) == key
             }
-            if (same != null && same.total + SAME_KEY_MARGIN < self.total) return same.text
+            // Sur un téléphone, c'est l'accent qu'on omet : sans accent tapé, la marge est plus faible.
+            val plain = literal.lowercase() == key
+            if (same != null && same.total + (if (plain) SAME_KEY_MARGIN_PLAIN else SAME_KEY_MARGIN) < self.total) return same.text
             // Sinon on ne change un mot connu que pour une faute de frappe voisine, nettement plus probable.
             return if (firstWord.match <= 2.5f && firstWord.total + STRONG_MARGIN < self.total) firstWord.text else null
         }
@@ -234,7 +240,7 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
             val j = p.index(c)
             if (j < 0 || typed.x(i).isNaN()) continue
             val dx = (typed.x(i) - p.xs[j]) / p.keyWidth
-            val dy = (typed.y(i) - p.ys[j]) / p.keyWidth
+            val dy = (typed.y(i) - p.ys[j]) / p.rowHeight
             if (dx * dx + dy * dy > 1.5f * 1.5f) continue
             user.touched(c, dx, dy)
         }
@@ -264,12 +270,12 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
     /** Coût de chaque lettre du clavier pour un toucher en (x, y) visant [typed]. */
     private fun spatial(p: Proximity, x: Float, y: Float, typed: Char): FloatArray {
         val w = p.keyWidth
-        val w2 = w * w
+        val h = p.rowHeight
         val ti = p.index(typed)
-        val d0 = sq(x - cx(p, ti)) + sq(y - cy(p, ti))
+        val d0 = sq((x - cx(p, ti)) / w) + sq((y - cy(p, ti)) / h)
         return FloatArray(p.chars.size) { j ->
-            val d = sq(x - cx(p, j)) + sq(y - cy(p, j))
-            if (d > NEAR * NEAR * w2) Float.POSITIVE_INFINITY else SPATIAL * max(0f, d - d0) / w2
+            val d = sq((x - cx(p, j)) / w) + sq((y - cy(p, j)) / h)
+            if (d > NEAR * NEAR) Float.POSITIVE_INFINITY else SPATIAL * max(0f, d - d0)
         }
     }
 
@@ -277,7 +283,7 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
 
     /** Centre de la touche j, déplacé vers là où vous la touchez d'habitude. */
     private fun cx(p: Proximity, j: Int) = p.xs[j] + user.offsetX(p.chars[j]) * p.keyWidth
-    private fun cy(p: Proximity, j: Int) = p.ys[j] + user.offsetY(p.chars[j]) * p.keyWidth
+    private fun cy(p: Proximity, j: Int) = p.ys[j] + user.offsetY(p.chars[j]) * p.rowHeight
 
     private fun subCost(k: Keyed, i: Int, c: Char): Float {
         if (k.keys[i] == c) return 0f
@@ -294,8 +300,9 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         out: ArrayList<Raw>, threshold: Threshold,
     ) {
         val n = k.keys.size
-        val maxEdits = when { n <= 2 -> 0; n <= 5 -> 1; else -> 2 }
+        var maxEdits = 0
         val roots = ArrayList<LongArray>()   // (nœud, coût×1000) pour les complétions
+        var pass2 = false
 
         fun emit(node: Int, match: Float, completion: Boolean) {
             val s = d.listStart(node)
@@ -308,13 +315,13 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
             }
         }
 
-        fun go(node: Int, i: Int, cost: Float, edits: Int) {
+        fun go(node: Int, i: Int, cost: Float, edits: Int, last: Char) {
             if (cost > MATCH_LIMIT) return
             // Même avec le meilleur mot dessous (et l'aide du mot précédent), pas de quoi entrer dans le classement.
             if (cost + langCost + max(0f, d.best(node) - LM_SLACK) > threshold.value + SLACK) return
-            if (i == n) {
+            if (i == n && !(pass2 && edits == 0)) {   // sans faute : déjà vu à la 1ʳᵉ passe
                 emit(node, cost, false)
-                if (cost <= COMPLETION_MATCH_MAX) roots += longArrayOf(node.toLong(), (cost * 1000).toLong())
+                if (!pass2 && cost <= COMPLETION_MATCH_MAX) roots += longArrayOf(node.toLong(), (cost * 1000).toLong())
             }
             val cs = d.childStart(node)
             val cc = d.childCount(node)
@@ -322,47 +329,61 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
                 val ch = d.letter(ci)
                 if (i < n) {
                     val sc = subCost(k, i, ch)
-                    if (sc.isFinite()) go(ci, i + 1, cost + sc, edits)
-                    else if (edits < maxEdits) go(ci, i + 1, cost + SUB_FAR, edits + 1)
+                    if (sc.isFinite()) go(ci, i + 1, cost + sc, edits, ch)
+                    else if (edits < maxEdits) go(ci, i + 1, cost + SUB_FAR, edits + 1, ch)
                 }
+                // Lettre doublée oubliée (« fonctione » → « fonctionne ») : faute courante, peu coûteuse.
+                if (ch == last && i > 0) go(ci, i, cost + DOUBLE, edits, ch)
                 // Lettre oubliée dans la frappe.
-                if (edits < maxEdits && i > 0) go(ci, i, cost + DELETE, edits + 1)
+                else if (edits < maxEdits && i > 0) go(ci, i, cost + DELETE, edits + 1, ch)
+            }
+            if (i < n) {
+                // Lettre doublée en trop (« fonctionnne »).
+                if (i > 0 && k.keys[i] == k.keys[i - 1] && k.keys[i] == last) go(node, i + 1, cost + DOUBLE, edits, last)
             }
             if (i < n && edits < maxEdits) {
                 // Lettre en trop dans la frappe.
-                if (i > 0 || n > 3) go(node, i + 1, cost + INSERT, edits + 1)
+                if (i > 0 || n > 3) go(node, i + 1, cost + INSERT, edits + 1, last)
                 // Deux lettres inversées.
                 if (i + 1 < n) {
                     val a = d.child(node, k.keys[i + 1])
                     if (a >= 0) {
                         val b2 = d.child(a, k.keys[i])
-                        if (b2 >= 0 && k.keys[i] != k.keys[i + 1]) go(b2, i + 2, cost + TRANSPOSE, edits + 1)
+                        if (b2 >= 0 && k.keys[i] != k.keys[i + 1]) go(b2, i + 2, cost + TRANSPOSE, edits + 1, k.keys[i])
                     }
                 }
             }
         }
-        go(0, 0, 0f, 0)
+        fun completions() {
+            // Complétions : les mots les plus probables sous les nœuds atteints, du meilleur au moins bon.
+            if (n == 0) return
+            val pq = PriorityQueue<FloatArray>(compareBy { it[0] })
+            for (r in roots) {
+                val node = r[0].toInt()
+                val match = r[1] / 1000f
+                val cs = d.childStart(node)
+                for (ci in cs until cs + d.childCount(node)) pq += floatArrayOf(match + d.best(ci), ci.toFloat(), match)
+            }
+            var found = 0
+            var pops = 0
+            while (pq.isNotEmpty() && found < MAX_COMPLETIONS && pops < 1500) {
+                val (bound, nf, match) = pq.poll()
+                pops++
+                if (bound + langCost + COMPLETION - LM_SLACK > threshold.value + SLACK) break
+                val node = nf.toInt()
+                if (d.listCount(node) > 0) { emit(node, match, true); found++ }
+                val cs = d.childStart(node)
+                for (ci in cs until cs + d.childCount(node)) pq += floatArrayOf(match + d.best(ci), ci.toFloat(), match)
+            }
+        }
 
-        // Complétions : les mots les plus probables sous les nœuds atteints, du meilleur au moins bon.
-        if (n == 0) return
-        val pq = PriorityQueue<FloatArray>(compareBy { it[0] })
-        for (r in roots) {
-            val node = r[0].toInt()
-            val match = r[1] / 1000f
-            val cs = d.childStart(node)
-            for (ci in cs until cs + d.childCount(node)) pq += floatArrayOf(match + d.best(ci), ci.toFloat(), match)
-        }
-        var found = 0
-        var pops = 0
-        while (pq.isNotEmpty() && found < MAX_COMPLETIONS && pops < 1500) {
-            val (bound, nf, match) = pq.poll()
-            pops++
-            if (bound + langCost + COMPLETION - LM_SLACK > threshold.value + SLACK) break
-            val node = nf.toInt()
-            if (d.listCount(node) > 0) { emit(node, match, true); found++ }
-            val cs = d.childStart(node)
-            for (ci in cs until cs + d.childCount(node)) pq += floatArrayOf(match + d.best(ci), ci.toFloat(), match)
-        }
+        // 1ʳᵉ passe sans faute (touches voisines seulement), puis les complétions : elles trouvent
+        // vite les bons mots, ce qui fixe le seuil ; la 2ᵉ passe, avec lettres oubliées, en trop ou
+        // inversées, élague alors fort.
+        go(0, 0, 0f, 0, '\u0000')
+        completions()
+        maxEdits = when { n <= 2 -> 0; n <= 5 -> 1; else -> 2 }
+        if (maxEdits > 0) { pass2 = true; go(0, 0, 0f, 0, '\u0000') }
     }
 
     private operator fun FloatArray.component1() = this[0]
@@ -421,12 +442,14 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         /** Coût d'une touche voisine : 2·(d² − d₀²)/l², soit une gaussienne d'écart-type l/2. */
         const val SPATIAL = 2f
         /** Au-delà de 1,6 largeur de touche, ce n'est plus une touche voisine. */
-        const val NEAR = 1.6f
+        const val NEAR = 1.25f
         const val SUB_FAR = 6f
         const val INSERT = 5f
         const val DELETE = 5f
         const val TRANSPOSE = 4f
-        const val MATCH_LIMIT = 11f
+        /** Lettre doublée oubliée ou en trop. */
+        const val DOUBLE = 1.5f
+        const val MATCH_LIMIT = 7f
         const val COMPLETION = 1.5f
         const val COMPLETION_MATCH_MAX = 3f
         const val MAX_COMPLETIONS = 8
@@ -436,12 +459,13 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         /** Marge au-delà du 12ᵉ meilleur score avant d'abandonner une branche. */
         const val SLACK = 3f
         /** Gain maximal attendu du mot précédent sur la fréquence seule, pour élaguer. */
-        const val LM_SLACK = 5f
+        const val LM_SLACK = 3.5f
         const val BIGRAM = 0.7f
         const val AC_MATCH_MAX = 7f
         const val AC_MARGIN = 0.7f
         const val STRONG_MARGIN = 5f
         const val SAME_KEY_MARGIN = 2.5f
+        const val SAME_KEY_MARGIN_PLAIN = 1f
         const val USER_BASE = 9f
         const val USER_NEXT = 3f
 

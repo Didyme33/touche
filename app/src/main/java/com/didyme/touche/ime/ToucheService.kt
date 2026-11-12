@@ -108,11 +108,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     override fun onCreate() {
-        Bench.serviceCreated(System.nanoTime())
         super.onCreate()
         prefs = Prefs(this)
         prefs.sp.registerOnSharedPreferenceChangeListener(this)
-        Engine.start(this)
+        Engine.onReady = { main.post { if (typed.isEmpty()) showSuggestions() } }
+        // Les dictionnaires se chargent après le premier affichage : au premier lancement, leur
+        // copie depuis l'APK monopolise la lecture des ressources (1 s d'attente sinon).
     }
 
     override fun onDestroy() {
@@ -133,6 +134,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     override fun onCreateInputView(): View {
+        // Le service peut être créé bien avant d'être affiché : on mesure depuis la création du clavier.
+        Bench.serviceCreated(System.nanoTime())
         val v = KeyboardView(this, this)
         view = v
         applyPrefs()
@@ -173,7 +176,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         view?.cancelAll()
         // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
         // pour ne pas retarder l'ouverture.
-        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
+        afterFrame { Engine.start(this); readContext(); updateAutoCaps(); showSuggestions() }
     }
 
     /** Ce que le champ accepte : suggestions, correction, apprentissage. */

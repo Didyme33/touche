@@ -16,6 +16,8 @@ object Engine {
 
     @Volatile var suggest: Suggest? = null
         private set
+    /** Appelé (sur le fil de chargement) quand les dictionnaires sont prêts. */
+    @Volatile var onReady: (() -> Unit)? = null
     val user = UserWords()
 
     private var store: UserStore? = null
@@ -31,6 +33,7 @@ object Engine {
             store = UserStore(app).also { it.load(user) }
             savedChanges = user.changes
             suggest = Suggest(LANGS.map { open(app, it) }, user)
+            onReady?.invoke()
         }
     }
 
