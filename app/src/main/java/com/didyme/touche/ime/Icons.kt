@@ -48,6 +48,11 @@ object Icons {
         moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f)
     }
 
+    /** Le losange de la barre d'outils. */
+    val diamond = Path().apply {
+        moveTo(12f, 4f); lineTo(20f, 12f); lineTo(12f, 20f); lineTo(4f, 12f); close()
+    }
+
     val settings = Path().apply {
         addCircle(12f, 12f, 3f, Path.Direction.CW)
         moveTo(12f, 2.5f); lineTo(12f, 5.5f); moveTo(12f, 18.5f); lineTo(12f, 21.5f)

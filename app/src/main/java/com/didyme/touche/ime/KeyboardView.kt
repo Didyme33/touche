@@ -35,7 +35,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     interface Host {
         val shift: Shift
-        fun commitText(text: String)
+        /** Un caractère tapé ; (x, y) = endroit touché dans la zone des touches, NaN si choisi dans une liste. */
+        fun onChar(text: String, x: Float, y: Float)
+        fun onSpace()
+        fun pickSuggestion(slot: Int)
         fun delete()
         fun enter()
         fun shiftDown()
@@ -54,6 +57,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         var id = -1
         var key = -1
         var downX = 0f
+        var x = 0f
+        var y = 0f
         var mode = Mode.IDLE
         var steps = 0
         var repeated = false
@@ -78,9 +83,16 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var popupLower = emptyArray<Array<String>>()
     private var popupUpper = emptyArray<Array<String>>()
 
-    /** Hauteur de la réserve transparente au-dessus des touches, en pixels. */
+    /** Hauteur de la réserve transparente au-dessus du clavier, en pixels. */
     var headroom = 0
         private set
+    /** Barre de suggestions, entre la réserve et les touches. */
+    private val stripH by lazy { dp(44f) }  // après `density`, déclarée plus bas
+    private val keysTop get() = headroom + stripH
+    private val strip = arrayOfNulls<String>(3)
+    private var stripBold = -1
+    private var stripPressed = -1
+    private var stripPtrId = -1
     private var bottomInset = 0
 
     // --- Pointeurs ---------------------------------------------------------------------------
@@ -118,6 +130,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val spacePaint = textPaint(12.5f, 400)
     private val bubbleText = textPaint(30f, 400)
     private val popupText = textPaint(22f, 400)
+    private val stripText = textPaint(16f, 400)
+    private val stripBoldText = textPaint(16f, 700)
     private val iconStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = 1.7f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
@@ -199,8 +213,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val spec = layout
         if (spec == null || w == 0) { setMeasuredDimension(w, 0); return }
         val g = geometry?.takeIf { it.m.width == w.toFloat() } ?: Geometry(spec, metrics(w)).also { geometry = it }
-        headroom = (g.m.keyHeight * 1.35f + dp(10f)).toInt()
-        setMeasuredDimension(w, headroom + g.height.toInt() + bottomInset)
+        // Les aperçus de la 1re rangée débordent au-dessus de la barre de suggestions.
+        headroom = max(0f, g.m.keyHeight * 1.35f + dp(10f) - stripH).toInt()
+        setMeasuredDimension(w, headroom + stripH.toInt() + g.height.toInt() + bottomInset)
     }
 
     // --- Dessin ------------------------------------------------------------------------------
@@ -208,12 +223,70 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     override fun onDraw(c: Canvas) {
         Bench.drawing(System.nanoTime())
         val g = geometry ?: return
-        val top = headroom.toFloat()
         bg.color = theme.background
-        c.drawRect(0f, top, width.toFloat(), height.toFloat(), bg)
+        c.drawRect(0f, headroom.toFloat(), width.toFloat(), height.toFloat(), bg)
+        drawStrip(c)
+        val top = keysTop
         for (i in g.keys.indices) drawKey(c, g, i, top)
         drawPreview(c, g, top)
         drawPopup(c, g, top)
+    }
+
+    // --- Barre de suggestions ------------------------------------------------------------------
+
+    /** Trois suggestions (gauche, centre, droite) ; [bold] = celle que l'espace validera. */
+    fun setSuggestions(texts: Array<String?>, bold: Int) {
+        var changed = bold != stripBold
+        for (i in 0..2) if (strip[i] != texts[i]) { strip[i] = texts[i]; changed = true }
+        stripBold = bold
+        if (changed) invalidate()
+    }
+
+    private fun slotLeft(i: Int): Float {
+        val start = dp(48f)
+        return start + i * (width - start - dp(8f)) / 3f
+    }
+
+    private fun slotAt(x: Float): Int = when {
+        x < dp(48f) -> SLOT_TOOLS
+        else -> ((x - dp(48f)) / ((width - dp(56f)) / 3f)).toInt().coerceIn(0, 2)
+    }
+
+    private fun drawStrip(c: Canvas) {
+        val top = headroom.toFloat()
+        val cy = top + stripH / 2
+        if (stripPressed == SLOT_TOOLS) {
+            keyPaint.color = theme.accentSoft
+            rect.set(dp(6f), top + dp(5f), dp(44f), top + stripH - dp(5f))
+            c.drawRoundRect(rect, dp(10f), dp(10f), keyPaint)
+        }
+        icon(c, Icons.diamond, dp(25f), cy, theme.legendMuted, false)
+        val slotW = (width - dp(56f)) / 3f
+        for (i in 0..2) {
+            val l = slotLeft(i)
+            if (i > 0 && (strip[i - 1] != null || strip[i] != null)) {
+                keyPaint.color = theme.keyMod
+                c.drawRect(l - dp(0.5f), top + dp(13f), l + dp(0.5f), top + stripH - dp(13f), keyPaint)
+            }
+            if (stripPressed == i) {
+                keyPaint.color = theme.keyMod
+                rect.set(l + dp(3f), top + dp(5f), l + slotW - dp(3f), top + stripH - dp(5f))
+                c.drawRoundRect(rect, dp(10f), dp(10f), keyPaint)
+            }
+            val t = strip[i] ?: continue
+            val paint = if (i == stripBold) stripBoldText else stripText
+            paint.color = theme.legend
+            // Un mot trop long est réduit, puis coupé.
+            paint.textSize = 16f * scaled
+            val avail = slotW - dp(10f)
+            val w = paint.measureText(t)
+            if (w > avail) paint.textSize = max(11f * scaled, paint.textSize * avail / w)
+            val shown = if (paint.measureText(t) > avail) {
+                val n = paint.breakText(t, true, avail - paint.measureText("…"), null)
+                t.substring(0, n) + "…"
+            } else t
+            c.drawText(shown, l + slotW / 2, baseline(paint, cy), paint)
+        }
     }
 
     private fun isPressed(i: Int): Boolean {
@@ -355,11 +428,11 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val t0 = System.nanoTime()
-        val off = headroom.toFloat()
+        val off = keysTop
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
-                Bench.touched(if (Build.VERSION.SDK_INT >= 34) e.eventTimeNanos else e.eventTime * 1_000_000)
+                Bench.touched(if (Build.VERSION.SDK_INT >= 34) e.eventTimeNanos else e.eventTime * 1_000_000, t0)
                 down(e.getPointerId(i), e.getX(i), e.getY(i) - off)
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i) - off)
@@ -379,17 +452,28 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private fun down(id: Int, x: Float, y: Float) {
         val g = geometry ?: return
+        if (y < 0f) {
+            // Barre de suggestions (y < 0 : au-dessus des touches).
+            if (y >= -stripH) {
+                stripPtrId = id
+                stripPressed = slotAt(x)
+                if (stripPressed >= 0 && stripPressed != SLOT_TOOLS && strip[stripPressed] == null) stripPressed = -1
+                if (stripPressed != -1) feedback(KeyType.CHAR)
+                invalidate()
+            }
+            return
+        }
         val k = g.hit(x, y)
         if (k < 0) return
         // Frappe roulée : un nouveau doigt valide les lettres encore tenues, dans l'ordre.
         for (q in ptrs) {
             if (q.id != -1 && q.mode == Mode.PRESS && typeOf(q.key) == KeyType.CHAR) {
-                commitKey(q.key)
+                commitKey(q)
                 q.mode = Mode.DONE
             }
         }
         val p = ptrs.firstOrNull { it.id == -1 } ?: return
-        p.id = id; p.key = k; p.downX = x; p.mode = Mode.PRESS; p.steps = 0; p.repeated = false
+        p.id = id; p.key = k; p.downX = x; p.x = x; p.y = y; p.mode = Mode.PRESS; p.steps = 0; p.repeated = false
         val type = g.keys[k].spec.type
         feedback(type)
         removeCallbacks(longPress)
@@ -411,8 +495,15 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     private fun move(id: Int, x: Float, y: Float) {
+        if (id == stripPtrId) {
+            val s = if (y < 0f && y >= -stripH) slotAt(x) else -1
+            if (s != stripPressed) { stripPressed = -1; invalidate() }
+            return
+        }
         val p = find(id) ?: return
         val g = geometry ?: return
+        p.x = x
+        p.y = y
         val unit = (g.m.width - 2 * g.m.padSide) / g.layout.units
         val slop = dp(10f)
         when (p.mode) {
@@ -464,14 +555,25 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     private fun up(id: Int) {
+        if (id == stripPtrId) {
+            val s = stripPressed
+            stripPtrId = -1
+            stripPressed = -1
+            invalidate()
+            when {
+                s == SLOT_TOOLS -> host.openSettings()
+                s >= 0 -> host.pickSuggestion(s)
+            }
+            return
+        }
         val p = find(id) ?: return
         if (longPressPtr === p) { removeCallbacks(longPress); longPressPtr = null }
         if (repeatPtr === p) { removeCallbacks(repeat); repeatPtr = null }
         val type = typeOf(p.key)
         when (p.mode) {
             Mode.PRESS -> when (type) {
-                KeyType.CHAR -> commitKey(p.key)
-                KeyType.SPACE -> host.commitText(" ")
+                KeyType.CHAR -> commitKey(p)
+                KeyType.SPACE -> host.onSpace()
                 KeyType.DELETE -> if (!p.repeated) host.delete()
                 KeyType.ENTER -> host.enter()
                 KeyType.SYMBOLS, KeyType.SYMBOLS2, KeyType.LETTERS -> host.switchTo(type)
@@ -480,7 +582,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             Mode.POPUP -> {
                 val item: PopupItem = geometry!!.keys[p.key].spec.popups[popupSel]
                 if (item.type == KeyType.SETTINGS) host.openSettings()
-                else host.commitText(popupItems(p.key)[popupSel])
+                else host.onChar(popupItems(p.key)[popupSel], Float.NaN, Float.NaN)
                 popupPtr = null
             }
             Mode.DELETE_SELECT -> host.deleteSelectedWords(p.steps)
@@ -492,8 +594,23 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         invalidate()
     }
 
-    private fun commitKey(key: Int) {
-        host.commitText(if (lettersLayout && host.shift.isUpper) upper[key] else lower[key])
+    private fun commitKey(p: Ptr) {
+        val key = p.key
+        host.onChar(if (lettersLayout && host.shift.isUpper) upper[key] else lower[key], p.x, p.y)
+    }
+
+    /** Centres des touches de lettres (en minuscules), dans le repère de la zone des touches. */
+    fun proximity(): com.didyme.touche.predict.Proximity? {
+        val g = geometry ?: return null
+        if (!lettersLayout) return null
+        val keys = g.keys.filter { it.spec.type == KeyType.CHAR && it.spec.text.length == 1 && it.spec.text[0].isLetter() }
+        if (keys.isEmpty()) return null
+        return com.didyme.touche.predict.Proximity(
+            CharArray(keys.size) { keys[it].spec.text[0].lowercaseChar() },
+            FloatArray(keys.size) { keys[it].centerX },
+            FloatArray(keys.size) { (keys[it].top + keys[it].bottom) / 2 },
+            keys.first().width + g.m.gapH,
+        )
     }
 
     private fun onLongPress() {
@@ -516,7 +633,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 val h = k.height + 2 * pad
                 var left = k.centerX - popupItemW / 2 - pad
                 left = left.coerceIn(dp(2f), width - w - dp(2f))
-                val bottom = headroom + k.top - dp(2f)
+                val bottom = keysTop + k.top - dp(2f)
                 popupRect.set(left, bottom - h, left + w, bottom)
                 if (vibrate) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 invalidate()
@@ -531,6 +648,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         longPressPtr = null
         repeatPtr = null
         popupPtr = null
+        stripPtrId = -1
+        stripPressed = -1
         for (p in ptrs) { p.id = -1; p.mode = Mode.IDLE }
         invalidate()
     }
@@ -555,6 +674,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     private companion object {
+        const val SLOT_TOOLS = 3
         const val LONG_PRESS_MS = 300L
         const val REPEAT_START_MS = 400L
         const val REPEAT_INTERVAL_MS = 50L

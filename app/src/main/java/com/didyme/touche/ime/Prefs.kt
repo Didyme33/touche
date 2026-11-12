@@ -23,6 +23,22 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_PREVIEW, true)
         set(v) = sp.edit().putBoolean(KEY_PREVIEW, v).apply()
 
+    var suggestions: Boolean
+        get() = sp.getBoolean(KEY_SUGGESTIONS, true)
+        set(v) = sp.edit().putBoolean(KEY_SUGGESTIONS, v).apply()
+
+    var autoCorrect: Boolean
+        get() = sp.getBoolean(KEY_AUTO_CORRECT, true)
+        set(v) = sp.edit().putBoolean(KEY_AUTO_CORRECT, v).apply()
+
+    var learn: Boolean
+        get() = sp.getBoolean(KEY_LEARN, true)
+        set(v) = sp.edit().putBoolean(KEY_LEARN, v).apply()
+
+    var doubleSpacePeriod: Boolean
+        get() = sp.getBoolean(KEY_DOUBLE_SPACE, true)
+        set(v) = sp.edit().putBoolean(KEY_DOUBLE_SPACE, v).apply()
+
     /** Hauteur des touches en dp, de [KEY_HEIGHT_MIN] à [KEY_HEIGHT_MAX]. */
     var keyHeightDp: Int
         get() = sp.getInt(KEY_HEIGHT, 52).coerceIn(KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)
@@ -39,6 +55,10 @@ class Prefs(context: Context) {
         const val KEY_PREVIEW = "preview"
         const val KEY_HEIGHT = "key_height"
         const val KEY_THEME = "theme"
+        const val KEY_SUGGESTIONS = "suggestions"
+        const val KEY_AUTO_CORRECT = "auto_correct"
+        const val KEY_LEARN = "learn"
+        const val KEY_DOUBLE_SPACE = "double_space"
         const val KEY_HEIGHT_MIN = 44
         const val KEY_HEIGHT_MAX = 64
         const val THEME_SYSTEM = "system"

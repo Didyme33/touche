@@ -40,6 +40,12 @@ class Samples(capacity: Int = 4096) {
 object Bench {
     /** Du toucher (horodatage du système) au début du dessin de la touche enfoncée. */
     val touchToDraw = Samples()
+    /** Part d'Android : du toucher à sa réception par Touche. */
+    val dispatch = Samples()
+    /** Part de Touche : de la réception du toucher au début du dessin. */
+    val receiveToDraw = Samples()
+    /** Calcul des suggestions pour une lettre. */
+    val suggest = Samples()
     /** Temps passé dans notre code pour traiter un toucher. */
     val touchHandling = Samples()
     /** Durée totale de chaque image du clavier (FrameMetrics). */
@@ -51,14 +57,24 @@ object Bench {
     @Volatile var coldStartNs = 0L
 
     @Volatile private var pendingTouchNs = 0L
+    @Volatile private var pendingReceiveNs = 0L
+    /** Dernier toucher : les images ne comptent que pendant la frappe. */
+    @Volatile private var lastTouchNs = 0L
     @Volatile private var openStartNs = 0L
     @Volatile private var serviceCreatedNs = 0L
 
     fun serviceCreated(now: Long) { serviceCreatedNs = now; coldStartNs = 0 }
     fun openStarted(now: Long) { openStartNs = now }
-    fun touched(eventNs: Long) { pendingTouchNs = eventNs }
+    fun touched(eventNs: Long, receivedNs: Long) {
+        pendingTouchNs = eventNs
+        pendingReceiveNs = receivedNs
+        lastTouchNs = receivedNs
+        dispatch.add(receivedNs - eventNs)
+    }
 
+    /** Une image du clavier ; ignorée hors frappe (ouverture, animations du système). */
     fun frame(totalNs: Long, janky: Boolean) {
+        if (System.nanoTime() - lastTouchNs > TYPING_WINDOW_NS) return
         frames.add(totalNs)
         if (janky) jankyFrames++
     }
@@ -66,7 +82,11 @@ object Bench {
     /** Appelé au début de chaque dessin du clavier. */
     fun drawing(now: Long) {
         val t = pendingTouchNs
-        if (t != 0L) { touchToDraw.add(now - t); pendingTouchNs = 0 }
+        if (t != 0L) {
+            touchToDraw.add(now - t)
+            receiveToDraw.add(now - pendingReceiveNs)
+            pendingTouchNs = 0
+        }
         val o = openStartNs
         if (o != 0L) { open.add(now - o); openStartNs = 0 }
         val c = serviceCreatedNs
@@ -75,6 +95,7 @@ object Bench {
 
     fun clear() {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
+        dispatch.clear(); receiveToDraw.clear(); suggest.clear()
         jankyFrames = 0
     }
 
@@ -88,6 +109,8 @@ object Bench {
             ms(Samples.percentile(v, 99)), ms(v.last()),
         )
     }
+
+    private const val TYPING_WINDOW_NS = 600_000_000L
 
     fun ms(ns: Long): String = String.format(Locale.FRANCE, "%.2f", ns / 1e6)
 }

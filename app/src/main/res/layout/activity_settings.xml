@@ -107,6 +107,47 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Prédiction -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Prédiction" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Français et anglais en même temps, sans changer de clavier. Dictionnaires embarqués, rien n'est téléchargé." />
+            <Switch
+                android:id="@+id/suggestions"
+                style="@style/Touche.Switch"
+                android:text="Suggestions au-dessus du clavier" />
+            <Switch
+                android:id="@+id/autoCorrect"
+                style="@style/Touche.Switch"
+                android:text="Correction automatique (⌫ juste après l'annule)" />
+            <Switch
+                android:id="@+id/doubleSpace"
+                style="@style/Touche.Switch"
+                android:text="Deux espaces = un point" />
+            <Switch
+                android:id="@+id/learn"
+                style="@style/Touche.Switch"
+                android:text="Apprendre les mots que je tape" />
+            <TextView
+                android:id="@+id/learned"
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <TextView
+                android:id="@+id/forget"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginTop="10dp"
+                android:text="Effacer les mots appris" />
+        </LinearLayout>
+
         <!-- Réglages -->
         <LinearLayout style="@style/Touche.Card">
             <TextView
@@ -176,7 +217,7 @@
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• Appui long sur la virgule : réglages" />
+                android:text="• Toucher une suggestion : la valider, suivie d'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l'apprendre)\n• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• Appui long sur la virgule : réglages" />
         </LinearLayout>
 
         <!-- Confidentialité -->

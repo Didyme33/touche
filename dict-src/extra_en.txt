@@ -1,0 +1,16 @@
+# Texting words absent from subtitles.
+lol
+lmao
+omg
+btw
+idk
+imo
+tbh
+brb
+ttyl
+thx
+pls
+plz
+np
+ok
+okay

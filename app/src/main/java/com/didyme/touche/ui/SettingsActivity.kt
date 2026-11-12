@@ -19,6 +19,7 @@ import com.didyme.touche.BuildConfig
 import com.didyme.touche.R
 import com.didyme.touche.bench.Bench
 import com.didyme.touche.ime.Prefs
+import com.didyme.touche.predict.Engine
 import java.util.Locale
 
 /** L'app : activer le clavier, le régler, et lire le banc de fluidité. */
@@ -51,6 +52,15 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.sound, prefs.sound) { prefs.sound = it }
         bindSwitch(R.id.autoCaps, prefs.autoCaps) { prefs.autoCaps = it }
         bindSwitch(R.id.preview, prefs.preview) { prefs.preview = it }
+        bindSwitch(R.id.suggestions, prefs.suggestions) { prefs.suggestions = it }
+        bindSwitch(R.id.autoCorrect, prefs.autoCorrect) { prefs.autoCorrect = it }
+        bindSwitch(R.id.doubleSpace, prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it }
+        bindSwitch(R.id.learn, prefs.learn) { prefs.learn = it }
+        Engine.start(this)
+        findViewById<TextView>(R.id.forget).setOnClickListener {
+            Engine.clearUser()
+            updateLearned()
+        }
 
         val heightLabel = findViewById<TextView>(R.id.heightLabel)
         val height = findViewById<SeekBar>(R.id.height)
@@ -99,9 +109,19 @@ class SettingsActivity : Activity() {
         s.setOnCheckedChangeListener { _, v -> set(v) }
     }
 
+    private fun updateLearned() {
+        val n = Engine.user.size
+        findViewById<TextView>(R.id.learned).text = when (n) {
+            0 -> "Aucun mot appris pour l'instant."
+            1 -> "1 mot appris, chiffré sur le téléphone."
+            else -> "$n mots appris, chiffrés sur le téléphone."
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         updateStatus()
+        updateLearned()
         report.post(refresh)
     }
 
@@ -159,10 +179,12 @@ class SettingsActivity : Activity() {
         val hz = refreshRate()
         val frameNs = (1e9 / hz).toLong()
         val soc = if (Build.VERSION.SDK_INT >= 31) " (${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL})" else ""
-        val t2d = Bench.touchToDraw.sorted()
         val frames = Bench.frames.sorted()
         val open = Bench.open.sorted()
-        val p95 = if (t2d.isEmpty()) 0 else com.didyme.touche.bench.Samples.percentile(t2d, 95)
+        val ours = Bench.receiveToDraw.sorted()
+        val p95 = if (ours.isEmpty()) 0 else com.didyme.touche.bench.Samples.percentile(ours, 95)
+        val sug = Bench.suggest.sorted()
+        val p95sug = if (sug.isEmpty()) 0 else com.didyme.touche.bench.Samples.percentile(sug, 95)
         val p50open = if (open.isEmpty()) 0 else com.didyme.touche.bench.Samples.percentile(open, 50)
         fun verdict(ok: Boolean, has: Boolean) = if (!has) "—" else if (ok) "✓" else "✗"
         val jankPct = if (frames.isEmpty()) 0.0 else 100.0 * Bench.jankyFrames / frames.size
@@ -171,13 +193,19 @@ class SettingsActivity : Activity() {
             appendLine("Appareil : ${Build.MANUFACTURER} ${Build.MODEL}$soc")
             appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine(String.format(Locale.FRANCE, "Écran : %.0f Hz, soit %s ms par image", hz, Bench.ms(frameNs)))
+            val dicts = Engine.suggest?.let { "FR + EN chargés" } ?: "dictionnaires en chargement"
+            appendLine("Prédiction : $dicts · ${Engine.user.size} mots appris")
             appendLine("Touches ${prefs.keyHeightDp} dp · vibration ${oui(prefs.vibrate)} · son ${oui(prefs.sound)} · aperçu ${oui(prefs.preview)}")
             appendLine(if (hasNetworkPermission()) "Permission Réseau : PRÉSENTE ✗" else "Permission Réseau : absente ✓")
             appendLine()
-            appendLine(Bench.line("Toucher → dessin", Bench.touchToDraw))
-            appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs)} ms (une image) ${verdict(p95 <= frameNs, t2d.isNotEmpty())}")
+            appendLine(Bench.line("Android : toucher → Touche", Bench.dispatch))
+            appendLine(Bench.line("Touche : réception → dessin", Bench.receiveToDraw))
+            appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs)} ms (une image) ${verdict(p95 <= frameNs, ours.isNotEmpty())}")
+            appendLine(Bench.line("Total toucher → dessin", Bench.touchToDraw))
             appendLine(Bench.line("Traitement du toucher", Bench.touchHandling))
-            appendLine(Bench.line("Images du clavier", Bench.frames))
+            appendLine(Bench.line("Suggestions par lettre", Bench.suggest))
+            appendLine("  cible : 95 % < 4 ms ${verdict(p95sug < 4_000_000, sug.isNotEmpty())}")
+            appendLine(Bench.line("Images pendant la frappe", Bench.frames))
             appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
                 Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))
             appendLine(Bench.line("Ouverture du clavier", Bench.open))

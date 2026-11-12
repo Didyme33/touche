@@ -7,8 +7,10 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.view.Choreographer
 import android.view.FrameMetrics
 import android.view.KeyEvent
 import android.view.View
@@ -21,10 +23,20 @@ import com.didyme.touche.keyboard.LayoutParser
 import com.didyme.touche.keyboard.LayoutSpec
 import com.didyme.touche.keyboard.Shift
 import com.didyme.touche.keyboard.Words
+import com.didyme.touche.predict.Context
+import com.didyme.touche.predict.Engine
+import com.didyme.touche.predict.SuggestResult
+import com.didyme.touche.predict.Typed
 import com.didyme.touche.ui.SettingsActivity
 import kotlin.math.abs
 
-/** Le clavier lui-même : relie la grille des touches au champ de texte de l'app. */
+/**
+ * Le clavier lui-même : relie la grille des touches au champ de texte de l'app.
+ *
+ * Le mot en cours est « en composition » (souligné dans le champ) : à l'espace ou à la
+ * ponctuation, il est validé tel quel ou remplacé par la correction proposée. ⌫ juste après une
+ * correction la défait.
+ */
 class ToucheService : InputMethodService(), KeyboardView.Host,
     SharedPreferences.OnSharedPreferenceChangeListener {
 
@@ -46,6 +58,39 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     private var wordAnchor = -1
     private var wordBefore: CharSequence? = null
 
+    // --- Prédiction ---------------------------------------------------------------------------
+
+    /** Le mot en cours de frappe, avec l'endroit touché pour chaque lettre. */
+    private val typed = Typed()
+    /** Mot validé juste avant (pour prédire le suivant), et début de phrase. */
+    private var prevWord: String? = null
+    private var sentenceStart = true
+    /** Dernière correction automatique, que ⌫ peut défaire tant que rien d'autre n'a été tapé. */
+    private var lastCorrection: Correction? = null
+    /** Une espace a été ajoutée après un mot choisi : une ponctuation tapée ensuite se colle au mot. */
+    private var autoSpace = false
+    /** La dernière frappe était une espace après un mot : une deuxième fait « . ». */
+    private var spaceAfterWord = false
+
+    private class Correction(val typed: String, val final: String, val sep: String)
+
+    /** Le champ veut des suggestions, de la correction, de l'apprentissage. */
+    private var fieldSuggests = false
+    private var fieldCorrects = false
+    private var fieldLearns = false
+    private var fieldCapsSentences = false
+
+    private val worker = HandlerThread("touche-suggest").apply { start() }
+    private val workerHandler = Handler(worker.looper)
+    private val main = Handler(Looper.getMainLooper())
+    private var generation = 0
+    private var result: SuggestResult? = null
+    private var resultGen = -1
+    /** Texte validé par chaque case de la barre (gauche, centre, droite). */
+    private val slotText = arrayOfNulls<String>(3)
+
+    // --- Banc ---------------------------------------------------------------------------------
+
     private var frameThread: HandlerThread? = null
     private var framesWindow: Window? = null
     private val frameListener = Window.OnFrameMetricsAvailableListener { _, m, _ ->
@@ -60,12 +105,15 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         super.onCreate()
         prefs = Prefs(this)
         prefs.sp.registerOnSharedPreferenceChangeListener(this)
+        Engine.start(this)
     }
 
     override fun onDestroy() {
         prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         framesWindow?.removeOnFrameMetricsAvailableListener(frameListener)
         frameThread?.quitSafely()
+        worker.quitSafely()
+        Engine.saveUser()
         super.onDestroy()
     }
 
@@ -106,6 +154,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         wordBefore = null
+        pendingEdits = 0
+        resetComposing()
+        readField(info)
         val cls = info.inputType and InputType.TYPE_MASK_CLASS
         val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE ||
             cls == InputType.TYPE_CLASS_DATETIME
@@ -113,11 +164,38 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         shift.reset()
         view?.enterIcon = enterIconFor(info)
         view?.cancelAll()
-        updateAutoCaps()
+        // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
+        // pour ne pas retarder l'ouverture.
+        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
+    }
+
+    /** Ce que le champ accepte : suggestions, correction, apprentissage. */
+    private fun readField(info: EditorInfo) {
+        val cls = info.inputType and InputType.TYPE_MASK_CLASS
+        val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+        val password = cls == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        ) || cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val address = variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_FILTER,
+        )
+        val noSuggestions = info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
+        val text = cls == InputType.TYPE_CLASS_TEXT
+        fieldSuggests = prefs.suggestions && text && !password
+        fieldCorrects = fieldSuggests && prefs.autoCorrect && !address && !noSuggestions &&
+            info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE == 0
+        fieldLearns = fieldSuggests && prefs.learn && !password &&
+            info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+        fieldCapsSentences = info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         view?.cancelAll()
+        currentInputConnection?.finishComposingText()
+        resetComposing()
+        Engine.saveUser()
         super.onFinishInputView(finishingInput)
     }
 
@@ -128,9 +206,27 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
-        // Le curseur a bougé sans nous (toucher dans le champ) : la majuscule auto se recalcule.
-        if (wordBefore == null && abs(newSelStart - oldSelStart) > 1) updateAutoCaps()
+        if (wordBefore != null) return
+        // Chacune de nos modifications produit une annonce ; une annonce de plus vient d'ailleurs
+        // (toucher dans le champ, message envoyé et champ vidé par l'app).
+        val ours = pendingEdits > 0
+        if (ours) pendingEdits--
+        val moved = if (typed.isNotEmpty()) {
+            // Le curseur a quitté le mot en cours : le mot reste tel quel.
+            candidatesEnd < 0 || newSelStart != newSelEnd || newSelEnd != candidatesEnd
+        } else {
+            !ours
+        }
+        if (moved) {
+            pendingEdits = 0
+            if (typed.isNotEmpty()) currentInputConnection?.finishComposingText()
+            resetComposing()
+            afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
+        }
     }
+
+    /** Nos modifications pas encore annoncées par l'app : à ne pas prendre pour un déplacement. */
+    private var pendingEdits = 0
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
@@ -153,37 +249,274 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         )
     }
 
-    // --- Actions des touches -----------------------------------------------------------------
+    // --- Frappe -------------------------------------------------------------------------------
 
-    override fun commitText(text: String) {
+    private fun isWordChar(text: String): Boolean {
+        val c = text.singleOrNull() ?: return false
+        if (c.isLetter()) return true
+        // Apostrophe et trait d'union au milieu d'un mot : « aujourd'hui », « peut-être ».
+        return (c == '\'' || c == '’' || c == '-') && typed.isNotEmpty()
+    }
+
+    override fun onChar(text: String, x: Float, y: Float) {
         val ic = currentInputConnection ?: return
-        ic.commitText(text, 1)
+        spaceAfterWord = false
+        if (fieldSuggests && isWordChar(text)) {
+            lastCorrection = null
+            autoSpace = false
+            typed.add(if (text == "’") "'" else text, x, y)
+            pendingEdits++
+            ic.setComposingText(typed.toString(), 1)
+            shift.typed()
+            shift.autoCaps(false)
+            requestSuggestions()
+            view?.invalidate()
+            return
+        }
+        val c = text.singleOrNull()
+        val punct = c != null && c in ".,!?;:)"
+        pendingEdits++
+        ic.beginBatchEdit()
+        if (typed.isNotEmpty()) finishWord(correct = punct, sep = text)
+        if (punct && autoSpace) {
+            // « bonjour␣» + « , » → « bonjour,␣» : l'espace ajoutée passe après la ponctuation.
+            ic.deleteSurroundingText(1, 0)
+            ic.commitText("$text ", 1)
+        } else {
+            ic.commitText(text, 1)
+        }
+        ic.endBatchEdit()
+        autoSpace = punct && autoSpace
+        lastCorrection = lastCorrection?.takeIf { it.sep == text }
+        if (c != null && c in ".!?") { sentenceStart = true; prevWord = null }
+        else if (c == null || !c.isLetter()) { prevWord = null; sentenceStart = false }
         shift.typed()
-        // Après une lettre, jamais de majuscule auto : inutile d'interroger l'app (appel inter-processus).
-        if (text.isBlank()) updateAutoCaps() else shift.autoCaps(false)
+        if (autoSpace || c != null && c in ".!?") updateAutoCapsLocal() else shift.autoCaps(false)
+        showSuggestions()
         view?.invalidate()
+    }
+
+    override fun onSpace() {
+        val ic = currentInputConnection ?: return
+        pendingEdits++
+        if (typed.isNotEmpty()) {
+            ic.beginBatchEdit()
+            finishWord(correct = true, sep = " ")
+            ic.commitText(" ", 1)
+            ic.endBatchEdit()
+            spaceAfterWord = true
+        } else if (spaceAfterWord && prefs.doubleSpacePeriod && fieldSuggests) {
+            // Deux espaces après un mot : « mot. »
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(1, 0)
+            ic.commitText(". ", 1)
+            ic.endBatchEdit()
+            spaceAfterWord = false
+            sentenceStart = true
+            prevWord = null
+            lastCorrection = null
+        } else {
+            ic.commitText(" ", 1)
+            spaceAfterWord = false
+            lastCorrection = null
+        }
+        autoSpace = false
+        shift.typed()
+        updateAutoCapsLocal()
+        showSuggestions()
+        view?.invalidate()
+    }
+
+    /**
+     * Valide le mot en cours : corrigé si [correct] et si le moteur est sûr de lui, sinon tel quel.
+     * À appeler dans un beginBatchEdit.
+     */
+    private fun finishWord(correct: Boolean, sep: String) {
+        val ic = currentInputConnection ?: return
+        val literal = typed.toString()
+        var final = literal
+        if (correct && fieldCorrects) {
+            resultFor(typed)?.autoCorrect?.let { final = it }
+        }
+        ic.commitText(final, 1)
+        lastCorrection = if (final != literal) Correction(literal, final, sep) else null
+        committed(final)
+        typed.clear()
+        generation++
+    }
+
+    private fun committed(word: String) {
+        Engine.suggest?.committed(word, prevWord, learn = fieldLearns)
+        prevWord = word
+        sentenceStart = false
     }
 
     override fun delete() {
         val ic = currentInputConnection ?: return
         val ei = currentInputEditorInfo
-        when {
-            selStart >= 0 && selStart != selEnd -> ic.commitText("", 1)
-            ei == null || ei.inputType == InputType.TYPE_NULL -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-            else -> ic.deleteSurroundingTextInCodePoints(1, 0)
+        spaceAfterWord = false
+        val corr = lastCorrection
+        if (corr != null && typed.isEmpty()) {
+            // ⌫ juste après une correction : on revient à ce qui avait été tapé, et on l'apprend.
+            lastCorrection = null
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(corr.final.length + corr.sep.length, 0)
+            typed.set(corr.typed)
+            pendingEdits++
+            ic.setComposingText(corr.typed, 1)
+            ic.endBatchEdit()
+            if (fieldLearns) Engine.user.insist(corr.typed)
+            requestSuggestions()
+            return
         }
-        updateAutoCaps()
+        lastCorrection = null
+        autoSpace = false
+        if (typed.isNotEmpty()) {
+            typed.removeLast()
+            pendingEdits++
+            if (typed.isEmpty()) ic.commitText("", 1) else ic.setComposingText(typed.toString(), 1)
+            requestSuggestions()
+            return
+        }
+        when {
+            selStart >= 0 && selStart != selEnd -> { pendingEdits++; ic.commitText("", 1) }
+            ei == null || ei.inputType == InputType.TYPE_NULL -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+            else -> { pendingEdits++; ic.deleteSurroundingTextInCodePoints(1, 0) }
+        }
+        // Lire le champ coûte un aller-retour avec l'app : après l'image, pas pendant.
+        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
     }
+
+    override fun pickSuggestion(slot: Int) {
+        val text = slotText.getOrNull(slot) ?: return
+        val ic = currentInputConnection ?: return
+        val literal = typed.toString()
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.commitText(text, 1)
+        ic.commitText(" ", 1)
+        ic.endBatchEdit()
+        if (typed.isNotEmpty() && text == literal && fieldLearns) Engine.user.insist(literal)
+        committed(text)
+        typed.clear()
+        generation++
+        lastCorrection = null
+        autoSpace = true
+        spaceAfterWord = false
+        shift.typed()
+        shift.autoCaps(false)
+        showSuggestions()
+        view?.invalidate()
+    }
+
+    private fun resetComposing() {
+        typed.clear()
+        generation++
+        lastCorrection = null
+        autoSpace = false
+        spaceAfterWord = false
+    }
+
+    /** Le mot qui précède le curseur et le début de phrase, d'après le texte du champ. */
+    private fun readContext() {
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
+        val trimmed = before.trimEnd()
+        sentenceStart = trimmed.isEmpty() || trimmed.last() in ".!?\n"
+        prevWord = if (sentenceStart || trimmed.length == before.length) null
+        else Regex("[\\p{L}'’-]+$").find(trimmed)?.value?.replace('’', '\'')
+    }
+
+    // --- Suggestions --------------------------------------------------------------------------
+
+    private fun ctx() = Context(prevWord, sentenceStart)
+
+    /** Calcule les suggestions du mot en cours sur le fil dédié, puis les affiche. */
+    private fun requestSuggestions() {
+        val engine = Engine.suggest
+        if (!fieldSuggests || engine == null) { showSuggestions(); return }
+        engine.proximity = view?.proximity()
+        val gen = ++generation
+        val snapshot = typed.copy()
+        val c = ctx()
+        workerHandler.removeCallbacksAndMessages(null)
+        workerHandler.post {
+            val t0 = System.nanoTime()
+            val r = engine.forWord(snapshot, c)
+            Bench.suggest.add(System.nanoTime() - t0)
+            main.post {
+                if (gen == generation) { result = r; resultGen = gen; showSuggestions() }
+            }
+        }
+    }
+
+    /** Résultat pour le mot en cours : celui du fil s'il est à jour, sinon calculé tout de suite. */
+    private fun resultFor(t: Typed): SuggestResult? {
+        if (resultGen == generation && result?.typed == t.toString()) return result
+        val engine = Engine.suggest ?: return null
+        engine.proximity = view?.proximity()
+        return engine.forWord(t, ctx()).also { result = it; resultGen = generation }
+    }
+
+    private fun showSuggestions() {
+        val v = view ?: return
+        val texts = arrayOfNulls<String>(3)
+        slotText.fill(null)
+        var bold = -1
+        val engine = Engine.suggest
+        if (fieldSuggests && engine != null) {
+            if (typed.isEmpty()) {
+                if (mode == KeyType.LETTERS) {
+                    val p = engine.predict(ctx())
+                    val order = intArrayOf(1, 0, 2)
+                    p.forEachIndexed { i, cand -> slotText[order[i]] = cand.text }
+                }
+                for (i in 0..2) texts[i] = slotText[i]
+            } else {
+                val r = result?.takeIf { resultGen == generation && it.typed == typed.toString() }
+                if (r != null) {
+                    val literal = r.typed
+                    val center = r.autoCorrect?.takeIf { fieldCorrects } ?: literal
+                    slotText[1] = center
+                    if (center != literal) { slotText[0] = literal; bold = 1 }
+                    val rest = r.candidates.map { it.text }.filter { it != center && it != literal }.distinct()
+                    var k = 0
+                    for (i in intArrayOf(0, 2)) if (slotText[i] == null && k < rest.size) slotText[i] = rest[k++]
+                    for (i in 0..2) texts[i] = slotText[i]
+                    if (center != literal) texts[0] = "« $literal »"
+                } else {
+                    // En attendant le moteur : la frappe seule, au centre.
+                    texts[1] = typed.toString()
+                }
+            }
+        }
+        v.setSuggestions(texts, bold)
+    }
+
+    // --- Autres touches -----------------------------------------------------------------------
 
     override fun enter() {
         val ic = currentInputConnection ?: return
         val ei = currentInputEditorInfo ?: return
+        if (typed.isNotEmpty()) {
+            pendingEdits++
+            ic.beginBatchEdit(); finishWord(correct = true, sep = ""); ic.endBatchEdit()
+        }
+        lastCorrection = null
+        autoSpace = false
+        spaceAfterWord = false
         val action = ei.imeOptions and EditorInfo.IME_MASK_ACTION
         val noAction = ei.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
         when {
             !noAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED ->
                 ic.performEditorAction(action)
-            ei.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 -> commitText("\n")
+            ei.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 -> {
+                pendingEdits++
+                ic.commitText("\n", 1)
+                sentenceStart = true
+                prevWord = null
+                updateAutoCapsLocal()
+                showSuggestions()
+            }
             else -> sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         }
     }
@@ -218,10 +551,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
             else -> letters
         }
         view?.setLayout(spec, type == KeyType.LETTERS)
-        if (type == KeyType.LETTERS) updateAutoCaps()
+        if (type == KeyType.LETTERS) updateAutoCapsLocal()
     }
 
     override fun moveCursor(steps: Int) {
+        val ic = currentInputConnection ?: return
+        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         repeat(abs(steps)) { sendDownUpKeyEvents(code) }
     }
@@ -229,6 +564,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     override fun selectWordsBefore(count: Int) {
         val ic = currentInputConnection ?: return
         if (wordBefore == null) {
+            if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
             if (selStart < 0) return
             wordAnchor = minOf(selStart, selEnd)
             wordBefore = ic.getTextBeforeCursor(1000, 0) ?: return
@@ -241,12 +577,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         val ic = currentInputConnection ?: return
         val before = wordBefore ?: return
         val chars = if (count > 0) Words.charsForWords(before, count) else 0
+        pendingEdits++
         ic.beginBatchEdit()
         ic.setSelection(wordAnchor, wordAnchor)
         if (chars > 0) ic.deleteSurroundingText(chars, 0)
         ic.endBatchEdit()
         wordBefore = null
-        updateAutoCaps()
+        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
     }
 
     override fun pickInputMethod() {
@@ -257,6 +594,15 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    // --- Majuscule automatique ----------------------------------------------------------------
+
+    /** Sans interroger l'app : on sait déjà si l'on est en début de phrase. */
+    private fun updateAutoCapsLocal() {
+        shift.autoCaps(prefs.autoCaps && mode == KeyType.LETTERS && fieldCapsSentences && sentenceStart)
+        view?.invalidate()
+    }
+
+    /** En demandant à l'app (aller-retour inter-processus) : après un déplacement du curseur. */
     private fun updateAutoCaps() {
         if (!prefs.autoCaps || mode != KeyType.LETTERS) { shift.autoCaps(false); view?.invalidate(); return }
         val ic = currentInputConnection
@@ -264,6 +610,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         val needed = ic != null && ei != null && ei.inputType != InputType.TYPE_NULL &&
             ic.getCursorCapsMode(ei.inputType) != 0
         shift.autoCaps(needed)
+        view?.invalidate()
+    }
+
+    /** Exécute [f] juste après la prochaine image : le travail lent ne retarde pas l'affichage. */
+    private fun afterFrame(f: () -> Unit) {
+        Choreographer.getInstance().postFrameCallback { main.post(f) }
         view?.invalidate()
     }
 }

@@ -1,0 +1,397 @@
+package com.didyme.touche.predict
+
+import java.util.PriorityQueue
+import kotlin.math.exp
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+
+/** Centres des touches de lettres, pour savoir quelles lettres sont voisines de l'endroit touché. */
+class Proximity(val chars: CharArray, val xs: FloatArray, val ys: FloatArray, val keyWidth: Float) {
+    private val idx = IntArray(128) { -1 }
+
+    init {
+        chars.forEachIndexed { i, c -> if (c.code < 128) idx[c.code] = i }
+    }
+
+    fun index(c: Char) = if (c.code < 128) idx[c.code] else -1
+}
+
+/** Le mot en cours de frappe : ses caractères et, pour chacun, l'endroit touché (NaN si inconnu). */
+class Typed(capacity: Int = 64) {
+    private val sb = StringBuilder()
+    private var xs = FloatArray(capacity)
+    private var ys = FloatArray(capacity)
+
+    val length get() = sb.length
+    fun isEmpty() = sb.isEmpty()
+    fun isNotEmpty() = sb.isNotEmpty()
+    fun x(i: Int) = xs[i]
+    fun y(i: Int) = ys[i]
+    operator fun get(i: Int) = sb[i]
+
+    fun add(text: CharSequence, x: Float = Float.NaN, y: Float = Float.NaN) {
+        for (c in text) {
+            if (sb.length == xs.size) { xs = xs.copyOf(xs.size * 2); ys = ys.copyOf(ys.size * 2) }
+            xs[sb.length] = x
+            ys[sb.length] = y
+            sb.append(c)
+        }
+    }
+
+    fun removeLast() { if (sb.isNotEmpty()) sb.setLength(sb.length - 1) }
+    fun clear() = sb.setLength(0)
+    fun set(word: CharSequence) { clear(); add(word) }
+
+    fun copy(): Typed {
+        val t = Typed(max(8, xs.size))
+        t.sb.append(sb)
+        xs.copyInto(t.xs); ys.copyInto(t.ys)
+        return t
+    }
+
+    override fun toString() = sb.toString()
+}
+
+/** Ce qui précède le mot : le mot d'avant, et si l'on est en début de phrase. */
+data class Context(val prev: String?, val sentenceStart: Boolean)
+
+class Candidate(
+    val text: String,
+    /** Score total, en nats : plus petit = plus probable. */
+    val total: Float,
+    /** Part due à la frappe (touches voisines, lettres en trop ou manquantes). */
+    val match: Float,
+    /** Le mot prolonge ce qui est tapé (complétion), au lieu de le corriger. */
+    val completion: Boolean,
+    val offensive: Boolean,
+)
+
+class SuggestResult(
+    val typed: String,
+    /** Candidats triés, casse appliquée. */
+    val candidates: List<Candidate>,
+    /** Ce qui est tapé est déjà un mot connu. */
+    val typedIsWord: Boolean,
+    /** Mot qui remplacera la frappe à l'espace, ou null. */
+    val autoCorrect: String?,
+)
+
+/**
+ * La prédiction : à partir des dictionnaires (un par langue) et des mots appris, propose des
+ * corrections et des complétions pour le mot en cours, et des mots suivants entre deux mots.
+ *
+ * Score d'un mot = coût de frappe + coût de langue (−ln p du mot sachant le précédent)
+ * + coût de la langue du dictionnaire (on écrit plus souvent dans l'une que dans l'autre).
+ */
+class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWords()) {
+
+    @Volatile var proximity: Proximity? = null
+
+    /** Habitude de langue : nombre (lissé) de mots récents propres à chaque dictionnaire. */
+    private val langWeight = FloatArray(dicts.size) { if (it == 0) 3f else 1f }
+
+    fun langCost(i: Int): Float = -ln(langWeight[i] / langWeight.sum())
+
+    // --- Mot en cours --------------------------------------------------------------------------
+
+    @Synchronized
+    fun forWord(typed: Typed, ctx: Context, max: Int = 8): SuggestResult {
+        val literal = typed.toString()
+        if (literal.isEmpty()) return SuggestResult("", emptyList(), false, null)
+        val keyed = keyTyped(typed)
+        val best = HashMap<String, Candidate>()
+
+        fun offer(c: Candidate) {
+            val k = c.text.lowercase()
+            val old = best[k]
+            if (old == null || c.total < old.total) best[k] = c
+        }
+
+        dicts.forEachIndexed { di, d ->
+            val prev = prevIndex(d, ctx)
+            search(d, keyed, prev, langCost(di), "", ::offer)
+            // « l'ornithorynque » : on cherche aussi le mot après l'élision.
+            if (d.lang == "fr") {
+                val ap = literal.indexOf('\'')
+                if (ap in 1..6 && ap < literal.length - 1 && literal.substring(0, ap).lowercase() in ELISIONS) {
+                    val rest = Typed().also { r -> for (i in ap + 1 until typed.length) r.add(typed[i].toString(), typed.x(i), typed.y(i)) }
+                    search(d, keyTyped(rest), -1, langCost(di), literal.substring(0, ap + 1), ::offer)
+                }
+            }
+        }
+        searchUser(keyed, ::offer)
+
+        val sorted = best.values.sortedBy { it.total }
+        val typedIsWord = sorted.any { it.match == 0f && !it.completion && it.text.equals(literal, ignoreCase = true) } ||
+            user.isKnown(literal)
+        val cased = sorted.take(max).map {
+            Candidate(applyCase(it.text, literal), it.total, it.match, it.completion, it.offensive)
+        }
+        return SuggestResult(literal, cased, typedIsWord, autoCorrectOf(literal, cased, typedIsWord))
+    }
+
+    private fun autoCorrectOf(literal: String, c: List<Candidate>, typedIsWord: Boolean): String? {
+        if (literal.length < 2) return null
+        val firstWord = c.firstOrNull { !it.completion && !it.offensive } ?: return null
+        if (firstWord.text == literal) return null
+        if (typedIsWord) {
+            val self = c.firstOrNull { it.text.equals(literal, ignoreCase = true) && !it.completion } ?: return null
+            // Même mot aux accents ou à l'apostrophe près (« jai » / « j'ai », « ete » / « été ») :
+            // le plus courant l'emporte s'il l'est nettement, ce qui suit aussi le contexte (« a » / « à »).
+            val key = Dictionary.keyOf(literal)
+            val same = c.firstOrNull {
+                !it.completion && !it.offensive && it.match == 0f && it.text != literal && Dictionary.keyOf(it.text) == key
+            }
+            if (same != null && same.total + SAME_KEY_MARGIN < self.total) return same.text
+            // Sinon on ne change un mot connu que pour une faute de frappe voisine, nettement plus probable.
+            return if (firstWord.match <= 2.5f && firstWord.total + STRONG_MARGIN < self.total) firstWord.text else null
+        }
+        if (firstWord.match > AC_MATCH_MAX) return null
+        val second = c.firstOrNull { it !== firstWord && !it.completion }
+        if (second != null && firstWord.total + AC_MARGIN > second.total) return null
+        return firstWord.text
+    }
+
+    // --- Mots suivants -------------------------------------------------------------------------
+
+    @Synchronized
+    fun predict(ctx: Context, max: Int = 3): List<Candidate> {
+        val best = HashMap<String, Candidate>()
+        dicts.forEachIndexed { di, d ->
+            val prev = prevIndex(d, ctx)
+            if (prev < 0) return@forEachIndexed
+            val lc = langCost(di)
+            d.nextOf(prev) { w, cost ->
+                if (d.isOffensive(w)) return@nextOf
+                val t = d.word(w)
+                val total = cost + lc
+                val k = t.lowercase()
+                if ((best[k]?.total ?: Float.MAX_VALUE) > total) best[k] = Candidate(t, total, 0f, false, false)
+            }
+        }
+        ctx.prev?.let { p ->
+            user.nextOf(p) { w, count ->
+                val total = USER_NEXT - ln(count.toFloat())
+                val k = w.lowercase()
+                if ((best[k]?.total ?: Float.MAX_VALUE) > total) best[k] = Candidate(w, total, 0f, false, false)
+            }
+        }
+        return best.values.sortedBy { it.total }.take(max).map {
+            if (ctx.sentenceStart) Candidate(capitalize(it.text), it.total, 0f, false, false) else it
+        }
+    }
+
+    /** Un mot vient d'être validé : habitude de langue et apprentissage. */
+    @Synchronized
+    fun committed(word: String, prev: String?, learn: Boolean) {
+        val inDicts = dicts.map { it.find(word) >= 0 }
+        if (inDicts.count { it } == 1) {
+            for (i in langWeight.indices) langWeight[i] *= 0.95f
+            langWeight[inDicts.indexOf(true)] += 1f
+            for (i in langWeight.indices) langWeight[i] = max(langWeight[i], 0.2f)
+        }
+        if (learn) user.learn(word, prev, known = inDicts.any { it })
+    }
+
+    fun isKnownWord(word: String) = dicts.any { it.find(word) >= 0 } || user.isKnown(word)
+
+    // --- Recherche dans l'arbre ----------------------------------------------------------------
+
+    /** La frappe ramenée aux clés du dictionnaire, avec le coût de chaque lettre à chaque position. */
+    private class Keyed(val keys: CharArray, val sub: Array<FloatArray?>, val prox: Proximity?)
+
+    private fun keyTyped(t: Typed): Keyed {
+        val keys = ArrayList<Char>()
+        val subs = ArrayList<FloatArray?>()
+        val p = proximity
+        for (i in 0 until t.length) {
+            val k = Dictionary.keyOf(t[i].toString())
+            for (c in k) {
+                keys += c
+                subs += if (p != null && !t.x(i).isNaN() && p.index(c) >= 0) spatial(p, t.x(i), t.y(i), c) else null
+            }
+        }
+        return Keyed(keys.toCharArray(), subs.toTypedArray(), p)
+    }
+
+    /** Coût de chaque lettre du clavier pour un toucher en (x, y) visant [typed]. */
+    private fun spatial(p: Proximity, x: Float, y: Float, typed: Char): FloatArray {
+        val w2 = p.keyWidth * p.keyWidth
+        val ti = p.index(typed)
+        val d0 = sq(x - p.xs[ti]) + sq(y - p.ys[ti])
+        return FloatArray(p.chars.size) { j ->
+            val d = sq(x - p.xs[j]) + sq(y - p.ys[j])
+            if (d > NEAR * NEAR * w2) Float.POSITIVE_INFINITY else SPATIAL * max(0f, d - d0) / w2
+        }
+    }
+
+    private fun sq(v: Float) = v * v
+
+    private fun subCost(k: Keyed, i: Int, c: Char): Float {
+        if (k.keys[i] == c) return 0f
+        val s = k.sub[i]
+        if (s != null) {
+            val j = k.prox!!.index(c)
+            if (j >= 0) return s[j]
+        }
+        return Float.POSITIVE_INFINITY
+    }
+
+    private fun search(d: Dictionary, k: Keyed, prev: Int, langCost: Float, prefix: String, offer: (Candidate) -> Unit) {
+        val n = k.keys.size
+        val maxEdits = when { n <= 2 -> 0; n <= 5 -> 1; else -> 2 }
+        val roots = ArrayList<LongArray>()   // (nœud, coût×1000) pour les complétions
+
+        fun emit(node: Int, match: Float, completion: Boolean) {
+            val s = d.listStart(node)
+            for (q in s until s + d.listCount(node)) {
+                val w = d.listWord(q)
+                val lm = lm(d, prev, w)
+                val total = match + lm + langCost + if (completion) COMPLETION else 0f
+                offer(Candidate(prefix + d.word(w), total, match, completion, d.isOffensive(w)))
+            }
+        }
+
+        fun go(node: Int, i: Int, cost: Float, edits: Int) {
+            if (cost > MATCH_LIMIT) return
+            if (i == n) {
+                emit(node, cost, false)
+                if (cost <= COMPLETION_MATCH_MAX) roots += longArrayOf(node.toLong(), (cost * 1000).toLong())
+            }
+            val cs = d.childStart(node)
+            val cc = d.childCount(node)
+            for (ci in cs until cs + cc) {
+                val ch = d.letter(ci)
+                if (i < n) {
+                    val sc = subCost(k, i, ch)
+                    if (sc.isFinite()) go(ci, i + 1, cost + sc, edits)
+                    else if (edits < maxEdits) go(ci, i + 1, cost + SUB_FAR, edits + 1)
+                }
+                // Lettre oubliée dans la frappe.
+                if (edits < maxEdits && i > 0) go(ci, i, cost + DELETE, edits + 1)
+            }
+            if (i < n && edits < maxEdits) {
+                // Lettre en trop dans la frappe.
+                if (i > 0 || n > 3) go(node, i + 1, cost + INSERT, edits + 1)
+                // Deux lettres inversées.
+                if (i + 1 < n) {
+                    val a = d.child(node, k.keys[i + 1])
+                    if (a >= 0) {
+                        val b2 = d.child(a, k.keys[i])
+                        if (b2 >= 0 && k.keys[i] != k.keys[i + 1]) go(b2, i + 2, cost + TRANSPOSE, edits + 1)
+                    }
+                }
+            }
+        }
+        go(0, 0, 0f, 0)
+
+        // Complétions : les mots les plus probables sous les nœuds atteints, du meilleur au moins bon.
+        if (n == 0) return
+        val pq = PriorityQueue<FloatArray>(compareBy { it[0] })
+        for (r in roots) {
+            val node = r[0].toInt()
+            val match = r[1] / 1000f
+            val cs = d.childStart(node)
+            for (ci in cs until cs + d.childCount(node)) pq += floatArrayOf(match + d.best(ci), ci.toFloat(), match)
+        }
+        var found = 0
+        var pops = 0
+        while (pq.isNotEmpty() && found < MAX_COMPLETIONS && pops < 4000) {
+            val (_, nf, match) = pq.poll()
+            pops++
+            val node = nf.toInt()
+            if (d.listCount(node) > 0) { emit(node, match, true); found++ }
+            val cs = d.childStart(node)
+            for (ci in cs until cs + d.childCount(node)) pq += floatArrayOf(match + d.best(ci), ci.toFloat(), match)
+        }
+    }
+
+    private operator fun FloatArray.component1() = this[0]
+    private operator fun FloatArray.component2() = this[1]
+    private operator fun FloatArray.component3() = this[2]
+
+    /** −ln p(mot | précédent), lissé avec la fréquence du mot seul. */
+    private fun lm(d: Dictionary, prev: Int, w: Int): Float {
+        val pu = exp(-d.cost(w))
+        if (prev < 0) return d.cost(w)
+        val nc = d.nextCost(prev, w)
+        val pb = if (nc.isNaN()) 0f else exp(-nc)
+        return -ln(BIGRAM * pb + (1 - BIGRAM) * pu)
+    }
+
+    private fun prevIndex(d: Dictionary, ctx: Context): Int = when {
+        ctx.sentenceStart -> d.sentenceStart
+        ctx.prev == null -> -1
+        else -> d.find(ctx.prev)
+    }
+
+    // --- Mots appris ------------------------------------------------------------------------------
+
+    private fun searchUser(k: Keyed, offer: (Candidate) -> Unit) {
+        user.forEachKnown { word, count ->
+            val key = Dictionary.keyOf(word).toCharArray()
+            val (match, completion) = editCost(k, key)
+            if (match <= MATCH_LIMIT) {
+                val total = match + USER_BASE - ln(count.toFloat()) + if (completion) COMPLETION else 0f
+                offer(Candidate(word, total, match, completion, false))
+            }
+        }
+    }
+
+    /** Distance pondérée entre la frappe et une clé ; complétion si la clé prolonge la frappe. */
+    private fun editCost(k: Keyed, key: CharArray): Pair<Float, Boolean> {
+        val n = k.keys.size
+        val m = key.size
+        val dp = Array(n + 1) { FloatArray(m + 1) }
+        for (j in 1..m) dp[0][j] = j * DELETE
+        for (i in 1..n) {
+            dp[i][0] = i * INSERT
+            for (j in 1..m) {
+                val sc = subCost(k, i - 1, key[j - 1]).let { if (it.isFinite()) it else SUB_FAR }
+                var v = min(dp[i - 1][j - 1] + sc, min(dp[i - 1][j] + INSERT, dp[i][j - 1] + DELETE))
+                if (i > 1 && j > 1 && k.keys[i - 1] == key[j - 2] && k.keys[i - 2] == key[j - 1]) v = min(v, dp[i - 2][j - 2] + TRANSPOSE)
+                dp[i][j] = v
+            }
+        }
+        var bestPrefix = Float.POSITIVE_INFINITY
+        for (j in n until m) bestPrefix = min(bestPrefix, dp[n][j])
+        return if (dp[n][m] <= bestPrefix) dp[n][m] to false else bestPrefix to true
+    }
+
+    companion object {
+        /** Coût d'une touche voisine : 2·(d² − d₀²)/l², soit une gaussienne d'écart-type l/2. */
+        const val SPATIAL = 2f
+        /** Au-delà de 1,6 largeur de touche, ce n'est plus une touche voisine. */
+        const val NEAR = 1.6f
+        const val SUB_FAR = 6f
+        const val INSERT = 5f
+        const val DELETE = 5f
+        const val TRANSPOSE = 4f
+        const val MATCH_LIMIT = 11f
+        const val COMPLETION = 1.5f
+        const val COMPLETION_MATCH_MAX = 3f
+        const val MAX_COMPLETIONS = 8
+        const val BIGRAM = 0.7f
+        const val AC_MATCH_MAX = 7f
+        const val AC_MARGIN = 0.7f
+        const val STRONG_MARGIN = 5f
+        const val SAME_KEY_MARGIN = 2.5f
+        const val USER_BASE = 9f
+        const val USER_NEXT = 3f
+
+        val ELISIONS = setOf("l", "d", "j", "m", "t", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu")
+
+        fun capitalize(w: String) = w.replaceFirstChar { it.titlecase() }
+
+        /** La casse de la frappe s'applique au mot proposé (« Bonjiur » → « Bonjour »). */
+        fun applyCase(word: String, typed: String): String {
+            val letters = typed.filter { it.isLetter() }
+            return when {
+                letters.length > 1 && letters.all { it.isUpperCase() } -> word.uppercase()
+                typed.firstOrNull()?.isUpperCase() == true -> capitalize(word)
+                else -> word
+            }
+        }
+    }
+}

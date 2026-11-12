@@ -3,8 +3,8 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.1.0 (phase 0, « un clavier qui tape »)**. Prédiction, correction, emoji, traduction,
-> dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
+> État : **v0.2.0 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
+> presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
 
 ## Confidentialité
 
@@ -13,10 +13,48 @@ qu'un seul caractère tapé ne quitte le téléphone.
 - **Aucune dépendance.** L'APK n'embarque que la bibliothèque standard Kotlin : ni service Google,
   ni statistiques d'usage, ni SDK tiers à auditer.
 - Les mesures du banc de fluidité restent en mémoire sur le téléphone ; on les copie à la main.
+- Les mots appris sont chiffrés (AES-GCM, clé dans le Keystore Android) et jamais appris dans un
+  champ mot de passe ni quand l'app demande la navigation privée
+  (`IME_FLAG_NO_PERSONALIZED_LEARNING`). Un bouton les efface.
 
 Les modèles des phases suivantes (traduction, dictée, IA) viendront de **Réserve**, une app à part
 partagée avec Verbatim, la seule à avoir le réseau. Les GIF de Klipy passeront par **Touche GIF**,
 une autre app à part.
+
+## Prédiction (v0.2)
+
+- **Barre de suggestions** : trois mots ; au centre en gras, celui que l'espace validera. Entre deux
+  mots, les mots suivants les plus probables (« Merci » → de, beaucoup, pour).
+- **Correction automatique** à l'espace et à la ponctuation, prudente : touches voisines (le modèle
+  sait où le doigt est tombé), lettre en trop, oubliée ou inversée, accents et apostrophes oubliés
+  (« jai » → « j'ai », « ete » → « été », « peutetre » → « peut-être »). **⌫ juste après** revient à
+  ce qui avait été tapé et apprend le mot. Jamais de correction vers un gros mot.
+- **Français et anglais en même temps**, sans changer de clavier ; le clavier suit la langue des
+  derniers mots.
+- **Apprentissage** : un mot inconnu est proposé dès la 2ᵉ fois ; les enchaînements habituels aussi.
+- Deux espaces = un point ; une virgule après un mot choisi se colle au mot.
+- Pas de suggestions dans les champs mot de passe ; pas de correction dans les adresses (mail, web).
+
+### Dictionnaires
+
+Construits par `dict-src/build_dict.py` (script `dict-src/build_all.sh`) et embarqués dans l'APK :
+
+| | mots | enchaînements | taille |
+| --- | --- | --- | --- |
+| français | 147 423 | 432 328 | 10,4 Mo |
+| anglais | 94 427 | 321 283 | 6,6 Mo |
+
+Trois sources : la **langue parlée** (25 millions de répliques de sous-titres par langue,
+OpenSubtitles 2018 via OPUS : fréquences et mots qui se suivent), les **listes de mots valides**
+AOSP / HeliBoard (qui filtrent les fautes et les erreurs d'OCR des sous-titres : « Ie » → « le »),
+et des listes maison : abréviations de messagerie (`extra_*.txt` : mdr, tkt, jsp…) et mots
+grossiers jamais proposés d'office (`offensive_*.txt`).
+
+Format : un arbre de préfixes sur des clés sans accents ni apostrophes, lu par projection mémoire
+(`predict/Dictionary.kt`) : rien n'est chargé dans le tas. Recherche (`predict/Suggest.kt`) :
+parcours de l'arbre avec un coût par touche voisine (gaussienne centrée sur l'endroit touché),
+lettres en trop, oubliées, inversées ; score = coût de frappe + −ln p(mot | mot précédent).
+Environ 0,5 ms par lettre sur PC, mesuré sur le Pixel par le banc.
 
 ## Ce que fait la v0.1
 
@@ -50,6 +88,8 @@ app/src/main/
     │   ├── ToucheService.kt   InputMethodService : relie les touches au champ de l'app
     │   ├── KeyboardView.kt    grille peinte sur Canvas, gestes, aperçus, appui long
     │   ├── KeyboardTheme.kt   couleurs (accent cobalt), Icons.kt, Prefs.kt
+    ├── predict/   Dictionary (lecture du .dict), Suggest (recherche), UserWords + UserStore
+    │              (mots appris, chiffrés), Engine (chargement en arrière-plan)
     ├── bench/Bench.kt   mesures du banc (anneaux de taille fixe, sans allocation)
     └── ui/SettingsActivity.kt   activer, régler, banc
 ```
@@ -90,14 +130,20 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 
 Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 
-0. **v0.1** un clavier qui tape ← *ici*
-1. v0.2 prédiction et correction (FR + EN, puis les 11 langues de Verbatim)
+0. v0.1 un clavier qui tape
+1. **v0.2** prédiction et correction (FR + EN, puis les 11 langues de Verbatim) ← *ici*
 2. v0.3 emoji, presse-papiers chiffré, Mes GIF
 3. Réserve (modèles partagés avec Verbatim), puis traduction et dictée
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM GPU)
 5. v0.6 OCR, Touche GIF (Klipy)
 6. v0.7 saisie gestuelle
 
-## Licences
+## Licences et sources
 
-Police : Atkinson Hyperlegible Next, SIL Open Font License 1.1 (`OFL-atkinson.txt`).
+- Police : Atkinson Hyperlegible Next, SIL Open Font License 1.1 (`OFL-atkinson.txt`).
+- Listes de mots : AOSP / OpenBoard (Apache 2.0) et listes « experimental » de HeliBoard tirées
+  des corpus de Leipzig (CC BY 4.0, https://wortschatz.uni-leipzig.de) :
+  https://codeberg.org/Helium314/aosp-dictionaries
+- Fréquences parlées : OpenSubtitles 2018 (http://www.opensubtitles.org), via OPUS —
+  P. Lison et J. Tiedemann, « OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and
+  TV Subtitles », LREC 2016. Seules des statistiques de mots en sont tirées.
