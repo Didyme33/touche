@@ -39,6 +39,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun onChar(text: String, x: Float, y: Float)
         fun onSpace()
         fun pickSuggestion(slot: Int)
+        /** Appui long sur une suggestion : ne plus la proposer. */
+        fun forgetSuggestion(slot: Int)
         fun delete()
         fun enter()
         fun shiftDown()
@@ -105,6 +107,15 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var popupItemW = 0f
 
     private val longPress = Runnable { onLongPress() }
+    private val stripLongPress = Runnable {
+        val s = stripPressed
+        if (s in 0..2) {
+            stripPressed = -1   // le relâchement ne validera pas la suggestion
+            if (vibrate) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            host.forgetSuggestion(s)
+            invalidate()
+        }
+    }
     private val repeat = object : Runnable {
         override fun run() {
             val p = repeatPtr ?: return
@@ -459,6 +470,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 stripPressed = slotAt(x)
                 if (stripPressed >= 0 && stripPressed != SLOT_TOOLS && strip[stripPressed] == null) stripPressed = -1
                 if (stripPressed != -1) feedback(KeyType.CHAR)
+                if (stripPressed in 0..2) postDelayed(stripLongPress, STRIP_LONG_PRESS_MS)
                 invalidate()
             }
             return
@@ -497,7 +509,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private fun move(id: Int, x: Float, y: Float) {
         if (id == stripPtrId) {
             val s = if (y < 0f && y >= -stripH) slotAt(x) else -1
-            if (s != stripPressed) { stripPressed = -1; invalidate() }
+            if (s != stripPressed) { stripPressed = -1; removeCallbacks(stripLongPress); invalidate() }
             return
         }
         val p = find(id) ?: return
@@ -556,6 +568,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private fun up(id: Int) {
         if (id == stripPtrId) {
+            removeCallbacks(stripLongPress)
             val s = stripPressed
             stripPtrId = -1
             stripPressed = -1
@@ -599,10 +612,20 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         host.onChar(if (lettersLayout && host.shift.isUpper) upper[key] else lower[key], p.x, p.y)
     }
 
+    private var proxCache: com.didyme.touche.predict.Proximity? = null
+    private var proxFor: Geometry? = null
+
     /** Centres des touches de lettres (en minuscules), dans le repère de la zone des touches. */
     fun proximity(): com.didyme.touche.predict.Proximity? {
         val g = geometry ?: return null
         if (!lettersLayout) return null
+        if (proxFor === g) return proxCache
+        proxFor = g
+        proxCache = buildProximity(g)
+        return proxCache
+    }
+
+    private fun buildProximity(g: Geometry): com.didyme.touche.predict.Proximity? {
         val keys = g.keys.filter { it.spec.type == KeyType.CHAR && it.spec.text.length == 1 && it.spec.text[0].isLetter() }
         if (keys.isEmpty()) return null
         return com.didyme.touche.predict.Proximity(
@@ -645,6 +668,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     fun cancelAll() {
         removeCallbacks(longPress)
         removeCallbacks(repeat)
+        removeCallbacks(stripLongPress)
         longPressPtr = null
         repeatPtr = null
         popupPtr = null
@@ -675,6 +699,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private companion object {
         const val SLOT_TOOLS = 3
+        const val STRIP_LONG_PRESS_MS = 500L
         const val LONG_PRESS_MS = 300L
         const val REPEAT_START_MS = 400L
         const val REPEAT_INTERVAL_MS = 50L

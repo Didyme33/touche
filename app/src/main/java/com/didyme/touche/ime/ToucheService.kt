@@ -28,6 +28,8 @@ import com.didyme.touche.predict.Engine
 import com.didyme.touche.predict.SuggestResult
 import com.didyme.touche.predict.Typed
 import com.didyme.touche.ui.SettingsActivity
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -80,12 +82,17 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     private var fieldLearns = false
     private var fieldCapsSentences = false
 
-    private val worker = HandlerThread("touche-suggest").apply { start() }
+    // Même priorité que l'affichage : sinon le système le relègue sur les petits cœurs.
+    private val worker = HandlerThread("touche-suggest", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
     private val workerHandler = Handler(worker.looper)
     private val main = Handler(Looper.getMainLooper())
     private var generation = 0
     private var result: SuggestResult? = null
     private var resultGen = -1
+    /** Calcul en cours (ou en attente) pour la génération [pendingGen]. */
+    private var pending: FutureTask<SuggestResult>? = null
+    private var pendingGen = -1
+    private val suggestToken = Any()
     /** Texte validé par chaque case de la barre (gauche, centre, droite). */
     private val slotText = arrayOfNulls<String>(3)
 
@@ -340,13 +347,20 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         }
         ic.commitText(final, 1)
         lastCorrection = if (final != literal) Correction(literal, final, sep) else null
-        committed(final)
+        committed(final, typed.copy())
         typed.clear()
         generation++
     }
 
-    private fun committed(word: String) {
-        Engine.suggest?.committed(word, prevWord, learn = fieldLearns)
+    /** Un mot validé : l'apprentissage se fait sur le fil des suggestions, jamais pendant la frappe. */
+    private fun committed(word: String, from: Typed?) {
+        val engine = Engine.suggest
+        val prev = prevWord
+        val learn = fieldLearns
+        if (engine != null) workerHandler.post {
+            engine.committed(word, prev, learn)
+            if (learn && from != null) engine.learnTouch(from, word)
+        }
         prevWord = word
         sentenceStart = false
     }
@@ -397,7 +411,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         ic.commitText(" ", 1)
         ic.endBatchEdit()
         if (typed.isNotEmpty() && text == literal && fieldLearns) Engine.user.insist(literal)
-        committed(text)
+        committed(text, if (typed.isNotEmpty()) typed.copy() else null)
         typed.clear()
         generation++
         lastCorrection = null
@@ -438,20 +452,33 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         val gen = ++generation
         val snapshot = typed.copy()
         val c = ctx()
-        workerHandler.removeCallbacksAndMessages(null)
-        workerHandler.post {
+        val task = FutureTask {
             val t0 = System.nanoTime()
-            val r = engine.forWord(snapshot, c)
-            Bench.suggest.add(System.nanoTime() - t0)
-            main.post {
-                if (gen == generation) { result = r; resultGen = gen; showSuggestions() }
-            }
+            engine.forWord(snapshot, c).also { Bench.suggest.add(System.nanoTime() - t0) }
         }
+        pending = task
+        pendingGen = gen
+        // Seul le calcul périmé est retiré de la file, pas l'apprentissage qui l'attend.
+        workerHandler.removeCallbacksAndMessages(suggestToken)
+        workerHandler.postAtTime({
+            task.run()
+            main.post {
+                if (gen == generation) { result = task.get(); resultGen = gen; showSuggestions() }
+            }
+        }, suggestToken, SystemClock.uptimeMillis())
     }
 
     /** Résultat pour le mot en cours : celui du fil s'il est à jour, sinon calculé tout de suite. */
     private fun resultFor(t: Typed): SuggestResult? {
         if (resultGen == generation && result?.typed == t.toString()) return result
+        // Le calcul de ce mot est déjà lancé : on le termine (ou on l'attend), sans le refaire.
+        val p = pending
+        if (p != null && pendingGen == generation) {
+            p.run()
+            try {
+                return p.get(50, TimeUnit.MILLISECONDS).also { result = it; resultGen = generation }
+            } catch (_: Exception) {}
+        }
         val engine = Engine.suggest ?: return null
         engine.proximity = view?.proximity()
         return engine.forWord(t, ctx()).also { result = it; resultGen = generation }
@@ -465,12 +492,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         val engine = Engine.suggest
         if (fieldSuggests && engine != null) {
             if (typed.isEmpty()) {
-                if (mode == KeyType.LETTERS) {
-                    val p = engine.predict(ctx())
-                    val order = intArrayOf(1, 0, 2)
-                    p.forEachIndexed { i, cand -> slotText[order[i]] = cand.text }
-                }
-                for (i in 0..2) texts[i] = slotText[i]
+                if (mode == KeyType.LETTERS) { requestPredictions(engine); return }
             } else {
                 val r = result?.takeIf { resultGen == generation && it.typed == typed.toString() }
                 if (r != null) {
@@ -490,6 +512,29 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
             }
         }
         v.setSuggestions(texts, bold)
+    }
+
+    /** Mots suivants, calculés sur le fil des suggestions (la barre garde l'ancien contenu ~1 ms). */
+    private fun requestPredictions(engine: com.didyme.touche.predict.Suggest) {
+        val gen = generation
+        val c = ctx()
+        workerHandler.post {
+            val p = engine.predict(c)
+            main.post {
+                if (gen != generation || typed.isNotEmpty()) return@post
+                slotText.fill(null)
+                val order = intArrayOf(1, 0, 2)
+                p.forEachIndexed { i, cand -> slotText[order[i]] = cand.text }
+                view?.setSuggestions(slotText.copyOf(), -1)
+            }
+        }
+    }
+
+    override fun forgetSuggestion(slot: Int) {
+        val text = slotText.getOrNull(slot) ?: return
+        Engine.user.forget(text)
+        view?.setSuggestions(arrayOf(null, "« $text » oublié", null), -1)
+        slotText.fill(null)
     }
 
     // --- Autres touches -----------------------------------------------------------------------

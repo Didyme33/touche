@@ -95,30 +95,59 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
 
     // --- Mot en cours --------------------------------------------------------------------------
 
-    @Synchronized
+    /**
+     * Un candidat brut : un mot d'un dictionnaire, pas encore décodé. On n'en décode que les
+     * meilleurs, ce qui évite des centaines de chaînes par lettre tapée.
+     */
+    private class Raw(val dict: Int, val word: Int, val prefix: String, val total: Float, val match: Float, val completion: Boolean)
+
+    /** Les [k] meilleurs scores vus, pour abandonner les branches sans espoir. */
+    private class Threshold(k: Int) {
+        private val top = FloatArray(k) { Float.POSITIVE_INFINITY }
+        val value get() = top[top.size - 1]
+        fun offer(v: Float) {
+            if (v >= top[top.size - 1]) return
+            var i = top.size - 1
+            while (i > 0 && top[i - 1] > v) { top[i] = top[i - 1]; i-- }
+            top[i] = v
+        }
+    }
+
     fun forWord(typed: Typed, ctx: Context, max: Int = 8): SuggestResult {
         val literal = typed.toString()
         if (literal.isEmpty()) return SuggestResult("", emptyList(), false, null)
         val keyed = keyTyped(typed)
-        val best = HashMap<String, Candidate>()
-
-        fun offer(c: Candidate) {
-            val k = c.text.lowercase()
-            val old = best[k]
-            if (old == null || c.total < old.total) best[k] = c
-        }
+        val raws = ArrayList<Raw>(256)
+        val threshold = Threshold(KEEP)
 
         dicts.forEachIndexed { di, d ->
             val prev = prevIndex(d, ctx)
-            search(d, keyed, prev, langCost(di), "", ::offer)
+            search(di, d, keyed, prev, langCost(di), "", raws, threshold)
             // « l'ornithorynque » : on cherche aussi le mot après l'élision.
             if (d.lang == "fr") {
                 val ap = literal.indexOf('\'')
                 if (ap in 1..6 && ap < literal.length - 1 && literal.substring(0, ap).lowercase() in ELISIONS) {
                     val rest = Typed().also { r -> for (i in ap + 1 until typed.length) r.add(typed[i].toString(), typed.x(i), typed.y(i)) }
-                    search(d, keyTyped(rest), -1, langCost(di), literal.substring(0, ap + 1), ::offer)
+                    search(di, d, keyTyped(rest), -1, langCost(di), literal.substring(0, ap + 1), raws, threshold)
                 }
             }
+        }
+
+        val best = HashMap<String, Candidate>()
+        fun offer(c: Candidate) {
+            if (user.isBlocked(c.text)) return
+            val k = c.text.lowercase()
+            val old = best[k]
+            if (old == null || c.total < old.total) best[k] = c
+        }
+        raws.sortBy { it.total }
+        for (r in raws) {
+            if (best.size >= DECODE) break
+            val d = dicts[r.dict]
+            val text = r.prefix + d.word(r.word)
+            // Les mots que vous employez souvent montent un peu.
+            val boost = user.boost(text)
+            offer(Candidate(text, r.total - boost, r.match, r.completion, d.isOffensive(r.word)))
         }
         searchUser(keyed, ::offer)
 
@@ -155,7 +184,6 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
 
     // --- Mots suivants -------------------------------------------------------------------------
 
-    @Synchronized
     fun predict(ctx: Context, max: Int = 3): List<Candidate> {
         val best = HashMap<String, Candidate>()
         dicts.forEachIndexed { di, d ->
@@ -165,7 +193,8 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
             d.nextOf(prev) { w, cost ->
                 if (d.isOffensive(w)) return@nextOf
                 val t = d.word(w)
-                val total = cost + lc
+                if (user.isBlocked(t)) return@nextOf
+                val total = cost + lc - user.boost(t)
                 val k = t.lowercase()
                 if ((best[k]?.total ?: Float.MAX_VALUE) > total) best[k] = Candidate(t, total, 0f, false, false)
             }
@@ -182,8 +211,7 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         }
     }
 
-    /** Un mot vient d'être validé : habitude de langue et apprentissage. */
-    @Synchronized
+    /** Un mot vient d'être validé : habitude de langue et apprentissage (sur le fil des suggestions). */
     fun committed(word: String, prev: String?, learn: Boolean) {
         val inDicts = dicts.map { it.find(word) >= 0 }
         if (inDicts.count { it } == 1) {
@@ -192,6 +220,24 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
             for (i in langWeight.indices) langWeight[i] = max(langWeight[i], 0.2f)
         }
         if (learn) user.learn(word, prev, known = inDicts.any { it })
+    }
+
+    /**
+     * Apprend où tombe votre doigt : pour chaque lettre du mot validé, l'écart entre le toucher et
+     * le centre de la touche visée. Le modèle des touches voisines se recentre sur vos habitudes.
+     */
+    fun learnTouch(typed: Typed, final: String) {
+        val p = proximity ?: return
+        if (final.length != typed.length) return
+        for (i in final.indices) {
+            val c = final[i].lowercaseChar()
+            val j = p.index(c)
+            if (j < 0 || typed.x(i).isNaN()) continue
+            val dx = (typed.x(i) - p.xs[j]) / p.keyWidth
+            val dy = (typed.y(i) - p.ys[j]) / p.keyWidth
+            if (dx * dx + dy * dy > 1.5f * 1.5f) continue
+            user.touched(c, dx, dy)
+        }
     }
 
     fun isKnownWord(word: String) = dicts.any { it.find(word) >= 0 } || user.isKnown(word)
@@ -217,16 +263,21 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
 
     /** Coût de chaque lettre du clavier pour un toucher en (x, y) visant [typed]. */
     private fun spatial(p: Proximity, x: Float, y: Float, typed: Char): FloatArray {
-        val w2 = p.keyWidth * p.keyWidth
+        val w = p.keyWidth
+        val w2 = w * w
         val ti = p.index(typed)
-        val d0 = sq(x - p.xs[ti]) + sq(y - p.ys[ti])
+        val d0 = sq(x - cx(p, ti)) + sq(y - cy(p, ti))
         return FloatArray(p.chars.size) { j ->
-            val d = sq(x - p.xs[j]) + sq(y - p.ys[j])
+            val d = sq(x - cx(p, j)) + sq(y - cy(p, j))
             if (d > NEAR * NEAR * w2) Float.POSITIVE_INFINITY else SPATIAL * max(0f, d - d0) / w2
         }
     }
 
     private fun sq(v: Float) = v * v
+
+    /** Centre de la touche j, déplacé vers là où vous la touchez d'habitude. */
+    private fun cx(p: Proximity, j: Int) = p.xs[j] + user.offsetX(p.chars[j]) * p.keyWidth
+    private fun cy(p: Proximity, j: Int) = p.ys[j] + user.offsetY(p.chars[j]) * p.keyWidth
 
     private fun subCost(k: Keyed, i: Int, c: Char): Float {
         if (k.keys[i] == c) return 0f
@@ -238,7 +289,10 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         return Float.POSITIVE_INFINITY
     }
 
-    private fun search(d: Dictionary, k: Keyed, prev: Int, langCost: Float, prefix: String, offer: (Candidate) -> Unit) {
+    private fun search(
+        di: Int, d: Dictionary, k: Keyed, prev: Int, langCost: Float, prefix: String,
+        out: ArrayList<Raw>, threshold: Threshold,
+    ) {
         val n = k.keys.size
         val maxEdits = when { n <= 2 -> 0; n <= 5 -> 1; else -> 2 }
         val roots = ArrayList<LongArray>()   // (nœud, coût×1000) pour les complétions
@@ -247,14 +301,17 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
             val s = d.listStart(node)
             for (q in s until s + d.listCount(node)) {
                 val w = d.listWord(q)
-                val lm = lm(d, prev, w)
-                val total = match + lm + langCost + if (completion) COMPLETION else 0f
-                offer(Candidate(prefix + d.word(w), total, match, completion, d.isOffensive(w)))
+                val total = match + lm(d, prev, w) + langCost + if (completion) COMPLETION else 0f
+                if (total > threshold.value + SLACK) continue
+                threshold.offer(total)
+                out += Raw(di, w, prefix, total, match, completion)
             }
         }
 
         fun go(node: Int, i: Int, cost: Float, edits: Int) {
             if (cost > MATCH_LIMIT) return
+            // Même avec le meilleur mot dessous (et l'aide du mot précédent), pas de quoi entrer dans le classement.
+            if (cost + langCost + max(0f, d.best(node) - LM_SLACK) > threshold.value + SLACK) return
             if (i == n) {
                 emit(node, cost, false)
                 if (cost <= COMPLETION_MATCH_MAX) roots += longArrayOf(node.toLong(), (cost * 1000).toLong())
@@ -297,9 +354,10 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         }
         var found = 0
         var pops = 0
-        while (pq.isNotEmpty() && found < MAX_COMPLETIONS && pops < 4000) {
-            val (_, nf, match) = pq.poll()
+        while (pq.isNotEmpty() && found < MAX_COMPLETIONS && pops < 1500) {
+            val (bound, nf, match) = pq.poll()
             pops++
+            if (bound + langCost + COMPLETION - LM_SLACK > threshold.value + SLACK) break
             val node = nf.toInt()
             if (d.listCount(node) > 0) { emit(node, match, true); found++ }
             val cs = d.childStart(node)
@@ -372,6 +430,13 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         const val COMPLETION = 1.5f
         const val COMPLETION_MATCH_MAX = 3f
         const val MAX_COMPLETIONS = 8
+        /** Candidats gardés pour le classement, et décodés au plus. */
+        const val KEEP = 12
+        const val DECODE = 24
+        /** Marge au-delà du 12ᵉ meilleur score avant d'abandonner une branche. */
+        const val SLACK = 3f
+        /** Gain maximal attendu du mot précédent sur la fréquence seule, pour élaguer. */
+        const val LM_SLACK = 5f
         const val BIGRAM = 0.7f
         const val AC_MATCH_MAX = 7f
         const val AC_MARGIN = 0.7f

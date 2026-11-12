@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.2.0 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
+> État : **v0.2.1 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
 > presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
 
 ## Confidentialité
@@ -31,7 +31,12 @@ une autre app à part.
   ce qui avait été tapé et apprend le mot. Jamais de correction vers un gros mot.
 - **Français et anglais en même temps**, sans changer de clavier ; le clavier suit la langue des
   derniers mots.
-- **Apprentissage** : un mot inconnu est proposé dès la 2ᵉ fois ; les enchaînements habituels aussi.
+- **Apprentissage**, chiffré sur le téléphone :
+  - un mot inconnu est proposé dès la 2ᵉ fois ; les enchaînements habituels aussi ;
+  - les mots que vous employez souvent montent dans les suggestions ;
+  - le clavier apprend où tombe votre doigt sur chaque touche et recentre son modèle des touches
+    voisines (après une vingtaine de frappes par lettre, écart borné) ;
+  - appui long sur une suggestion : ne plus la proposer.
 - Deux espaces = un point ; une virgule après un mot choisi se colle au mot.
 - Pas de suggestions dans les champs mot de passe ; pas de correction dans les adresses (mail, web).
 
@@ -54,7 +59,10 @@ Format : un arbre de préfixes sur des clés sans accents ni apostrophes, lu par
 (`predict/Dictionary.kt`) : rien n'est chargé dans le tas. Recherche (`predict/Suggest.kt`) :
 parcours de l'arbre avec un coût par touche voisine (gaussienne centrée sur l'endroit touché),
 lettres en trop, oubliées, inversées ; score = coût de frappe + −ln p(mot | mot précédent).
-Environ 0,5 ms par lettre sur PC, mesuré sur le Pixel par le banc.
+Les candidats ne sont décodés qu'une fois classés, et les branches sans espoir abandonnées :
+environ 0,6 ms par lettre sur PC (95 % sous 1,2 ms), mesuré sur le Pixel par le banc. Le calcul
+tourne sur un fil dédié à la priorité de l'affichage ; à l'espace, le clavier reprend le calcul
+déjà lancé au lieu de le refaire.
 
 ## Ce que fait la v0.1
 

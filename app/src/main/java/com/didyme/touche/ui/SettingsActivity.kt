@@ -110,11 +110,13 @@ class SettingsActivity : Activity() {
     }
 
     private fun updateLearned() {
-        val n = Engine.user.size
-        findViewById<TextView>(R.id.learned).text = when (n) {
-            0 -> "Aucun mot appris pour l'instant."
-            1 -> "1 mot appris, chiffré sur le téléphone."
-            else -> "$n mots appris, chiffrés sur le téléphone."
+        val u = Engine.user
+        val n = u.size
+        findViewById<TextView>(R.id.learned).text = buildString {
+            append(when (n) { 0 -> "Aucun mot nouveau appris"; 1 -> "1 mot nouveau appris"; else -> "$n mots nouveaux appris" })
+            append(" · ${u.usedCount} mots favoris")
+            append(" · ${u.touchSamples} frappes pour apprendre où tombe votre doigt.")
+            append("\nTout reste chiffré sur le téléphone. Appui long sur une suggestion pour l'oublier.")
         }
     }
 
@@ -157,7 +159,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun hasNetworkPermission(): Boolean {
-        val requested = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+        // Pendant une désinstallation ou une mise à jour, le paquet peut être momentanément introuvable.
+        val requested = try {
+            packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+        } catch (_: PackageManager.NameNotFoundException) { return false }
         return requested?.contains(Manifest.permission.INTERNET) == true ||
             checkSelfPermission(Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
     }

@@ -109,6 +109,24 @@ class SuggestTest {
         assertTrue(r.autoCorrect != "merde")
     }
 
+    @Test fun learning() {
+        val u = UserWords()
+        val e = Suggest(listOf(dict("fr")), u).also { it.proximity = prox }
+        // Un mot inconnu, tapé deux fois, devient une suggestion.
+        repeat(2) { e.committed("Touchéphone", null, learn = true) }
+        assertTrue(e.forWord(type("toucheph"), Context(null, false)).candidates.any { it.text == "Touchéphone" })
+        // Oublié : plus proposé.
+        u.forget("beaucoup")
+        assertTrue("beaucoup" !in e.predict(Context("merci", false)).map { it.text })
+        // Le doigt tombe toujours un peu à droite du « o » : le modèle se recentre.
+        val j = prox.index('o')
+        repeat(30) { e.learnTouch(Typed().apply { add("o", prox.xs[j] + 0.3f * prox.keyWidth, prox.ys[j]) }, "o") }
+        assertTrue(u.offsetX('o') > 0.25f)
+        // Sérialisation complète.
+        val back = UserWords().apply { load(u.serialize()) }
+        assertTrue(back.isKnown("Touchéphone") && back.isBlocked("beaucoup") && back.offsetX('o') > 0.25f)
+    }
+
     @Test fun speed() {
         val words = listOf("bonjiur", "aujourdhui", "jai", "rendezvous", "mercu", "demian", "telephone", "anniversaire")
         repeat(3) { words.forEach { w -> engine.forWord(type(w), Context("je", false)) } }
@@ -117,6 +135,14 @@ class SuggestTest {
         repeat(5) { words.forEach { w -> for (k in 1..w.length) { engine.forWord(type(w.substring(0, k)), Context("je", false)); n++ } } }
         val ms = (System.nanoTime() - t0) / 1e6 / n
         println("forWord : %.2f ms par lettre (JVM)".format(ms))
+        val times = ArrayList<Pair<Double, String>>()
+        val more = words + listOf("extraordinaire", "malheureusement", "félicitations", "probablement", "qu'est-ce", "anticonstitutionnellement", "rendezvoud", "telephonr")
+        repeat(3) { more.forEach { w -> for (k in 1..w.length) {
+            val a = System.nanoTime(); engine.forWord(type(w.substring(0, k)), Context("je", false))
+            times += (System.nanoTime() - a) / 1e6 to w.substring(0, k) } } }
+        times.sortBy { -it.first }
+        val sorted = times.map { it.first }.sorted()
+        println("forWord p50 %.2f p95 %.2f max %.2f ; pires : %s".format(sorted[sorted.size / 2], sorted[sorted.size * 95 / 100], sorted.last(), times.take(6).joinToString { "%s=%.1f".format(it.second, it.first) }))
         assertTrue("trop lent : $ms ms", ms < 15)
     }
 }
