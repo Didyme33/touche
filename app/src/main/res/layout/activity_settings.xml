@@ -171,6 +171,30 @@
                 android:text="Gérer mes GIF" />
         </LinearLayout>
 
+        <!-- Dictée et traduction -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Dictée et traduction" />
+            <Switch
+                android:id="@+id/micInStrip"
+                style="@style/Touche.Switch"
+                android:text="Micro à droite des suggestions" />
+            <TextView
+                android:id="@+id/aiStatus"
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" />
+            <TextView
+                android:id="@+id/openReserve"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginTop="8dp"
+                android:text="Ouvrir Réserve" />
+        </LinearLayout>
+
         <!-- Réglages -->
         <LinearLayout style="@style/Touche.Card">
             <TextView

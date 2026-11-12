@@ -67,7 +67,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     /** Le bandeau de traduction : la paire (« FR → EN »), le texte tapé, et peut-être un texte copié traduit. */
-    class Band(val pair: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?)
+    class Band(val pair: String, val hint: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?)
 
     private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, DONE }
 
@@ -469,7 +469,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         rect.set(dp(10f), y, width - dp(10f), bottom - dp(6f))
         c.drawRoundRect(rect, dp(9f), dp(9f), keyPaint)
         val tp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14.5f * scaled; color = theme.legend; typeface = stripText.typeface }
-        val shown: CharSequence = if (b.text.isEmpty()) "Écrivez en ${b.pair.substringBefore(" ").lowercase()}…" else android.text.SpannableString(b.text).apply {
+        val shown: CharSequence = if (b.text.isEmpty()) b.hint else android.text.SpannableString(b.text).apply {
             if (b.compStart in 0 until b.compEnd && b.compEnd <= b.text.length) setSpan(android.text.style.UnderlineSpan(), b.compStart, b.compEnd, 0)
         }
         if (b.text.isEmpty()) tp.color = theme.legendMuted

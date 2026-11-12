@@ -3,23 +3,43 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.3.3 (phase 2 : emoji, presse-papiers, Mes GIF)**. Traduction, dictée,
-> reformulation, OCR et GIF Klipy arrivent dans les phases suivantes.
+> État : **v0.4.0 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
+> dans les phases suivantes.
 
 ## Confidentialité
 
 - **Aucune permission Réseau.** `INTERNET` est retirée du manifeste fusionné (`tools:node="remove"`),
   vérifiée à l'exécution et affichée dans l'app.
-- **Aucune dépendance.** L'APK n'embarque que la bibliothèque standard Kotlin : ni service Google,
-  ni statistiques d'usage, ni SDK tiers à auditer.
+- **Une seule dépendance** : sherpa-onnx (fichier local, le même que Verbatim), pour la dictée.
+  Ni service Google, ni statistiques d'usage, ni bibliothèque réseau.
+- **Micro** : lu seulement pendant la dictée (permission demandée au premier usage) ; le son ne
+  quitte jamais le téléphone.
 - Les mesures du banc de fluidité restent en mémoire sur le téléphone ; on les copie à la main.
 - Les mots appris sont chiffrés (AES-GCM, clé dans le Keystore Android) et jamais appris dans un
   champ mot de passe ni quand l'app demande la navigation privée
   (`IME_FLAG_NO_PERSONALIZED_LEARNING`). Un bouton les efface.
 
-Les modèles des phases suivantes (traduction, dictée, IA) viendront de **Réserve**, une app à part
-partagée avec Verbatim, la seule à avoir le réseau. Les GIF de Klipy passeront par **Touche GIF**,
-une autre app à part.
+Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://github.com/Didyme33/reserve),
+l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
+sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app à part.
+
+## Dictée et traduction (v0.4)
+
+- **Barre ◆** en pictogrammes : Copies, Mes GIF, **Traduire**, **Dictée**, Réglages. Le **micro**
+  est aussi à droite de la barre de suggestions (désactivable ; jamais dans un mot de passe).
+- **Dictée** : Kroko écrit en direct (souligné) en français, anglais, allemand et espagnol ; à
+  chaque pause, Parakeet v3 relit toute la phrase (ponctuation, majuscules) et la remplace. Si sa
+  relecture a nettement moins de mots que le direct, le direct est gardé. Les 7 autres langues
+  s'écrivent à chaque pause. Silero repère les pauses ; « ⌫ Mot » efface le dernier mot.
+- **Écrire dans une autre langue** : on tape en français dans un bandeau (suggestions et correction
+  comme d'habitude : c'est un petit éditeur interne, `BandEditor`) ; le champ de l'app montre la
+  traduction Bergamot au fil de la frappe, ↵ ou ✕ la valide. Les 11 langues de Verbatim, choisies
+  et retenues par app. Un texte copié dans une autre langue est traduit en français dans le
+  bandeau, pour soi seul.
+- **Modèles** : manquants, ils se demandent à Réserve (sa feuille s'ouvre) ; Touche rouvre le
+  bandeau ou la dictée au retour. Lus par descripteurs prêtés (couche `cpp/reserve_fs.c`).
+- **Processus `:moteurs`** : Bergamot, Kroko, Parakeet et Silero tournent à part
+  (`EngineService`, messages) ; la frappe ne ralentit jamais, la mémoire se libère après 3 min.
 
 ## Emoji, presse-papiers, Mes GIF (v0.3)
 
@@ -133,6 +153,8 @@ app/src/main/
     ├── emoji/     Emojis (données et recherche FR/EN, Kotlin pur)
     ├── clip/      Clips (historique, expiration, épingles) + SecureFile (chiffrement)
     ├── gif/       MyGifs (fichiers et mots clés), Media (vignettes, partage), GifProvider
+    ├── moteurs/   processus :moteurs : EngineService, Translator (Bergamot), Dictation
+    │              (Kroko + Parakeet + Silero), Lend (emprunt à Réserve), Engines (côté clavier)
     ├── predict/   Dictionary (lecture du .dict), Suggest (recherche), UserWords + UserStore
     │              (mots appris, chiffrés), Engine (chargement en arrière-plan)
     ├── bench/Bench.kt   mesures du banc (anneaux de taille fixe, sans allocation)

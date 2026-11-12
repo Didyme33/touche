@@ -87,17 +87,30 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
     private var filled = 0
     private var partial = ""
     private val agc = Agc()
+    /**
+     * Tout l'audio depuis la dernière phrase relue. Silero repère la parole parfois en retard (le
+     * début d'une phrase lui échappe) : il dit seulement QUAND relire ; Parakeet relit tout ceci.
+     */
+    private var utterance = FloatArray(SAMPLE_RATE * 4)
+    private var length = 0
+    /** Kroko a entendu quelque chose depuis la dernière phrase relue. */
+    private var heard = false
 
     val hasLive get() = live != null
 
     fun accept(input: FloatArray) {
         val x = agc.process(input)
+        // Parakeet relit le son tel quel ; le gain automatique ne sert qu'à Silero.
+        if (length + input.size > utterance.size) utterance = utterance.copyOf(maxOf(utterance.size * 2, length + input.size))
+        System.arraycopy(input, 0, utterance, length, input.size); length += input.size
         stream?.let { s ->
             s.acceptWaveform(input, SAMPLE_RATE)
             val r = live!!
             while (r.isReady(s)) r.decode(s)
-            val text = r.getResult(s).text.trim()
-            if (text != partial && vad.isSpeechDetected()) { partial = text; onPartial(text) }
+            // Après une remise à zéro, Kroko garde parfois la ponctuation de la phrase d'avant.
+            val text = r.getResult(s).text.trim().trimStart('.', ',', '!', '?', ' ')
+            heard = text.isNotEmpty()
+            if (text != partial) { partial = text; onPartial(text) }
         }
         var i = 0
         while (i < x.size) {
@@ -108,24 +121,61 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
         }
         if (stream == null && vad.isSpeechDetected() && partial.isEmpty()) { partial = "…"; onPartial(partial) }
         drain()
+        // Long silence sans parole (ni Silero ni Kroko n'entendent rien) : on garde les 5 dernières
+        // secondes, Silero repérant parfois le début d'une phrase avec plusieurs secondes de retard.
+        if (!vad.isSpeechDetected() && !heard && partial.let { it.isEmpty() || it == "…" } && length > SAMPLE_RATE * 10) {
+            val keep = SAMPLE_RATE * 5
+            System.arraycopy(utterance, length - keep, utterance, 0, keep); length = keep
+        }
+        // Phrase sans pause depuis 25 s : relue quand même, pour ne pas grossir sans fin.
+        if (length > SAMPLE_RATE * 25) closeUtterance()
     }
 
     /** Fin de la dictée : le dernier segment est relu. */
-    fun finish() { vad.flush(); drain() }
+    fun finish() { vad.flush(); while (!vad.empty()) vad.pop(); closeUtterance() }
 
+    /** Une pause : la phrase est relue en entier. */
     private fun drain() {
-        while (!vad.empty()) {
-            val seg = vad.front().samples
-            vad.pop()
-            val text = transcribe(seg)
-            // Le direct repart de zéro pour la phrase suivante.
-            stream?.let { live!!.reset(it) }
-            partial = ""
-            if (text.isNotBlank()) onFinal(text) else onPartial("")
-        }
+        var pause = false
+        while (!vad.empty()) { vad.pop(); pause = true }
+        if (pause) closeUtterance()
     }
 
-    private fun transcribe(samples: FloatArray): String {
+    private fun closeUtterance() {
+        if (length == 0) return
+        val audio = utterance.copyOf(length)
+        length = 0
+        val t0 = System.nanoTime()
+        val relu = transcribe(audio)
+        val text = choose(relu, partial)
+        android.util.Log.i("Touche", "dictée : ${audio.size / SAMPLE_RATE.toFloat()} s relues → « $relu » en ${(System.nanoTime() - t0) / 1_000_000} ms" + if (text != relu) " ; direct gardé" else "")
+        // Le direct repart de zéro pour la phrase suivante.
+        stream?.let { live!!.reset(it) }
+        partial = ""
+        heard = false
+        // Une « phrase » sans lettre (« . » sur un silence) n'est pas écrite.
+        if (text.any { it.isLetterOrDigit() }) onFinal(text) else onPartial("")
+    }
+
+    /**
+     * La relecture de Parakeet, sauf si elle a nettement moins de mots que le direct de Kroko
+     * (moins des trois quarts) : elle a alors sans doute manqué un passage, on garde le direct,
+     * avec une majuscule et un point.
+     */
+    private fun choose(relu: String, direct: String): String {
+        fun words(t: String) = t.split(' ').count { w -> w.any { it.isLetterOrDigit() } }
+        if (live == null || direct.isBlank() || words(relu) * 4 >= words(direct) * 3) return relu
+        val d = direct.trim().replaceFirstChar { it.uppercase() }
+        return if (d.last() in ".!?…") d else "$d."
+    }
+
+    private fun transcribe(raw: FloatArray): String {
+        // Un seul gain pour toute la phrase (crête ramenée à 0,5, au plus ×30) : un son très faible
+        // est remonté sans les variations d'un gain automatique, qui gênent Parakeet.
+        var peak = 0f
+        for (v in raw) peak = maxOf(peak, kotlin.math.abs(v))
+        val gain = (0.5f / maxOf(peak, 1e-4f)).coerceIn(1f, 30f)
+        val samples = if (gain == 1f) raw else FloatArray(raw.size) { raw[it] * gain }
         val r = engines.parakeet()
         val s = r.createStream()
         try {

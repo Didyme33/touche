@@ -91,7 +91,7 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
             barKey("ABC", 1.3f) { d.dictationBack() },
             lang,
             barKey("⌫ Mot", 1.3f) { d.dictationDeleteWord() },
-            barKey("↵", 1.1f) { d.dictationEnter() },
+            barKey("⏎", 1.1f) { d.dictationEnter() }.apply { textSize = 20f },
         ))
         mic.setOnClickListener { d.dictationMic() }
     }
@@ -103,7 +103,8 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
 
     /** Écoute (ou prête à écouter) : onde, micro, état. */
     fun showMic(listening: Boolean, text: String) {
-        if (middle.getChildAt(0) !== wave.parent) {
+        if (wave.parent == null || middle.getChildAt(0) !== wave.parent) {
+            (wave.parent as? android.view.ViewGroup)?.removeAllViews()
             middle.removeAllViews()
             middle.addView(LinearLayout(context).apply {
                 orientation = VERTICAL

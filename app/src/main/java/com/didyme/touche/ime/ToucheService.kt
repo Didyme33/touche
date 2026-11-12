@@ -243,6 +243,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
         // pour ne pas retarder l'ouverture.
         afterFrame { Engine.start(this); readContext(); updateAutoCaps(); showSuggestions() }
+        // Retour d'une page de Touche ou de Réserve (micro, modèles) : on rouvre ce qui était ouvert.
+        if (resumeDictation) {
+            resumeDictation = false
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) afterFrame { openDictation() }
+        } else if (resumeBand) {
+            resumeBand = false
+            afterFrame { openBand() }
+        }
     }
 
     /** Ce que le champ accepte : suggestions, correction, apprentissage. */
@@ -701,6 +709,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private val engines by lazy { com.didyme.touche.moteurs.Engines(this).also { it.listener = engineListener } }
     private var bandEditor: BandEditor? = null
+    /** Réserve a été ouverte depuis le bandeau : il se rouvre au retour dans le champ. */
+    private var resumeBand = false
     /** Langue tapée dans le bandeau, et langue vers laquelle on traduit (retenue par app). */
     private val bandSrc = "fr"
     private var bandTgt = "en"
@@ -786,6 +796,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun onBandChanged(s: Int, e: Int, cs: Int, ce: Int) {
         if (bandEditor == null) return
+        if (bandMissing.isNotEmpty()) bandMissing = translationMissing(bandSrc, bandTgt)
         onUpdateSelection(selStart, selEnd, s, e, cs, ce)
         renderBand()
         main.removeCallbacks(bandTranslate)
@@ -807,7 +818,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             else -> currentInputEditorInfo?.packageName?.let(::appLabel)
         }
         view?.band = KeyboardView.Band(
-            "${bandSrc.uppercase()} → ${bandTgt.uppercase()}", e.content, e.cursor, e.composingStart, e.composingEnd,
+            "${bandSrc.uppercase()} → ${bandTgt.uppercase()}", "Écrivez en ${langName(bandSrc).lowercase()}…", e.content, e.cursor, e.composingStart, e.composingEnd,
             note, cardText, cardText?.let { "Texte copié · ${langName(bandTgt).lowercase()} → ${langName(bandSrc).lowercase()}" },
         )
     }
@@ -884,7 +895,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         bandTgt = c
         currentInputEditorInfo?.packageName?.let { pkg -> prefs.translateTo = prefs.translateTo + (pkg to c) }
         bandMissing = translationMissing(bandSrc, c)
-        if (bandMissing.isNotEmpty()) requestModels(bandMissing, "Pour traduire en ${langName(c).lowercase()} en écrivant")
+        if (bandMissing.isNotEmpty() && requestModels(bandMissing, "Pour traduire en ${langName(c).lowercase()} en écrivant")) resumeBand = true
         cardText = null
         panelBack()
         offerCopiedText()
@@ -899,6 +910,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     // un mot en cours (souligné), la phrase relue à chaque pause le remplace.
 
     private var dictPanel: DictationPanel? = null
+    /** Le micro vient d'être demandé : au retour dans le champ, la dictée reprend. */
+    private var resumeDictation = false
     private var recorder: Thread? = null
     @Volatile private var recording = false
     private var dictLive = false
@@ -926,6 +939,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val lang = prefs.dictationLang
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             p.showNeed("Touche a besoin du micro", "Seulement pendant la dictée. Le son ne quitte jamais le téléphone : Touche n'a pas la permission Réseau.", null, "Autoriser le micro") {
+                resumeDictation = true
                 startActivity(Intent(this, com.didyme.touche.ui.MicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             return
@@ -948,7 +962,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             else "Parakeet écrit chaque phrase à la pause. Déjà là si Verbatim s'en sert.",
             missing.joinToString(" · ") { "${catalog()[it]?.let { m -> if (m.id.startsWith("kroko")) "Kroko" else "Parakeet v3" }} ${mo(sizeOf(listOf(it)))}" },
             if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
-        ) { if (reserve) requestModels(missing, "Pour dicter en ${langName(lang).lowercase()}") }
+        ) { if (reserve && requestModels(missing, "Pour dicter en ${langName(lang).lowercase()}")) resumeDictation = true }
     }
 
     private fun stopDictation() {

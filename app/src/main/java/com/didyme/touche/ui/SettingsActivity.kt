@@ -58,6 +58,10 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.learn, prefs.learn) { prefs.learn = it }
         bindSwitch(R.id.clipHistory, prefs.clipHistory) { prefs.clipHistory = it }
         bindSwitch(R.id.gifColon, prefs.gifColonOnly) { prefs.gifColonOnly = it }
+        bindSwitch(R.id.micInStrip, prefs.micInStrip) { prefs.micInStrip = it }
+        findViewById<TextView>(R.id.openReserve).setOnClickListener {
+            packageManager.getLaunchIntentForPackage(com.didyme.reserve.client.Reserve.PACKAGE)?.let { startActivity(it) }
+        }
         com.didyme.touche.gif.Media.loadClips(this)
         findViewById<TextView>(R.id.clearClips).setOnClickListener {
             com.didyme.touche.gif.Media.clips.clear()
@@ -122,6 +126,31 @@ class SettingsActivity : Activity() {
         s.setOnCheckedChangeListener { _, v -> set(v) }
     }
 
+    /** Ce qui est prêt pour la dictée et la traduction (modèles empruntés à Réserve). */
+    private fun updateAi() {
+        val view = findViewById<TextView>(R.id.aiStatus)
+        if (!com.didyme.reserve.client.Reserve.available(this)) {
+            view.text = "Réserve n'est pas installée : c'est elle qui télécharge et prête les modèles de dictée et de traduction. Touche n'a pas la permission Réseau."
+            findViewById<TextView>(R.id.openReserve).visibility = TextView.GONE
+            return
+        }
+        Thread {
+            val inst = com.didyme.reserve.client.Reserve.installed(this)
+            val cat = com.didyme.touche.moteurs.Catalog.get(this)
+            val names = mapOf("en" to "anglais", "es" to "espagnol", "de" to "allemand", "it" to "italien", "pt" to "portugais", "nl" to "néerlandais", "pl" to "polonais", "cs" to "tchèque", "uk" to "ukrainien", "ru" to "russe")
+            val ready = names.filterKeys { c -> com.didyme.touche.moteurs.Catalog.translation(cat, "fr", c).let { it.isNotEmpty() && it.all(inst::contains) } }.values
+            val dict = com.didyme.touche.moteurs.Catalog.dictation(cat, prefs.dictationLang).all(inst::contains)
+            val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val text = buildString {
+                append("Dictée (${prefs.dictationLang.uppercase()}) : ").append(if (dict) "prête" else "modèles à installer dans Réserve").append('\n')
+                append("Micro : ").append(if (mic) "autorisé, seulement pendant la dictée" else "pas encore autorisé (demandé au premier usage)").append('\n')
+                append("Traduction depuis le français : ").append(if (ready.isEmpty()) "aucune langue prête" else ready.joinToString(", ")).append('\n')
+                append("Les modèles sont dans Réserve, partagés avec Verbatim.")
+            }
+            runOnUiThread { view.text = text }
+        }.start()
+    }
+
     private fun updateLearned() {
         val u = Engine.user
         val n = u.size
@@ -135,6 +164,7 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        updateAi()
         updateStatus()
         updateLearned()
         val n = com.didyme.touche.gif.Media.gifs(this).all().size
