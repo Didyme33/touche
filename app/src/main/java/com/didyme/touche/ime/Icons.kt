@@ -68,6 +68,22 @@ object Icons {
         moveTo(16f, 14f); lineTo(16f, 10f); lineTo(18.2f, 10f); moveTo(16f, 12f); lineTo(17.8f, 12f)
     }
 
+    val mic = Path().apply {
+        addRoundRect(9f, 3f, 15f, 14f, 3f, 3f, Path.Direction.CW)
+        moveTo(5.5f, 11f); cubicTo(5.5f, 19.7f, 18.5f, 19.7f, 18.5f, 11f)
+        moveTo(12f, 17.5f); lineTo(12f, 21f)
+    }
+
+    /** Traduire : 文/A stylisé, comme dans la maquette. */
+    val translate = Path().apply {
+        moveTo(4f, 5f); lineTo(13f, 5f); moveTo(8.5f, 3f); lineTo(8.5f, 5f)
+        moveTo(6f, 5f); cubicTo(6.8f, 8.5f, 9f, 11.2f, 12f, 13f)
+        moveTo(11f, 5f); cubicTo(10.2f, 8.5f, 7.6f, 11.6f, 4f, 13.5f)
+        moveTo(13f, 21f); lineTo(17f, 11f); lineTo(21f, 21f); moveTo(14.5f, 17.5f); lineTo(19.5f, 17.5f)
+    }
+
+    val close = Path().apply { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
+
     /** Le losange de la barre d'outils. */
     val diamond = Path().apply {
         moveTo(12f, 4f); lineTo(20f, 12f); lineTo(12f, 20f); lineTo(4f, 12f); close()

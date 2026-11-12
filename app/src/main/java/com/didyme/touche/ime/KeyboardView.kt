@@ -57,7 +57,17 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun toggleTools()
         fun exitSearch()
         fun pickSearchResult(index: Int)
+        /** Un outil de la barre ◆ (dans l'ordre de [tools]). */
+        fun pickTool(index: Int)
+        /** Le micro, à droite de la barre de suggestions. */
+        fun openDictation()
+        /** Bandeau de traduction : la paire de langues, ou ✕. */
+        fun bandLanguages()
+        fun closeBand()
     }
+
+    /** Le bandeau de traduction : la paire (« FR → EN »), le texte tapé, et peut-être un texte copié traduit. */
+    class Band(val pair: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?)
 
     private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, DONE }
 
@@ -96,7 +106,25 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         private set
     /** Barre de suggestions, entre la réserve et les touches. */
     private val stripH by lazy { dp(44f) }  // après `density`, déclarée plus bas
-    private val keysTop get() = headroom + stripH
+    private val keysTop get() = headroom + bandH + stripH
+    private val stripTop get() = headroom + bandH
+
+    /** Outils de la barre ◆ (pictogramme, nom, nouveauté) ; null : barre de suggestions. */
+    var tools: List<Triple<Path, String, Boolean>>? = null
+        set(v) { field = v; invalidate() }
+    /** Micro à droite des suggestions. */
+    var micVisible = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    var band: Band? = null
+        set(v) {
+            val relayout = (field == null) != (v == null) || field?.card != v?.card
+            field = v
+            if (relayout) requestLayout() else { bandLayout = null; invalidate() }
+            bandLayout = null
+        }
+    private var bandLayout: android.text.StaticLayout? = null
+    private val bandH: Float get() = band?.let { b -> dp(if (b.card != null) 150f else 92f) } ?: 0f
     private val strip = arrayOfNulls<String>(3)
     private val stripImages = arrayOfNulls<android.graphics.Bitmap>(3)
     private var stripBold = -1
@@ -255,7 +283,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val g = geometry?.takeIf { it.m.width == w.toFloat() } ?: Geometry(spec, metrics(w)).also { geometry = it }
         // Les aperçus de la 1re rangée débordent au-dessus de la barre de suggestions.
         headroom = max(0f, g.m.keyHeight * 1.35f + dp(10f) - stripH).toInt()
-        setMeasuredDimension(w, headroom + stripH.toInt() + g.height.toInt() + bottomInset)
+        setMeasuredDimension(w, headroom + bandH.toInt() + stripH.toInt() + g.height.toInt() + bottomInset)
         val area = (g.height.toLong() shl 32) or bottomInset.toLong()
         if (area != lastArea) { lastArea = area; onKeysArea?.invoke(g.height.toInt(), bottomInset) }
     }
@@ -267,6 +295,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val g = geometry ?: return
         bg.color = theme.background
         c.drawRect(0f, headroom.toFloat(), width.toFloat(), height.toFloat(), bg)
+        band?.let { drawBand(c, it) }
         drawStrip(c)
         if (panelOpen) return
         val top = keysTop
@@ -305,18 +334,21 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         return if (i < searchResults.size) 100 + i else -1
     }
 
-    private fun slotLeft(i: Int): Float {
-        val start = dp(48f)
-        return start + i * (width - start - dp(8f)) / 3f
-    }
+    /** Largeur réservée au micro à droite de la barre (0 s'il est caché). */
+    private val micW get() = if (micVisible && tools == null) dp(46f) else 0f
+    private val slotsW get() = width - dp(48f) - dp(8f) - micW
 
-    private fun slotAt(x: Float): Int = when {
-        x < dp(48f) -> SLOT_TOOLS
-        else -> ((x - dp(48f)) / ((width - dp(56f)) / 3f)).toInt().coerceIn(0, 2)
+    private fun slotLeft(i: Int): Float = dp(48f) + i * slotsW / 3f
+
+    private fun slotAt(x: Float): Int {
+        if (x < dp(48f)) return SLOT_TOOLS
+        tools?.let { t -> return 200 + ((x - dp(48f)) / ((width - dp(52f)) / t.size)).toInt().coerceIn(0, t.size - 1) }
+        if (micW > 0f && x > width - micW - dp(4f)) return SLOT_MIC
+        return ((x - dp(48f)) / (slotsW / 3f)).toInt().coerceIn(0, 2)
     }
 
     private fun drawStrip(c: Canvas) {
-        val top = headroom.toFloat()
+        val top = stripTop
         val cy = top + stripH / 2
         if (stripPressed == SLOT_TOOLS || toolsOpen || search != null) {
             keyPaint.color = theme.accentSoft
@@ -326,7 +358,17 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val q = search
         if (q != null) { drawSearch(c, q, top, cy); return }
         icon(c, Icons.diamond, dp(25f), cy, if (toolsOpen) theme.accent else theme.legendMuted, false)
-        val slotW = (width - dp(56f)) / 3f
+        tools?.let { drawTools(c, it, top, cy); return }
+        if (micW > 0f) {
+            val mx = width - dp(4f) - micW / 2
+            if (stripPressed == SLOT_MIC) {
+                keyPaint.color = theme.keyMod
+                rect.set(mx - dp(19f), top + dp(5f), mx + dp(19f), top + stripH - dp(5f))
+                c.drawRoundRect(rect, dp(10f), dp(10f), keyPaint)
+            }
+            icon(c, Icons.mic, mx, cy, theme.accent, false)
+        }
+        val slotW = slotsW / 3f
         for (i in 0..2) {
             val l = slotLeft(i)
             if (i > 0 && (strip[i - 1] != null || strip[i] != null)) {
@@ -366,6 +408,89 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             } else t
             c.drawText(shown, textCx, baseline(paint, cy), paint)
         }
+    }
+
+    /** La barre ◆ ouverte : un pictogramme et son nom par outil ; les nouveautés en couleur. */
+    private fun drawTools(c: Canvas, t: List<Triple<Path, String, Boolean>>, top: Float, cy: Float) {
+        val cell = (width - dp(52f)) / t.size
+        stripText.textSize = 10.5f * scaled
+        t.forEachIndexed { i, (path, label, fresh) ->
+            val l = dp(48f) + i * cell
+            if (stripPressed == 200 + i || fresh) {
+                keyPaint.color = if (fresh && stripPressed != 200 + i) theme.accentSoft else theme.keyMod
+                rect.set(l + dp(2f), top + dp(3f), l + cell - dp(2f), top + stripH - dp(3f))
+                c.drawRoundRect(rect, dp(9f), dp(9f), keyPaint)
+            }
+            val cx = l + cell / 2
+            val color = if (fresh) theme.accent else theme.legend
+            val s = dp(18f) / 24f
+            iconStroke.color = color
+            c.save(); c.translate(cx - 12f * s, cy - dp(7f) - 12f * s); c.scale(s, s); c.drawPath(path, iconStroke); c.restore()
+            stripText.color = if (fresh) theme.accent else theme.legendMuted
+            c.drawText(label, cx, cy + dp(13f), stripText)
+        }
+    }
+
+    /** Le bandeau de traduction, entre la réserve des aperçus et la barre de suggestions. */
+    private fun drawBand(c: Canvas, b: Band) {
+        val top = headroom.toFloat() + dp(4f)
+        val bottom = top + bandH - dp(6f)
+        keyPaint.color = theme.accentSoft
+        rect.set(dp(4f), top, width - dp(4f), bottom)
+        c.drawRoundRect(rect, dp(12f), dp(12f), keyPaint)
+        // Paire de langues (touchable) et ✕.
+        stripBoldText.textAlign = Paint.Align.LEFT
+        stripBoldText.textSize = 13f * scaled
+        stripBoldText.color = theme.accent
+        val pairY = top + dp(17f)
+        c.drawText(b.pair + "  ▾", dp(14f), baseline(stripBoldText, pairY), stripBoldText)
+        b.note?.let {
+            stripText.textAlign = Paint.Align.LEFT; stripText.textSize = 11f * scaled; stripText.color = theme.legendMuted
+            c.drawText(it, dp(14f) + stripBoldText.measureText(b.pair + "  ▾") + dp(12f), baseline(stripText, pairY), stripText)
+            stripText.textAlign = Paint.Align.CENTER
+        }
+        stripBoldText.textAlign = Paint.Align.CENTER
+        icon(c, Icons.close, width - dp(24f), pairY, theme.legendMuted, false)
+        var y = top + dp(32f)
+        // Texte copié traduit (pour vous seul).
+        if (b.card != null) {
+            keyPaint.color = theme.key
+            rect.set(dp(10f), y, width - dp(10f), y + dp(54f))
+            c.drawRoundRect(rect, dp(9f), dp(9f), keyPaint)
+            val lp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 10f * scaled; color = theme.legendMuted; typeface = stripText.typeface }
+            c.drawText((b.cardLabel ?: "").uppercase(), dp(18f), y + dp(14f), lp)
+            lp.textSize = 13f * scaled; lp.color = theme.legend
+            val sl = android.text.StaticLayout.Builder.obtain(b.card, 0, b.card.length, lp, (width - dp(36f)).toInt()).setMaxLines(2).setEllipsize(android.text.TextUtils.TruncateAt.END).build()
+            c.save(); c.translate(dp(18f), y + dp(19f)); sl.draw(c); c.restore()
+            y += dp(60f)
+        }
+        // Texte tapé, avec le mot en cours souligné et le curseur ; on montre la fin s'il est long.
+        keyPaint.color = theme.key
+        rect.set(dp(10f), y, width - dp(10f), bottom - dp(6f))
+        c.drawRoundRect(rect, dp(9f), dp(9f), keyPaint)
+        val tp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14.5f * scaled; color = theme.legend; typeface = stripText.typeface }
+        val shown: CharSequence = if (b.text.isEmpty()) "Écrivez en ${b.pair.substringBefore(" ").lowercase()}…" else android.text.SpannableString(b.text).apply {
+            if (b.compStart in 0 until b.compEnd && b.compEnd <= b.text.length) setSpan(android.text.style.UnderlineSpan(), b.compStart, b.compEnd, 0)
+        }
+        if (b.text.isEmpty()) tp.color = theme.legendMuted
+        val w = (width - dp(36f)).toInt()
+        val layout = bandLayout ?: android.text.StaticLayout.Builder.obtain(shown, 0, shown.length, tp, w).build().also { bandLayout = it }
+        val boxH = rect.height() - dp(12f)
+        val lineH = layout.height.toFloat() / layout.lineCount.coerceAtLeast(1)
+        val visible = maxOf(1, (boxH / lineH).toInt())
+        val first = maxOf(0, layout.lineCount - visible)
+        c.save()
+        c.clipRect(rect.left, rect.top + dp(4f), rect.right, rect.bottom - dp(4f))
+        c.translate(dp(18f), rect.top + dp(6f) - layout.getLineTop(first))
+        layout.draw(c)
+        if (b.text.isNotEmpty()) {
+            val pos = b.cursor.coerceIn(0, b.text.length)
+            val line = layout.getLineForOffset(pos)
+            val cx = layout.getPrimaryHorizontal(pos)
+            keyPaint.color = theme.accent
+            c.drawRect(cx, layout.getLineTop(line).toFloat() + dp(2f), cx + dp(1.5f), layout.getLineBottom(line).toFloat() - dp(2f), keyPaint)
+        }
+        c.restore()
     }
 
     private val clipPath = Path()
@@ -569,6 +694,12 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private fun down(id: Int, x: Float, y: Float) {
         val g = geometry ?: return
         if (y < 0f) {
+            // Bandeau de traduction : la paire de langues ou ✕.
+            if (y < -stripH && band != null && y >= -stripH - bandH && y < -stripH - bandH + dp(32f)) {
+                stripPtrId = id
+                stripPressed = when { x > width - dp(48f) -> BAND_CLOSE; x < width * 0.6f -> BAND_PAIR; else -> -1 }
+                return
+            }
             // Barre de suggestions (y < 0 : au-dessus des touches).
             if (y >= -stripH) {
                 stripPtrId = id
@@ -614,6 +745,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private fun move(id: Int, x: Float, y: Float) {
         if (id == stripPtrId) {
+            if (stripPressed == BAND_PAIR || stripPressed == BAND_CLOSE) return
             val s = if (y < 0f && y >= -stripH) (if (search != null) searchHit(x) else slotAt(x)) else -1
             if (s != stripPressed) { stripPressed = -1; removeCallbacks(stripLongPress); invalidate() }
             return
@@ -682,6 +814,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             when {
                 s == SLOT_TOOLS && search != null -> host.exitSearch()
                 s == SLOT_TOOLS -> host.toggleTools()
+                s == SLOT_MIC -> host.openDictation()
+                s == BAND_PAIR -> host.bandLanguages()
+                s == BAND_CLOSE -> host.closeBand()
+                s >= 200 -> host.pickTool(s - 200)
                 s >= 100 -> host.pickSearchResult(s - 100)
                 s >= 0 -> host.pickSuggestion(s)
             }
@@ -809,6 +945,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private companion object {
         const val SLOT_TOOLS = 3
+        const val SLOT_MIC = 4
+        const val BAND_PAIR = 5
+        const val BAND_CLOSE = 6
         const val STRIP_LONG_PRESS_MS = 500L
         const val LONG_PRESS_MS = 300L
         const val REPEAT_START_MS = 400L

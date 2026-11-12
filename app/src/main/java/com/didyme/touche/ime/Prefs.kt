@@ -60,6 +60,24 @@ class Prefs(context: Context) {
         }.toMap()
         set(v) = sp.edit().putString(KEY_EMOJI_TONES, v.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
 
+    /** Micro à droite de la barre de suggestions. */
+    var micInStrip: Boolean
+        get() = sp.getBoolean("mic_in_strip", true)
+        set(v) = sp.edit().putBoolean("mic_in_strip", v).apply()
+
+    /** Langue de la dictée. */
+    var dictationLang: String
+        get() = sp.getString("dictation_lang", "fr") ?: "fr"
+        set(v) = sp.edit().putString("dictation_lang", v).apply()
+
+    /** Langue de traduction retenue pour chaque app : paquet → code. */
+    var translateTo: Map<String, String>
+        get() = sp.getString("translate_to", "")!!.split(' ').mapNotNull {
+            val i = it.indexOf('=')
+            if (i > 0) it.substring(0, i) to it.substring(i + 1) else null
+        }.toMap()
+        set(v) = sp.edit().putString("translate_to", v.entries.joinToString(" ") { "${it.key}=${it.value}" }).apply()
+
     /** Hauteur des touches en dp, de [KEY_HEIGHT_MIN] à [KEY_HEIGHT_MAX]. */
     var keyHeightDp: Int
         get() = sp.getInt(KEY_HEIGHT, 52).coerceIn(KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)

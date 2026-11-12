@@ -92,6 +92,9 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
 
     @Volatile var proximity: Proximity? = null
 
+    /** Le dictionnaire d'une langue (« fr »), pour savoir si un texte est déjà dans cette langue. */
+    fun dictionary(lang: String): Dictionary? = dicts.firstOrNull { it.lang == lang }
+
     /** Habitude de langue : nombre (lissé) de mots récents propres à chaque dictionnaire. */
     private val langWeight = FloatArray(dicts.size) { if (it == 0) 3f else 1f }
 

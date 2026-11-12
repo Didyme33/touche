@@ -1,0 +1,83 @@
+package com.didyme.touche.moteurs
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+
+/**
+ * Côté clavier : parle au processus `:moteurs`. Les réponses arrivent sur le fil principal.
+ * Lié à la demande, délié après quelques minutes sans usage (les moteurs libèrent alors la mémoire).
+ */
+class Engines(private val ctx: Context) {
+    interface Listener {
+        fun onTranslated(seq: Int, text: String) {}
+        fun onMissing(ids: List<String>) {}
+        fun onError(seq: Int, error: String) {}
+        fun onReady(live: Boolean) {}
+        fun onPartial(text: String) {}
+        fun onFinal(text: String) {}
+        fun onDone() {}
+    }
+
+    var listener: Listener? = null
+    private val main = Handler(Looper.getMainLooper())
+    private var service: Messenger? = null
+    private var bound = false
+    private val queue = ArrayList<Message>()
+    private val unbind = Runnable { if (bound) { ctx.unbindService(conn); bound = false; service = null } }
+
+    private val replies = Messenger(object : Handler(Looper.getMainLooper()) {
+        override fun handleMessage(msg: Message) {
+            val l = listener ?: return
+            val d = msg.data
+            when (msg.what) {
+                Msg.TRANSLATED -> l.onTranslated(msg.arg1, d.getString("text") ?: "")
+                Msg.MISSING -> l.onMissing(d.getStringArray("ids")?.toList() ?: emptyList())
+                Msg.ERROR -> l.onError(d.getInt("seq"), d.getString("error") ?: "")
+                Msg.READY -> l.onReady(d.getBoolean("live"))
+                Msg.PARTIAL -> l.onPartial(d.getString("text") ?: "")
+                Msg.FINAL -> l.onFinal(d.getString("text") ?: "")
+                Msg.DONE -> l.onDone()
+            }
+        }
+    })
+
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            service = Messenger(binder)
+            queue.forEach { runCatching { service!!.send(it) } }
+            queue.clear()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            // Processus arrêté (mémoire) : on se reliera à la prochaine demande.
+            service = null
+            listener?.onError(0, "Les moteurs ont été arrêtés par Android ; réessayez.")
+        }
+    }
+
+    private fun send(what: Int, data: Bundle, seq: Int = 0) {
+        main.removeCallbacks(unbind)
+        main.postDelayed(unbind, 4 * 60_000L)
+        val m = Message.obtain(null, what, seq, 0).apply { this.data = data; replyTo = replies }
+        val s = service
+        if (s != null) { runCatching { s.send(m) }; return }
+        queue += m
+        if (!bound) bound = ctx.bindService(Intent(ctx, EngineService::class.java), conn, Context.BIND_AUTO_CREATE)
+    }
+
+    fun translate(seq: Int, text: String, src: String, tgt: String) =
+        send(Msg.TRANSLATE, Bundle().apply { putString("text", text); putString("src", src); putString("tgt", tgt) }, seq)
+
+    fun startDictation(lang: String) = send(Msg.DICT_START, Bundle().apply { putString("lang", lang) })
+    fun audio(pcm: FloatArray) = send(Msg.DICT_AUDIO, Bundle().apply { putFloatArray("pcm", pcm) })
+    fun stopDictation() = send(Msg.DICT_STOP, Bundle())
+    /** Réserve a changé : les moteurs empruntent à nouveau. */
+    fun reset() { if (service != null) send(Msg.RESET, Bundle()) }
+}

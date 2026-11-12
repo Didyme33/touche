@@ -1,5 +1,6 @@
 package com.didyme.touche.ime
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Path
@@ -18,6 +19,7 @@ import android.view.Window
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import com.didyme.touche.BuildConfig
 import com.didyme.touche.bench.Bench
 import com.didyme.touche.gif.Media
 import com.didyme.touche.keyboard.KeyType
@@ -41,9 +43,6 @@ import kotlin.math.abs
  * ponctuation, il est validé tel quel ou remplacé par la correction proposée. ⌫ juste après une
  * correction la défait.
  */
-private const val TOOL_CLIPS = "\u0001outil:presse-papiers"
-private const val TOOL_GIFS = "\u0001outil:gif"
-private const val TOOL_SETTINGS = "\u0001outil:reglages"
 private const val GIF_PREFIX = "\u0001gif:"
 private const val CLIP_PREFIX = "\u0001coller:"
 /** Une copie de moins de 2 minutes est proposée dans la barre. */
@@ -122,7 +121,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Panneaux, outils, médias -------------------------------------------------------------
 
-    private enum class Panel { NONE, EMOJI, CLIPS, GIFS }
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, LANGS, DICTATION }
+    /** Le champ accepte la dictée (texte, pas un mot de passe). */
+    private var fieldMic = false
     private var panel = Panel.NONE
     private var panelBox: FrameLayout? = null
     private var toolsOpen = false
@@ -237,6 +238,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         exitSearchMode()
         toolsOpen = false
         view?.toolsOpen = false
+        view?.tools = null
+        view?.micVisible = prefs.micInStrip && fieldMic
         // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
         // pour ne pas retarder l'ouverture.
         afterFrame { Engine.start(this); readContext(); updateAutoCaps(); showSuggestions() }
@@ -256,6 +259,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         )
         val noSuggestions = info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
         val text = cls == InputType.TYPE_CLASS_TEXT
+        fieldMic = text && !password
         fieldSuggests = prefs.suggestions && text && !password
         fieldCorrects = fieldSuggests && prefs.autoCorrect && !address && !noSuggestions &&
             info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE == 0
@@ -266,6 +270,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     override fun onFinishInputView(finishingInput: Boolean) {
         view?.cancelAll()
+        closeBand(commit = true)
+        stopDictation()
         currentInputConnection?.finishComposingText()
         resetComposing()
         Engine.saveUser()
@@ -292,7 +298,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
         if (moved) {
             pendingEdits = 0
-            if (typed.isNotEmpty()) currentInputConnection?.finishComposingText()
+            if (typed.isNotEmpty()) target()?.finishComposingText()
             resetComposing()
             afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
         }
@@ -300,6 +306,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** Nos modifications pas encore annoncées par l'app : à ne pas prendre pour un déplacement. */
     private var pendingEdits = 0
+
+    /** Où écrit la frappe : le bandeau de traduction s'il est ouvert, sinon le champ de l'app. */
+    private fun target(): android.view.inputmethod.InputConnection? = bandEditor ?: currentInputConnection
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
@@ -340,7 +349,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun onCharImpl(text: String, x: Float, y: Float) {
         val q = emojiQuery
         if (q != null) { q.append(text); updateSearch(); return }
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         closeTools()
         spaceAfterWord = false
         if (typed.isEmpty() && text != ":") afterColon = afterColon && isWordChar(text)
@@ -388,7 +397,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun onSpaceImpl() {
         emojiQuery?.let { it.append(' '); updateSearch(); return }
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         closeTools()
         afterColon = false
         pendingEdits++
@@ -425,7 +434,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
      * À appeler dans un beginBatchEdit.
      */
     private fun finishWord(correct: Boolean, sep: String) {
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         val literal = typed.toString()
         var final = literal
         if (correct && fieldCorrects && literal != keepAsTyped) {
@@ -463,7 +472,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun deleteImpl() {
         emojiQuery?.let { if (it.isNotEmpty()) it.setLength(it.length - 1); updateSearch(); return }
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         val ei = currentInputEditorInfo
         spaceAfterWord = false
         val corr = lastCorrection
@@ -509,11 +518,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun pickSuggestionImpl(slot: Int) {
         val text = slotText.getOrNull(slot) ?: return
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         when {
-            text == TOOL_CLIPS -> { closeTools(); openPanel(Panel.CLIPS); return }
-            text == TOOL_GIFS -> { closeTools(); openPanel(Panel.GIFS); return }
-            text == TOOL_SETTINGS -> { closeTools(); openSettings(); return }
             text.startsWith(GIF_PREFIX) -> {
                 val g = Media.gifs(this).get(text.removePrefix(GIF_PREFIX)) ?: return
                 // « :bravo » : le mot appelant disparaît ; sinon le texte tapé reste.
@@ -561,7 +567,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** Le mot qui précède le curseur et le début de phrase, d'après le texte du champ. */
     private fun readContext() {
-        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString() ?: ""
+        val before = target()?.getTextBeforeCursor(64, 0)?.toString() ?: ""
         val trimmed = before.trimEnd()
         sentenceStart = trimmed.isEmpty() || trimmed.last() in ".!?\n"
         prevWord = if (sentenceStart || trimmed.length == before.length) null
@@ -621,11 +627,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (emojiQuery != null) return
         val texts = arrayOfNulls<String>(3)
         slotText.fill(null)
-        if (toolsOpen) {
-            slotText[0] = TOOL_CLIPS; slotText[1] = TOOL_GIFS; slotText[2] = TOOL_SETTINGS
-            v.setSuggestions(arrayOf("Presse-papiers", "Mes GIF", "Réglages"), -1)
-            return
-        }
+        if (toolsOpen) return
         var bold = -1
         val engine = Engine.suggest
         // Une copie toute récente est proposée au centre de la barre, une fois.
@@ -691,12 +693,391 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         return Media.gifs(this).matching(word, onlySuggested = true).firstOrNull()
     }
 
+    // --- Traduire en écrivant -------------------------------------------------------------------
+    //
+    // On tape dans le bandeau (un éditeur interne : suggestions et correction comme d'habitude) ;
+    // le champ de l'app montre la traduction, en texte composé, mise à jour au fil de la frappe.
+    // ↵ ou ✕ la valide. Moteurs dans le processus `:moteurs`, modèles empruntés à Réserve.
+
+    private val engines by lazy { com.didyme.touche.moteurs.Engines(this).also { it.listener = engineListener } }
+    private var bandEditor: BandEditor? = null
+    /** Langue tapée dans le bandeau, et langue vers laquelle on traduit (retenue par app). */
+    private val bandSrc = "fr"
+    private var bandTgt = "en"
+    private var bandSeq = 0
+    private var bandShown = ""
+    private var bandMissing: List<String> = emptyList()
+    /** ↵ pendant qu'une traduction est en route : valider à son arrivée. */
+    private var validateWhenTranslated = false
+    private var cardText: String? = null
+    private var cardSeq = -1
+    private var langMode = LangMode.TRANSLATE
+    private enum class LangMode { TRANSLATE, DICTATION }
+
+    private val bandTranslate = Runnable {
+        val e = bandEditor ?: return@Runnable
+        val text = e.content
+        bandSeq++
+        if (text.isBlank()) { onBandTranslation(bandSeq, ""); return@Runnable }
+        engines.translate(bandSeq, text, bandSrc, bandTgt)
+    }
+
+    private fun openBand() {
+        val v = view ?: return
+        if (bandEditor != null) return
+        if (typed.isNotEmpty()) { currentInputConnection?.finishComposingText(); resetComposing() }
+        bandTgt = prefs.translateTo[currentInputEditorInfo?.packageName ?: ""] ?: "en"
+        bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
+        bandMissing = translationMissing(bandSrc, bandTgt)
+        // La frappe du bandeau suggère et corrige toujours, quel que soit le champ de l'app.
+        fieldSuggests = prefs.suggestions; fieldCorrects = fieldSuggests && prefs.autoCorrect; fieldLearns = fieldSuggests && prefs.learn
+        fieldCapsSentences = true
+        selStart = 0; selEnd = 0; pendingEdits = 0
+        resetComposing(); sentenceStart = true; prevWord = null
+        offerCopiedText()
+        renderBand()
+        updateAutoCaps()
+        showSuggestions()
+    }
+
+    /** Ferme le bandeau ; [commit] : la traduction reste dans le champ. */
+    private fun closeBand(commit: Boolean) {
+        val e = bandEditor ?: return
+        main.removeCallbacks(bandTranslate)
+        val app = currentInputConnection
+        if (commit && bandShown.isNotEmpty()) app?.finishComposingText() else app?.setComposingText("", 1)
+        bandEditor = null
+        bandShown = ""
+        cardText = null
+        e.clear()
+        view?.band = null
+        resetComposing()
+        currentInputEditorInfo?.let { readField(it) }
+        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
+    }
+
+    override fun closeBand() = closeBand(commit = true)
+
+    /** ↵ : la traduction est écrite dans le champ ; le bandeau reste ouvert, vide, pour la suite. */
+    private fun validateBand() {
+        val e = bandEditor ?: return
+        if (typed.isNotEmpty()) { pendingEdits++; e.beginBatchEdit(); finishWord(correct = true, sep = ""); e.endBatchEdit() }
+        main.removeCallbacks(bandTranslate)
+        if (inFlight()) {
+            validateWhenTranslated = true
+            bandTranslate.run()
+            return
+        }
+        finishBandText()
+    }
+
+    private var translatedFor = ""
+    private fun inFlight() = translatedFor != bandEditor?.content
+
+    private fun finishBandText() {
+        validateWhenTranslated = false
+        currentInputConnection?.finishComposingText()
+        bandShown = ""
+        translatedFor = ""
+        bandEditor?.clear()
+        resetComposing(); sentenceStart = true; prevWord = null
+        renderBand(); updateAutoCaps(); showSuggestions()
+    }
+
+    private fun onBandChanged(s: Int, e: Int, cs: Int, ce: Int) {
+        if (bandEditor == null) return
+        onUpdateSelection(selStart, selEnd, s, e, cs, ce)
+        renderBand()
+        main.removeCallbacks(bandTranslate)
+        main.postDelayed(bandTranslate, 120)
+    }
+
+    private fun onBandTranslation(seq: Int, text: String) {
+        if (seq != bandSeq || bandEditor == null) return
+        translatedFor = bandEditor!!.content
+        bandShown = text
+        currentInputConnection?.setComposingText(text, 1)
+        if (validateWhenTranslated) finishBandText()
+    }
+
+    private fun renderBand() {
+        val e = bandEditor ?: return
+        val note = when {
+            bandMissing.isNotEmpty() -> "à installer : touchez la langue"
+            else -> currentInputEditorInfo?.packageName?.let(::appLabel)
+        }
+        view?.band = KeyboardView.Band(
+            "${bandSrc.uppercase()} → ${bandTgt.uppercase()}", e.content, e.cursor, e.composingStart, e.composingEnd,
+            note, cardText, cardText?.let { "Texte copié · ${langName(bandTgt).lowercase()} → ${langName(bandSrc).lowercase()}" },
+        )
+    }
+
+    private fun appLabel(pkg: String): String? = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { null }
+
+    /** Un texte copié récemment, sans doute dans la langue de l'interlocuteur : traduit pour vous seul. */
+    private fun offerCopiedText() {
+        val c = Media.clips.recent(System.currentTimeMillis(), 5 * 60_000L) ?: return
+        val text = c.text.trim()
+        if (text.isEmpty() || text.length > 1000 || looksFrench(text) || translationMissing(bandTgt, bandSrc).isNotEmpty()) return
+        cardSeq = ++bandSeq + 100_000
+        engines.translate(cardSeq, text, bandTgt, bandSrc)
+    }
+
+    /** Plus de la moitié des mots connus du dictionnaire français : rien à traduire. */
+    private fun looksFrench(text: String): Boolean {
+        val dict = Engine.suggest?.dictionary("fr") ?: return false
+        val words = text.split(Regex("[^\\p{L}']+")).filter { it.length > 1 }
+        if (words.isEmpty()) return true
+        return words.count { dict.find(it.lowercase()) >= 0 || dict.find(it) >= 0 } * 2 > words.size
+    }
+
+    override fun bandLanguages() { langMode = LangMode.TRANSLATE; openPanel(Panel.LANGS) }
+
+    // --- Langues et modèles (Réserve) ------------------------------------------------------------
+
+    private val LANGS = listOf("fr", "en", "es", "de", "it", "pt", "nl", "pl", "cs", "uk", "ru")
+    private fun langName(c: String) = mapOf(
+        "fr" to "Français", "en" to "Anglais", "es" to "Espagnol", "de" to "Allemand", "it" to "Italien", "pt" to "Portugais",
+        "nl" to "Néerlandais", "pl" to "Polonais", "cs" to "Tchèque", "uk" to "Ukrainien", "ru" to "Russe",
+    )[c] ?: c
+
+    private fun catalog() = com.didyme.touche.moteurs.Catalog.get(this)
+    private fun installed(): Set<String> = com.didyme.reserve.client.Reserve.installed(this)
+    private fun translationMissing(src: String, tgt: String) =
+        com.didyme.touche.moteurs.Catalog.translation(catalog(), src, tgt).filterNot { it in installed() }
+    private fun dictationMissing(lang: String) =
+        com.didyme.touche.moteurs.Catalog.dictation(catalog(), lang).filterNot { it in installed() }
+    private fun sizeOf(ids: List<String>) = ids.sumOf { catalog()[it]?.sizeBytes ?: 0L }
+    private fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f Go".format(java.util.Locale.FRANCE, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} Mo"
+
+    /** Ouvre la feuille de Réserve pour installer [ids] ; false si Réserve n'est pas là. */
+    private fun requestModels(ids: List<String>, purpose: String): Boolean {
+        if (!com.didyme.reserve.client.Reserve.available(this)) return false
+        try {
+            startActivity(com.didyme.reserve.client.Reserve.requestIntent(ids, purpose).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) { return false }
+        return true
+    }
+
+    private fun langPanel(): View {
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        val inst = installed()
+        return if (langMode == LangMode.TRANSLATE) {
+            val items = LANGS.filter { it != bandSrc }.map { c ->
+                val miss = com.didyme.touche.moteurs.Catalog.translation(catalog(), bandSrc, c).filterNot { it in inst }
+                LangItem(c, langName(c), if (miss.isEmpty()) "prêt" else mo(sizeOf(miss)), c == bandTgt)
+            }
+            LangPanel(this, theme, this, "Traduire en", "depuis le ${langName(bandSrc).lowercase()}", items, "Retenu pour cette app") { c -> pickTranslation(c) }
+        } else {
+            val items = LANGS.map { c ->
+                val miss = com.didyme.touche.moteurs.Catalog.dictation(catalog(), c).filterNot { it in inst }
+                val live = "kroko-$c" in catalog()
+                LangItem(c, langName(c), if (miss.isEmpty()) (if (live) "direct" else "prêt") else mo(sizeOf(miss)), c == prefs.dictationLang)
+            }
+            LangPanel(this, theme, this, "Langue de la dictée", "direct : FR, EN, DE, ES", items, null) { c -> prefs.dictationLang = c; openPanel(Panel.DICTATION) }
+        }
+    }
+
+    private fun pickTranslation(c: String) {
+        bandTgt = c
+        currentInputEditorInfo?.packageName?.let { pkg -> prefs.translateTo = prefs.translateTo + (pkg to c) }
+        bandMissing = translationMissing(bandSrc, c)
+        if (bandMissing.isNotEmpty()) requestModels(bandMissing, "Pour traduire en ${langName(c).lowercase()} en écrivant")
+        cardText = null
+        panelBack()
+        offerCopiedText()
+        renderBand()
+        bandTranslate.run()
+    }
+
+    // --- Dictée ----------------------------------------------------------------------------------
+    //
+    // Le micro est lu ici (le clavier est visible : Android l'autorise), seulement pendant la
+    // dictée ; l'audio part par paquets de 0,1 s vers `:moteurs`. Le texte en direct s'écrit comme
+    // un mot en cours (souligné), la phrase relue à chaque pause le remplace.
+
+    private var dictPanel: DictationPanel? = null
+    private var recorder: Thread? = null
+    @Volatile private var recording = false
+    private var dictLive = false
+    /** Le texte en direct déjà affiché (à remplacer). */
+    private var dictPartial = ""
+
+    override fun openDictation() {
+        closeTools()
+        if (!fieldMic && bandEditor == null) return
+        openPanel(Panel.DICTATION)
+    }
+
+    private fun dictationPanel(): View {
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        val p = DictationPanel(this, theme, this, dictationHost)
+        dictPanel = p
+        val lang = prefs.dictationLang
+        p.setLanguage(lang, langName(lang), "kroko-$lang" in catalog())
+        main.post { startDictation() }
+        return p
+    }
+
+    private fun startDictation() {
+        val p = dictPanel ?: return
+        val lang = prefs.dictationLang
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            p.showNeed("Touche a besoin du micro", "Seulement pendant la dictée. Le son ne quitte jamais le téléphone : Touche n'a pas la permission Réseau.", null, "Autoriser le micro") {
+                startActivity(Intent(this, com.didyme.touche.ui.MicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
+        val missing = dictationMissing(lang)
+        if (missing.isNotEmpty()) { showDictationMissing(missing); return }
+        p.showMic(false, "Préparation…")
+        if (typed.isNotEmpty()) { target()?.finishComposingText(); resetComposing() }
+        dictPartial = ""
+        engines.startDictation(lang)
+    }
+
+    private fun showDictationMissing(missing: List<String>) {
+        val lang = prefs.dictationLang
+        val p = dictPanel ?: return
+        val reserve = com.didyme.reserve.client.Reserve.available(this)
+        p.showNeed(
+            "La dictée en ${langName(lang).lowercase()} s'installe dans Réserve",
+            if ("kroko-$lang" in catalog()) "Kroko écrit pendant que vous parlez, Parakeet relit chaque phrase. Déjà là si Verbatim s'en sert."
+            else "Parakeet écrit chaque phrase à la pause. Déjà là si Verbatim s'en sert.",
+            missing.joinToString(" · ") { "${catalog()[it]?.let { m -> if (m.id.startsWith("kroko")) "Kroko" else "Parakeet v3" }} ${mo(sizeOf(listOf(it)))}" },
+            if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
+        ) { if (reserve) requestModels(missing, "Pour dicter en ${langName(lang).lowercase()}") }
+    }
+
+    private fun stopDictation() {
+        if (recording) { recording = false; engines.stopDictation() }
+        recorder = null
+        dictPanel = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun record() {
+        if (recording) return
+        recording = true
+        recorder = Thread({
+            val rate = com.didyme.touche.moteurs.SAMPLE_RATE
+            val min = android.media.AudioRecord.getMinBufferSize(rate, android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_FLOAT)
+            val rec = try {
+                android.media.AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+                    android.media.AudioFormat.CHANNEL_IN_MONO, android.media.AudioFormat.ENCODING_PCM_FLOAT, maxOf(min, rate / 2 * 4))
+            } catch (e: Exception) { null }
+            if (rec == null || rec.state != android.media.AudioRecord.STATE_INITIALIZED) {
+                recording = false
+                main.post { dictPanel?.showMic(false, "Micro indisponible") }
+                return@Thread
+            }
+            rec.startRecording()
+            val buf = FloatArray(rate / 10)
+            // Essai sur émulateur (sans micro) : en debug seulement, un fichier dictee.wav (16 kHz
+            // mono, 16 bits) remplace le micro, lu en temps réel.
+            val wav = if (BuildConfig.DEBUG) java.io.File(getExternalFilesDir(null), "dictee.wav").takeIf { it.exists() }?.readBytes() else null
+            var wavPos = 44
+            while (recording) {
+                val n = if (wav != null) {
+                    if (wavPos + 2 > wav.size) { Thread.sleep(100); buf.fill(0f); buf.size } else {
+                        var k = 0
+                        while (k < buf.size && wavPos + 1 < wav.size) {
+                            buf[k++] = ((wav[wavPos].toInt() and 0xFF) or (wav[wavPos + 1].toInt() shl 8)).toShort() / 32768f
+                            wavPos += 2
+                        }
+                        Thread.sleep(100); k
+                    }
+                } else rec.read(buf, 0, buf.size, android.media.AudioRecord.READ_BLOCKING)
+                if (n <= 0) continue
+                val chunk = buf.copyOf(n)
+                var peak = 0f
+                for (x in chunk) peak = maxOf(peak, kotlin.math.abs(x))
+                main.post { dictPanel?.peak(peak) }
+                engines.audio(chunk)
+            }
+            rec.stop(); rec.release()
+        }, "touche-micro").apply { start() }
+    }
+
+    /** Écrit le texte en direct à la place du précédent (comme un mot en cours). */
+    private fun dictationText(text: String, final: Boolean) {
+        val ic = target() ?: return
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val lead = if (dictPartial.isEmpty() && before.isNotEmpty() && !before[0].isWhitespace() && text.isNotEmpty()) " " else
+            if (dictPartial.startsWith(" ")) " " else ""
+        val shown = if (text.isEmpty()) "" else lead + text
+        pendingEdits++
+        if (final) {
+            ic.beginBatchEdit()
+            ic.setComposingText(shown, 1)
+            ic.finishComposingText()
+            ic.endBatchEdit()
+            dictPartial = ""
+        } else {
+            ic.setComposingText(shown, 1)
+            dictPartial = shown
+        }
+    }
+
+    private val dictationHost = object : DictationHost {
+        override fun dictationMic() {
+            if (recording) {
+                recording = false
+                engines.stopDictation()
+                dictPanel?.showMic(false, "Touchez pour reprendre")
+            } else startDictation()
+        }
+        override fun dictationLanguages() {
+            if (recording) { recording = false; engines.stopDictation() }
+            langMode = LangMode.DICTATION
+            openPanel(Panel.LANGS)
+        }
+        override fun dictationDeleteWord() {
+            val ic = target() ?: return
+            val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return
+            val trimmed = before.trimEnd()
+            val start = trimmed.lastIndexOfAny(charArrayOf(' ', '\n')) + 1
+            val n = before.length - start
+            if (n > 0) { pendingEdits++; ic.deleteSurroundingText(n, 0) }
+        }
+        override fun dictationEnter() = enter()
+        override fun dictationBack() = panelBack()
+    }
+
+    private val engineListener = object : com.didyme.touche.moteurs.Engines.Listener {
+        override fun onTranslated(seq: Int, text: String) {
+            if (seq == cardSeq) { cardText = text.takeIf { it.isNotBlank() }; renderBand(); return }
+            onBandTranslation(seq, text)
+        }
+        override fun onMissing(ids: List<String>) {
+            if (dictPanel != null) showDictationMissing(ids)
+            else { bandMissing = ids; renderBand() }
+        }
+        override fun onError(seq: Int, error: String) {
+            if (dictPanel != null) { recording = false; dictPanel?.showMic(false, error.take(80)) }
+            android.util.Log.w("Touche", "moteurs : $error")
+        }
+        override fun onReady(live: Boolean) {
+            val p = dictPanel ?: return
+            dictLive = live
+            p.setLanguage(prefs.dictationLang, langName(prefs.dictationLang), live)
+            p.showMic(true, "J'écoute · touchez pour arrêter")
+            record()
+        }
+        override fun onPartial(text: String) { if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }
+        override fun onFinal(text: String) = dictationText(text, true)
+        override fun onDone() { if (dictPartial.isNotEmpty()) dictationText("", true) }
+    }
+
     // --- Outils et panneaux -------------------------------------------------------------------
 
     override fun toggleTools() {
-        if (panel != Panel.NONE) { closePanel(); return }
+        if (panel != Panel.NONE) { panelBack(); return }
         toolsOpen = !toolsOpen
         view?.toolsOpen = toolsOpen
+        view?.tools = if (toolsOpen) TOOLS.map { Triple(it.icon, it.label, it.fresh) } else null
         showSuggestions()
     }
 
@@ -704,6 +1085,25 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (!toolsOpen) return
         toolsOpen = false
         view?.toolsOpen = false
+        view?.tools = null
+    }
+
+    private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
+        CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "Mes GIF", false),
+        TRANSLATE(Icons.translate, "Traduire", true), DICTATE(Icons.mic, "Dictée", true), SETTINGS(Icons.settings, "Réglages", false),
+    }
+    private val TOOLS = Tool.entries
+
+    override fun pickTool(index: Int) {
+        val t = TOOLS.getOrNull(index) ?: return
+        closeTools()
+        when (t) {
+            Tool.CLIPS -> openPanel(Panel.CLIPS)
+            Tool.GIFS -> openPanel(Panel.GIFS)
+            Tool.TRANSLATE -> openBand()
+            Tool.DICTATE -> openDictation()
+            Tool.SETTINGS -> openSettings()
+        }
     }
 
     override fun openEmoji() = openPanel(Panel.EMOJI)
@@ -713,7 +1113,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun openPanel(p: Panel) {
         val box = panelBox ?: return
         val v = view ?: return
-        val ic = currentInputConnection
+        val ic = target()
         if (typed.isNotEmpty() && ic != null) { ic.finishComposingText(); resetComposing() }
         exitSearchMode()
         box.removeAllViews()
@@ -725,6 +1125,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 val gifs = Media.gifs(this)
                 GifPanel(this, theme, this, gifs.all(), gifs.keywords()) { k -> if (k == null) gifs.all() else gifs.matching(k) }
             }
+            Panel.LANGS -> langPanel()
+            Panel.DICTATION -> dictationPanel()
             Panel.NONE -> { closePanel(); return }
         }
         box.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -735,6 +1137,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun closePanel() {
+        if (panel == Panel.DICTATION) stopDictation()
         panelBox?.removeAllViews()
         panel = Panel.NONE
         view?.panelOpen = false
@@ -747,11 +1150,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun panelDelete() {
-        currentInputConnection?.let { pendingEdits++; it.deleteSurroundingTextInCodePoints(1, 0) }
+        target()?.let { pendingEdits++; it.deleteSurroundingTextInCodePoints(1, 0) }
     }
 
     override fun commitEmoji(text: String) {
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         pendingEdits++
         ic.commitText(text, 1)
@@ -826,7 +1229,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun pasteClip(text: String) {
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         pendingEdits++
         ic.commitText(text, 1)
@@ -917,7 +1320,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     override fun enter() {
         if (emojiQuery != null) { exitSearchMode(); showSuggestions(); return }
-        val ic = currentInputConnection ?: return
+        if (bandEditor != null) { validateBand(); return }
+        val ic = target() ?: return
         val ei = currentInputEditorInfo ?: return
         if (typed.isNotEmpty()) {
             pendingEdits++
@@ -977,14 +1381,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun moveCursor(steps: Int) {
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         repeat(abs(steps)) { sendDownUpKeyEvents(code) }
     }
 
     override fun selectWordsBefore(count: Int) {
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         if (wordBefore == null) {
             if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
             if (selStart < 0) return
@@ -996,7 +1400,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun deleteSelectedWords(count: Int) {
-        val ic = currentInputConnection ?: return
+        val ic = target() ?: return
         val before = wordBefore ?: return
         val chars = if (count > 0) Words.charsForWords(before, count) else 0
         pendingEdits++
@@ -1027,7 +1431,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** En demandant à l'app (aller-retour inter-processus) : après un déplacement du curseur. */
     private fun updateAutoCaps() {
         if (!prefs.autoCaps || mode != KeyType.LETTERS) { shift.autoCaps(false); view?.invalidate(); return }
-        val ic = currentInputConnection
+        val ic = target()
         val ei = currentInputEditorInfo
         val needed = ic != null && ei != null && ei.inputType != InputType.TYPE_NULL &&
             ic.getCursorCapsMode(ei.inputType) != 0

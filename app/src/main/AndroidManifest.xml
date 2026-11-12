@@ -6,6 +6,20 @@
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
+    <!-- Dictée : micro lu seulement pendant la dictée (le son ne quitte jamais le téléphone). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Emprunter les modèles de Réserve (apps signées avec la même clé). Déclarée aussi ici,
+         au cas où Touche serait installée avant Réserve. -->
+    <permission
+        android:name="com.didyme.reserve.permission.MODELS"
+        android:label="Emprunter les modèles de Réserve"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.didyme.reserve.permission.MODELS" />
+    <queries>
+        <package android:name="com.didyme.reserve" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -66,5 +80,18 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+        <!-- Demande du micro (un clavier ne peut pas la faire lui-même). -->
+        <activity
+            android:name=".ui.MicActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Moteurs (dictée, traduction) dans leur propre processus : la frappe ne ralentit jamais. -->
+        <service
+            android:name=".moteurs.EngineService"
+            android:exported="false"
+            android:process=":moteurs" />
     </application>
 </manifest>
