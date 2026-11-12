@@ -3,8 +3,8 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.2.5 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
-> presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
+> État : **v0.3.0 (phase 2 : emoji, presse-papiers, Mes GIF)**. Traduction, dictée,
+> reformulation, OCR et GIF Klipy arrivent dans les phases suivantes.
 
 ## Confidentialité
 
@@ -20,6 +20,22 @@ qu'un seul caractère tapé ne quitte le téléphone.
 Les modèles des phases suivantes (traduction, dictée, IA) viendront de **Réserve**, une app à part
 partagée avec Verbatim, la seule à avoir le réseau. Les GIF de Klipy passeront par **Touche GIF**,
 une autre app à part.
+
+## Emoji, presse-papiers, Mes GIF (v0.3)
+
+- **Emoji** : touche 🙂 de la rangée du bas. Catégories, récents, et **recherche en français**
+  (ou en anglais) : « Rechercher », puis les lettres du clavier écrivent la recherche et les
+  résultats s'affichent dans la barre (« merci » → 🙏, « mdr » → 😂). 1 906 emoji (Unicode 16,
+  noms et mots clés CLDR), seulement ceux que la police du téléphone sait dessiner.
+- **Barre d'outils ◆** : Presse-papiers, Mes GIF, Réglages.
+- **Presse-papiers** : les textes copiés restent une heure (épinglés : toujours), chiffrés
+  (AES-GCM, Keystore). Jamais les mots de passe copiés depuis un gestionnaire (Android 13+ :
+  `EXTRA_IS_SENSITIVE`). Une copie de moins de 2 minutes est proposée au centre de la barre.
+- **Mes GIF** : GIF, WebP animés et vidéos MP4 de moins de 15 Mo, ajoutés par « Partager → Touche »
+  depuis n'importe quelle app ou depuis l'écran Mes GIF, rangés par mots clés. Taper un mot clé
+  fait apparaître la vignette dans la barre (option : seulement après « : »). Envoi par
+  `commitContent` : l'app reçoit le droit de lire ce seul fichier (fournisseur non exporté).
+  Fichiers dans l'espace privé de l'app, aucun réseau.
 
 ## Prédiction (v0.2)
 
@@ -107,6 +123,9 @@ app/src/main/
     │   ├── ToucheService.kt   InputMethodService : relie les touches au champ de l'app
     │   ├── KeyboardView.kt    grille peinte sur Canvas, gestes, aperçus, appui long
     │   ├── KeyboardTheme.kt   couleurs (accent cobalt), Icons.kt, Prefs.kt
+    ├── emoji/     Emojis (données et recherche FR/EN, Kotlin pur)
+    ├── clip/      Clips (historique, expiration, épingles) + SecureFile (chiffrement)
+    ├── gif/       MyGifs (fichiers et mots clés), Media (vignettes, partage), GifProvider
     ├── predict/   Dictionary (lecture du .dict), Suggest (recherche), UserWords + UserStore
     │              (mots appris, chiffrés), Engine (chargement en arrière-plan)
     ├── bench/Bench.kt   mesures du banc (anneaux de taille fixe, sans allocation)
@@ -150,8 +169,8 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 
 0. v0.1 un clavier qui tape
-1. **v0.2** prédiction et correction (FR + EN, puis les 11 langues de Verbatim) ← *ici*
-2. v0.3 emoji, presse-papiers chiffré, Mes GIF
+1. v0.2 prédiction et correction (FR + EN, puis les 11 langues de Verbatim)
+2. **v0.3** emoji, presse-papiers chiffré, Mes GIF ← *ici*
 3. Réserve (modèles partagés avec Verbatim), puis traduction et dictée
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM GPU)
 5. v0.6 OCR, Touche GIF (Klipy)
@@ -159,6 +178,8 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 
 ## Licences et sources
 
+- Emoji : liste Unicode 16 (`emoji-test.txt`) et annotations CLDR fr/en (Unicode License v3),
+  via `dict-src/build_emoji.py`.
 - Police : Atkinson Hyperlegible Next, SIL Open Font License 1.1 (`OFL-atkinson.txt`).
 - Listes de mots : AOSP / OpenBoard (Apache 2.0) et listes « experimental » de HeliBoard tirées
   des corpus de Leipzig (CC BY 4.0, https://wortschatz.uni-leipzig.de) :

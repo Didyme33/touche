@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    android:padding="16dp">
+    <TextView
+        style="@style/Touche.Heading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Mes GIF" />
+    <TextView
+        style="@style/Touche.Muted"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Depuis n'importe quelle app : Partager → Touche. Ou ajoutez un fichier ici. Toucher un GIF pour changer ses mots clés." />
+    <TextView
+        android:id="@+id/add"
+        style="@style/Touche.Button"
+        android:layout_marginTop="12dp"
+        android:text="Ajouter un fichier" />
+    <TextView
+        android:id="@+id/empty"
+        style="@style/Touche.Muted"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="center"
+        android:text="Aucun GIF pour l'instant." />
+    <GridView
+        android:id="@+id/grid"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="12dp"
+        android:layout_weight="1"
+        android:horizontalSpacing="8dp"
+        android:numColumns="3"
+        android:verticalSpacing="8dp" />
+</LinearLayout>

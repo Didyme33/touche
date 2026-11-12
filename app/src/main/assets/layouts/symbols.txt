@@ -5,4 +5,4 @@ popups = symbols
 1 2 3 4 5 6 7 8 9 0
 @ # € _ & - + ( ) /
 SYMBOLS2:1.5 * " ' : ; ! ? DELETE:1.5
-LETTERS:1.5 , SPACE:5 . ENTER:1.5
+LETTERS:1.5 , EMOJI SPACE:4 . ENTER:1.5

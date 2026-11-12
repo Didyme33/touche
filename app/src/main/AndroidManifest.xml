@@ -30,6 +30,30 @@
             android:process=":essai"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
+        <activity
+            android:name=".ui.AddGifActivity"
+            android:exported="true"
+            android:label="Ajouter à Mes GIF">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/gif" />
+                <data android:mimeType="image/webp" />
+                <data android:mimeType="video/mp4" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ui.GifsActivity"
+            android:exported="false"
+            android:label="Mes GIF" />
+
+        <provider
+            android:name=".gif.GifProvider"
+            android:authorities="${applicationId}.gifs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <service
             android:name=".ime.ToucheService"
             android:exported="true"

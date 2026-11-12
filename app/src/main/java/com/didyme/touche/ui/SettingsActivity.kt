@@ -56,6 +56,16 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.autoCorrect, prefs.autoCorrect) { prefs.autoCorrect = it }
         bindSwitch(R.id.doubleSpace, prefs.doubleSpacePeriod) { prefs.doubleSpacePeriod = it }
         bindSwitch(R.id.learn, prefs.learn) { prefs.learn = it }
+        bindSwitch(R.id.clipHistory, prefs.clipHistory) { prefs.clipHistory = it }
+        bindSwitch(R.id.gifColon, prefs.gifColonOnly) { prefs.gifColonOnly = it }
+        com.didyme.touche.gif.Media.loadClips(this)
+        findViewById<TextView>(R.id.clearClips).setOnClickListener {
+            com.didyme.touche.gif.Media.clips.clear()
+            com.didyme.touche.gif.Media.saveClips()
+        }
+        findViewById<TextView>(R.id.manageGifs).setOnClickListener {
+            startActivity(Intent(this, GifsActivity::class.java))
+        }
         Engine.start(this)
         findViewById<TextView>(R.id.forget).setOnClickListener {
             Engine.clearUser()
@@ -127,6 +137,12 @@ class SettingsActivity : Activity() {
         super.onResume()
         updateStatus()
         updateLearned()
+        val n = com.didyme.touche.gif.Media.gifs(this).all().size
+        findViewById<TextView>(R.id.gifCount).text = when (n) {
+            0 -> "Mes GIF : aucun. Depuis n'importe quelle app, « Partager » → Touche."
+            1 -> "Mes GIF : 1 GIF."
+            else -> "Mes GIF : $n GIF."
+        }
         report.post(refresh)
     }
 

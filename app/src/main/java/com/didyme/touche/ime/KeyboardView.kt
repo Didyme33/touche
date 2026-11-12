@@ -52,6 +52,11 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun deleteSelectedWords(count: Int)
         fun pickInputMethod()
         fun openSettings()
+        fun openEmoji()
+        /** ◆ : ouvre ou ferme la barre d'outils. */
+        fun toggleTools()
+        fun exitSearch()
+        fun pickSearchResult(index: Int)
     }
 
     private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, DONE }
@@ -93,7 +98,21 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val stripH by lazy { dp(44f) }  // après `density`, déclarée plus bas
     private val keysTop get() = headroom + stripH
     private val strip = arrayOfNulls<String>(3)
+    private val stripImages = arrayOfNulls<android.graphics.Bitmap>(3)
     private var stripBold = -1
+
+    /** Barre d'outils ouverte (◆ en couleur). */
+    var toolsOpen = false
+        set(v) { field = v; invalidate() }
+    /** Un panneau (emoji, presse-papiers, GIF) recouvre les touches. */
+    var panelOpen = false
+        set(v) { field = v; cancelAll(); invalidate() }
+    /** Recherche d'emoji : la barre montre la recherche et les résultats. */
+    private var search: String? = null
+    private var searchResults: List<String> = emptyList()
+    /** Appelé quand la zone des touches change : (hauteur, marge du bas) en pixels. */
+    var onKeysArea: ((Int, Int) -> Unit)? = null
+    private var lastArea = 0L
     private var stripPressed = -1
     private var stripPtrId = -1
     private var bottomInset = 0
@@ -237,6 +256,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         // Les aperçus de la 1re rangée débordent au-dessus de la barre de suggestions.
         headroom = max(0f, g.m.keyHeight * 1.35f + dp(10f) - stripH).toInt()
         setMeasuredDimension(w, headroom + stripH.toInt() + g.height.toInt() + bottomInset)
+        val area = (g.height.toLong() shl 32) or bottomInset.toLong()
+        if (area != lastArea) { lastArea = area; onKeysArea?.invoke(g.height.toInt(), bottomInset) }
     }
 
     // --- Dessin ------------------------------------------------------------------------------
@@ -247,6 +268,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         bg.color = theme.background
         c.drawRect(0f, headroom.toFloat(), width.toFloat(), height.toFloat(), bg)
         drawStrip(c)
+        if (panelOpen) return
         val top = keysTop
         for (i in g.keys.indices) drawKey(c, g, i, top)
         drawPreview(c, g, top)
@@ -256,11 +278,31 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     // --- Barre de suggestions ------------------------------------------------------------------
 
     /** Trois suggestions (gauche, centre, droite) ; [bold] = celle que l'espace validera. */
-    fun setSuggestions(texts: Array<String?>, bold: Int) {
+    fun setSuggestions(texts: Array<String?>, bold: Int, images: Array<android.graphics.Bitmap?>? = null) {
         var changed = bold != stripBold
         for (i in 0..2) if (strip[i] != texts[i]) { strip[i] = texts[i]; changed = true }
+        for (i in 0..2) { val b = images?.get(i); if (stripImages[i] !== b) { stripImages[i] = b; changed = true } }
         stripBold = bold
         if (changed) invalidate()
+    }
+
+    /** Passe la barre en recherche d'emoji ([query] null : retour aux suggestions). */
+    fun setSearch(query: String?, results: List<String>) {
+        search = query
+        searchResults = results
+        invalidate()
+    }
+
+    private val searchCell get() = dp(46f)
+    private val searchQueryW get() = width * 0.32f
+
+    /** Case de résultat touchée en mode recherche (100 + index), outils, ou -1. */
+    private fun searchHit(x: Float): Int {
+        if (x < dp(48f)) return SLOT_TOOLS
+        val start = dp(48f) + searchQueryW
+        if (x < start) return -1
+        val i = ((x - start) / searchCell).toInt()
+        return if (i < searchResults.size) 100 + i else -1
     }
 
     private fun slotLeft(i: Int): Float {
@@ -276,12 +318,14 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private fun drawStrip(c: Canvas) {
         val top = headroom.toFloat()
         val cy = top + stripH / 2
-        if (stripPressed == SLOT_TOOLS) {
+        if (stripPressed == SLOT_TOOLS || toolsOpen || search != null) {
             keyPaint.color = theme.accentSoft
             rect.set(dp(6f), top + dp(5f), dp(44f), top + stripH - dp(5f))
             c.drawRoundRect(rect, dp(10f), dp(10f), keyPaint)
         }
-        icon(c, Icons.diamond, dp(25f), cy, theme.legendMuted, false)
+        val q = search
+        if (q != null) { drawSearch(c, q, top, cy); return }
+        icon(c, Icons.diamond, dp(25f), cy, if (toolsOpen) theme.accent else theme.legendMuted, false)
         val slotW = (width - dp(56f)) / 3f
         for (i in 0..2) {
             val l = slotLeft(i)
@@ -299,14 +343,62 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             paint.color = theme.legend
             // Un mot trop long est réduit, puis coupé.
             paint.textSize = 16f * scaled
-            val avail = slotW - dp(10f)
+            var avail = slotW - dp(10f)
+            var textCx = l + slotW / 2
+            val img = stripImages[i]
+            if (img != null) {
+                // Vignette d'un GIF personnel, à gauche du mot clé.
+                val s = stripH - dp(14f)
+                rect.set(l + dp(6f), cy - s / 2, l + dp(6f) + s * 1.25f, cy + s / 2)
+                c.save()
+                clipPath.reset(); clipPath.addRoundRect(rect, dp(6f), dp(6f), Path.Direction.CW)
+                c.clipPath(clipPath)
+                c.drawBitmap(img, null, rect, null)
+                c.restore()
+                avail -= s * 1.25f + dp(6f)
+                textCx = rect.right + (l + slotW - rect.right) / 2
+            }
             val w = paint.measureText(t)
             if (w > avail) paint.textSize = max(11f * scaled, paint.textSize * avail / w)
             val shown = if (paint.measureText(t) > avail) {
                 val n = paint.breakText(t, true, avail - paint.measureText("…"), null)
                 t.substring(0, n) + "…"
             } else t
-            c.drawText(shown, l + slotW / 2, baseline(paint, cy), paint)
+            c.drawText(shown, textCx, baseline(paint, cy), paint)
+        }
+    }
+
+    private val clipPath = Path()
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    private fun drawSearch(c: Canvas, q: String, top: Float, cy: Float) {
+        icon(c, Icons.search, dp(25f), cy, theme.accent, false)
+        stripBoldText.color = theme.legend
+        stripBoldText.textSize = 16f * scaled
+        stripBoldText.textAlign = Paint.Align.LEFT
+        val shown = if (q.isEmpty()) "Rechercher…" else q
+        if (q.isEmpty()) stripBoldText.color = theme.legendMuted
+        val w = searchQueryW - dp(12f)
+        val n = stripBoldText.breakText(shown, false, w, null)
+        val visible = shown.substring(shown.length - n)
+        c.drawText(visible, dp(52f), baseline(stripBoldText, cy), stripBoldText)
+        if (q.isNotEmpty()) {
+            keyPaint.color = theme.accent
+            val x = dp(53f) + stripBoldText.measureText(visible)
+            c.drawRect(x, cy - dp(10f), x + dp(1.5f), cy + dp(10f), keyPaint)
+        }
+        stripBoldText.textAlign = Paint.Align.CENTER
+        emojiPaint.textSize = 24f * scaled
+        var x = dp(48f) + searchQueryW
+        for (e in searchResults) {
+            if (x + searchCell > width) break
+            c.drawText(e, x + searchCell / 2, baseline(emojiPaint, cy), emojiPaint)
+            x += searchCell
+        }
+        if (searchResults.isEmpty() && q.isNotEmpty()) {
+            stripText.color = theme.legendMuted
+            stripText.textSize = 14f * scaled
+            c.drawText("Aucun emoji", dp(48f) + searchQueryW + dp(60f), baseline(stripText, cy), stripText)
         }
     }
 
@@ -369,6 +461,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             KeyType.SYMBOLS2 -> modLabel(c, "=\\<", cx, cy)
             KeyType.LETTERS -> modLabel(c, "ABC", cx, cy)
             KeyType.SETTINGS -> icon(c, Icons.settings, cx, cy, theme.legend, false)
+            KeyType.EMOJI -> icon(c, Icons.smile, cx, cy, theme.legend, false)
         }
     }
 
@@ -479,14 +572,15 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             // Barre de suggestions (y < 0 : au-dessus des touches).
             if (y >= -stripH) {
                 stripPtrId = id
-                stripPressed = slotAt(x)
-                if (stripPressed >= 0 && stripPressed != SLOT_TOOLS && strip[stripPressed] == null) stripPressed = -1
+                stripPressed = if (search != null) searchHit(x) else slotAt(x)
+                if (stripPressed in 0..2 && strip[stripPressed] == null) stripPressed = -1
                 if (stripPressed != -1) feedback(KeyType.CHAR)
                 if (stripPressed in 0..2) postDelayed(stripLongPress, STRIP_LONG_PRESS_MS)
                 invalidate()
             }
             return
         }
+        if (panelOpen) return
         val k = g.hit(x, y)
         if (k < 0) return
         // Frappe roulée : un nouveau doigt valide les lettres encore tenues, dans l'ordre.
@@ -520,7 +614,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private fun move(id: Int, x: Float, y: Float) {
         if (id == stripPtrId) {
-            val s = if (y < 0f && y >= -stripH) slotAt(x) else -1
+            val s = if (y < 0f && y >= -stripH) (if (search != null) searchHit(x) else slotAt(x)) else -1
             if (s != stripPressed) { stripPressed = -1; removeCallbacks(stripLongPress); invalidate() }
             return
         }
@@ -586,7 +680,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             stripPressed = -1
             invalidate()
             when {
-                s == SLOT_TOOLS -> host.openSettings()
+                s == SLOT_TOOLS && search != null -> host.exitSearch()
+                s == SLOT_TOOLS -> host.toggleTools()
+                s >= 100 -> host.pickSearchResult(s - 100)
                 s >= 0 -> host.pickSuggestion(s)
             }
             return
@@ -602,6 +698,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 KeyType.DELETE -> if (!p.repeated) host.delete()
                 KeyType.ENTER -> host.enter()
                 KeyType.SYMBOLS, KeyType.SYMBOLS2, KeyType.LETTERS -> host.switchTo(type)
+                KeyType.EMOJI -> host.openEmoji()
                 else -> {}
             }
             Mode.POPUP -> {

@@ -17,7 +17,9 @@ import android.view.View
 import android.view.Window
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import com.didyme.touche.bench.Bench
+import com.didyme.touche.gif.Media
 import com.didyme.touche.keyboard.KeyType
 import com.didyme.touche.keyboard.LayoutParser
 import com.didyme.touche.keyboard.LayoutSpec
@@ -39,7 +41,15 @@ import kotlin.math.abs
  * ponctuation, il est validé tel quel ou remplacé par la correction proposée. ⌫ juste après une
  * correction la défait.
  */
-class ToucheService : InputMethodService(), KeyboardView.Host,
+private const val TOOL_CLIPS = "\u0001outil:presse-papiers"
+private const val TOOL_GIFS = "\u0001outil:gif"
+private const val TOOL_SETTINGS = "\u0001outil:reglages"
+private const val GIF_PREFIX = "\u0001gif:"
+private const val CLIP_PREFIX = "\u0001coller:"
+/** Une copie de moins de 2 minutes est proposée dans la barre. */
+private const val CLIP_OFFER_MS = 120_000L
+
+class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     SharedPreferences.OnSharedPreferenceChangeListener {
 
     override val shift = Shift()
@@ -110,6 +120,21 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     /** Texte validé par chaque case de la barre (gauche, centre, droite). */
     private val slotText = arrayOfNulls<String>(3)
 
+    // --- Panneaux, outils, médias -------------------------------------------------------------
+
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS }
+    private var panel = Panel.NONE
+    private var panelBox: FrameLayout? = null
+    private var toolsOpen = false
+    /** Recherche d'emoji en cours (null : pas de recherche). */
+    private var emojiQuery: StringBuilder? = null
+    private var emojiResults: List<String> = emptyList()
+    /** Dernière copie déjà proposée dans la barre (on ne la repropose pas). */
+    private var clipOffered = 0L
+    /** « : » vient d'être tapé : le mot suivant peut appeler un GIF (« :bravo »). */
+    private var afterColon = false
+    private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { onClipChanged() }
+
     // --- Banc ---------------------------------------------------------------------------------
 
     private var frameThread: HandlerThread? = null
@@ -128,12 +153,15 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         prefs = Prefs(this)
         prefs.sp.registerOnSharedPreferenceChangeListener(this)
         Engine.onReady = { main.post { if (typed.isEmpty()) showSuggestions() } }
+        Media.loadClips(this)
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).addPrimaryClipChangedListener(clipListener)
         // Les dictionnaires se chargent après le premier affichage : au premier lancement, leur
         // copie depuis l'APK monopolise la lecture des ressources (1 s d'attente sinon).
     }
 
     override fun onDestroy() {
         prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).removePrimaryClipChangedListener(clipListener)
         framesWindow?.removeOnFrameMetricsAvailableListener(frameListener)
         frameThread?.quitSafely()
         worker.quitSafely()
@@ -158,7 +186,17 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         v.setLayout(letters, true)
         mode = KeyType.LETTERS
         watchFrames()
-        return v
+        // Les panneaux (emoji, presse-papiers, GIF) recouvrent exactement la zone des touches.
+        val box = FrameLayout(this)
+        panelBox = box
+        val root = FrameLayout(this)
+        root.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(box, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.BOTTOM))
+        v.onKeysArea = { h, bottom ->
+            box.layoutParams = (box.layoutParams as FrameLayout.LayoutParams).apply { height = h; bottomMargin = bottom }
+        }
+        panel = Panel.NONE
+        return root
     }
 
     /** Mesure chaque image de la fenêtre du clavier pour le banc. */
@@ -193,6 +231,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         shift.reset()
         view?.enterIcon = enterIconFor(info)
         view?.cancelAll()
+        closePanel()
+        exitSearchMode()
+        toolsOpen = false
+        view?.toolsOpen = false
         // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
         // pour ne pas retarder l'ouverture.
         afterFrame { Engine.start(this); readContext(); updateAutoCaps(); showSuggestions() }
@@ -294,8 +336,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     private fun onCharImpl(text: String, x: Float, y: Float) {
+        val q = emojiQuery
+        if (q != null) { q.append(text); updateSearch(); return }
         val ic = currentInputConnection ?: return
+        closeTools()
         spaceAfterWord = false
+        if (typed.isEmpty() && text != ":") afterColon = afterColon && isWordChar(text)
         if (fieldSuggests && isWordChar(text)) {
             lastCorrection = null
             autoSpace = false
@@ -323,6 +369,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         ic.endBatchEdit()
         autoSpace = punct && autoSpace
         lastCorrection = lastCorrection?.takeIf { it.sep == text }
+        afterColon = text == ":"
         if (c != null && c in ".!?") { sentenceStart = true; prevWord = null }
         else if (c == null || !c.isLetter()) { prevWord = null; sentenceStart = false }
         shift.typed()
@@ -338,7 +385,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     private fun onSpaceImpl() {
+        emojiQuery?.let { it.append(' '); updateSearch(); return }
         val ic = currentInputConnection ?: return
+        closeTools()
+        afterColon = false
         pendingEdits++
         if (typed.isNotEmpty()) {
             ic.beginBatchEdit()
@@ -410,6 +460,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     }
 
     private fun deleteImpl() {
+        emojiQuery?.let { if (it.isNotEmpty()) it.setLength(it.length - 1); updateSearch(); return }
         val ic = currentInputConnection ?: return
         val ei = currentInputEditorInfo
         spaceAfterWord = false
@@ -457,6 +508,27 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     private fun pickSuggestionImpl(slot: Int) {
         val text = slotText.getOrNull(slot) ?: return
         val ic = currentInputConnection ?: return
+        when {
+            text == TOOL_CLIPS -> { closeTools(); openPanel(Panel.CLIPS); return }
+            text == TOOL_GIFS -> { closeTools(); openPanel(Panel.GIFS); return }
+            text == TOOL_SETTINGS -> { closeTools(); openSettings(); return }
+            text.startsWith(GIF_PREFIX) -> {
+                val g = Media.gifs(this).get(text.removePrefix(GIF_PREFIX)) ?: return
+                // « :bravo » : le mot appelant disparaît ; sinon le texte tapé reste.
+                if (afterColon && typed.isNotEmpty()) {
+                    pendingEdits++
+                    ic.beginBatchEdit(); ic.commitText("", 1); ic.deleteSurroundingText(1, 0); ic.endBatchEdit()
+                    resetComposing()
+                }
+                sendGif(g)
+                return
+            }
+            text.startsWith(CLIP_PREFIX) -> {
+                clipOffered = Media.clips.recent(System.currentTimeMillis(), Long.MAX_VALUE)?.time ?: clipOffered
+                pasteClip(text.removePrefix(CLIP_PREFIX))
+                return
+            }
+        }
         val literal = typed.toString()
         pendingEdits++
         ic.beginBatchEdit()
@@ -544,10 +616,25 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
 
     private fun showSuggestions() {
         val v = view ?: return
+        if (emojiQuery != null) return
         val texts = arrayOfNulls<String>(3)
         slotText.fill(null)
+        if (toolsOpen) {
+            slotText[0] = TOOL_CLIPS; slotText[1] = TOOL_GIFS; slotText[2] = TOOL_SETTINGS
+            v.setSuggestions(arrayOf("Presse-papiers", "Mes GIF", "Réglages"), -1)
+            return
+        }
         var bold = -1
         val engine = Engine.suggest
+        // Une copie toute récente est proposée au centre de la barre, une fois.
+        if (typed.isEmpty() && panel == Panel.NONE && fieldSuggests) {
+            val c = Media.clips.recent(System.currentTimeMillis(), CLIP_OFFER_MS)
+            if (c != null && c.time > clipOffered) {
+                slotText[1] = CLIP_PREFIX + c.text
+                v.setSuggestions(arrayOf(null, "Coller « ${c.text.trim().take(40)} »", null), 1)
+                return
+            }
+        }
         if (fieldSuggests && engine != null) {
             if (typed.isEmpty()) {
                 if (mode == KeyType.LETTERS) { requestPredictions(engine); return }
@@ -563,6 +650,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
                     for (i in intArrayOf(0, 2)) if (slotText[i] == null && k < rest.size) slotText[i] = rest[k++]
                     for (i in 0..2) texts[i] = slotText[i]
                     if (center != literal) texts[0] = "« $literal »"
+                    // Un de vos mots clés de GIF : la vignette prend la case de gauche.
+                    gifFor(literal)?.let { g ->
+                        val img = Media.thumbnail(this, g, 160) { main.post { showSuggestions() } }
+                        slotText[0] = GIF_PREFIX + g.id
+                        texts[0] = literal
+                        v.setSuggestions(texts, bold, arrayOf(img, null, null))
+                        return
+                    }
                 } else {
                     // En attendant le moteur : la frappe seule, au centre.
                     texts[1] = typed.toString()
@@ -588,8 +683,185 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
         }
     }
 
+    /** GIF personnel appelé par le mot tapé (option : seulement après « : »). */
+    private fun gifFor(word: String): com.didyme.touche.gif.MyGif? {
+        if (prefs.gifColonOnly && !afterColon) return null
+        return Media.gifs(this).matching(word, onlySuggested = true).firstOrNull()
+    }
+
+    // --- Outils et panneaux -------------------------------------------------------------------
+
+    override fun toggleTools() {
+        if (panel != Panel.NONE) { closePanel(); return }
+        toolsOpen = !toolsOpen
+        view?.toolsOpen = toolsOpen
+        showSuggestions()
+    }
+
+    private fun closeTools() {
+        if (!toolsOpen) return
+        toolsOpen = false
+        view?.toolsOpen = false
+    }
+
+    override fun openEmoji() = openPanel(Panel.EMOJI)
+    override fun openEmojiPanel() = openPanel(Panel.EMOJI)
+    override fun openGifs() = openPanel(Panel.GIFS)
+
+    private fun openPanel(p: Panel) {
+        val box = panelBox ?: return
+        val v = view ?: return
+        val ic = currentInputConnection
+        if (typed.isNotEmpty() && ic != null) { ic.finishComposingText(); resetComposing() }
+        exitSearchMode()
+        box.removeAllViews()
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        val content: View = when (p) {
+            Panel.EMOJI -> EmojiPanel(this, theme, this, Media.emojis(this)) { prefs.emojiRecents }
+            Panel.CLIPS -> ClipPanel(this, theme, this, Media.clips.list(System.currentTimeMillis()))
+            Panel.GIFS -> {
+                val gifs = Media.gifs(this)
+                GifPanel(this, theme, this, gifs.all(), gifs.keywords()) { k -> if (k == null) gifs.all() else gifs.matching(k) }
+            }
+            Panel.NONE -> { closePanel(); return }
+        }
+        box.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        panel = p
+        v.panelOpen = true
+        v.setSuggestions(arrayOfNulls(3), -1)
+        slotText.fill(null)
+    }
+
+    private fun closePanel() {
+        panelBox?.removeAllViews()
+        panel = Panel.NONE
+        view?.panelOpen = false
+    }
+
+    override fun panelBack() {
+        closePanel()
+        switchTo(KeyType.LETTERS)
+        showSuggestions()
+    }
+
+    override fun panelDelete() {
+        currentInputConnection?.let { pendingEdits++; it.deleteSurroundingTextInCodePoints(1, 0) }
+    }
+
+    override fun commitEmoji(text: String) {
+        val ic = currentInputConnection ?: return
+        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
+        pendingEdits++
+        ic.commitText(text, 1)
+        prefs.emojiRecents = (listOf(text) + prefs.emojiRecents.filter { it != text }).take(32)
+        prevWord = null
+        if (Build.VERSION.SDK_INT >= 27) view?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    // --- Recherche d'emoji : les lettres du clavier écrivent dans la recherche -------------------
+
+    override fun startEmojiSearch() {
+        closePanel()
+        switchTo(KeyType.LETTERS)
+        emojiQuery = StringBuilder()
+        shift.reset()
+        updateSearch()
+    }
+
+    private fun updateSearch() {
+        val q = emojiQuery ?: return
+        emojiResults = Media.emojis(this).search(q.toString(), 12).map { it.text }
+        view?.setSearch(q.toString(), emojiResults)
+        view?.invalidate()
+    }
+
+    override fun pickSearchResult(index: Int) {
+        val e = emojiResults.getOrNull(index) ?: return
+        commitEmoji(e)
+    }
+
+    override fun exitSearch() {
+        exitSearchMode()
+        openPanel(Panel.EMOJI)
+    }
+
+    private fun exitSearchMode() {
+        if (emojiQuery == null) return
+        emojiQuery = null
+        emojiResults = emptyList()
+        view?.setSearch(null, emptyList())
+    }
+
+    // --- Presse-papiers -----------------------------------------------------------------------
+
+    private fun onClipChanged() {
+        if (!prefs.clipHistory) return
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val clip = try { cm.primaryClip } catch (_: Exception) { null } ?: return
+        // Mots de passe copiés depuis un gestionnaire : jamais gardés (Android 13+).
+        val extras = clip.description.extras
+        if (Build.VERSION.SDK_INT >= 33 && extras?.getBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE) == true) return
+        val text = clip.getItemAt(0)?.coerceToText(this)?.toString() ?: return
+        Media.clips.add(text, System.currentTimeMillis())
+        Media.saveClips()
+        if (typed.isEmpty()) showSuggestions()
+    }
+
+    override fun pasteClip(text: String) {
+        val ic = currentInputConnection ?: return
+        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
+        pendingEdits++
+        ic.commitText(text, 1)
+        clipOffered = System.currentTimeMillis()
+        if (panel == Panel.CLIPS) panelBack() else showSuggestions()
+    }
+
+    override fun pinClip(text: String) {
+        Media.clips.togglePin(text)
+        Media.saveClips()
+        openPanel(Panel.CLIPS)
+    }
+
+    override fun clearClips() {
+        Media.clips.clear()
+        Media.saveClips()
+        openPanel(Panel.CLIPS)
+    }
+
+    // --- Mes GIF ------------------------------------------------------------------------------
+
+    override fun sendGif(g: com.didyme.touche.gif.MyGif) {
+        val ic = currentInputConnection ?: return
+        val ei = currentInputEditorInfo ?: return
+        val accepted = ei.contentMimeTypes?.any { android.content.ClipDescription.compareMimeTypes(g.mime, it) } == true
+        if (!accepted) {
+            flash("Pas de GIF dans ce champ")
+            return
+        }
+        val uri = android.net.Uri.parse("content://$packageName.gifs/${g.fileName}")
+        val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(g.keywords.firstOrNull() ?: "GIF", arrayOf(g.mime)))
+        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
+        val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        if (ok) Media.gifs(this).used(g.id) else flash("GIF refusé par l'app")
+        if (panel == Panel.GIFS) panelBack()
+    }
+
+    override fun manageGifs() {
+        startActivity(Intent(this, com.didyme.touche.ui.GifsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    override fun thumbnail(g: com.didyme.touche.gif.MyGif) =
+        Media.thumbnail(this, g, 240) { main.post { (panelBox?.getChildAt(0) as? GifPanel)?.invalidateViews() } }
+
+    /** Un message bref au centre de la barre. */
+    private fun flash(msg: String) {
+        slotText.fill(null)
+        view?.setSuggestions(arrayOf(null, msg, null), -1)
+    }
+
     override fun forgetSuggestion(slot: Int) {
         val text = slotText.getOrNull(slot) ?: return
+        if (text.startsWith("\u0001")) return
         Engine.user.forget(text)
         view?.setSuggestions(arrayOf(null, "« $text » oublié", null), -1)
         slotText.fill(null)
@@ -598,6 +870,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host,
     // --- Autres touches -----------------------------------------------------------------------
 
     override fun enter() {
+        if (emojiQuery != null) { exitSearchMode(); showSuggestions(); return }
         val ic = currentInputConnection ?: return
         val ei = currentInputEditorInfo ?: return
         if (typed.isNotEmpty()) {

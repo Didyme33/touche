@@ -138,6 +138,39 @@
                 android:text="Effacer les mots appris" />
         </LinearLayout>
 
+        <!-- Médias -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Emoji, presse-papiers, Mes GIF" />
+            <Switch
+                android:id="@+id/clipHistory"
+                style="@style/Touche.Switch"
+                android:text="Historique du presse-papiers (1 heure, chiffré ; jamais les mots de passe)" />
+            <TextView
+                android:id="@+id/clearClips"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginTop="6dp"
+                android:text="Effacer l'historique" />
+            <TextView
+                android:id="@+id/gifCount"
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp" />
+            <Switch
+                android:id="@+id/gifColon"
+                style="@style/Touche.Switch"
+                android:text="Proposer mes GIF seulement après « : » (« :bravo »)" />
+            <TextView
+                android:id="@+id/manageGifs"
+                style="@style/Touche.Button"
+                android:layout_marginTop="6dp"
+                android:text="Gérer mes GIF" />
+        </LinearLayout>
+
         <!-- Réglages -->
         <LinearLayout style="@style/Touche.Card">
             <TextView
@@ -207,7 +240,7 @@
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Toucher une suggestion : la valider, suivie d'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• Appui long sur la virgule : réglages" />
+                android:text="• Toucher une suggestion : la valider, suivie d'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• ◆ : presse-papiers, Mes GIF, réglages\n• Touche 🙂 : emoji (recherche en français)" />
         </LinearLayout>
 
         <!-- Confidentialité -->

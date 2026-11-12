@@ -48,6 +48,26 @@ object Icons {
         moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19f, 7f)
     }
 
+    val smile = Path().apply {
+        addCircle(12f, 12f, 8.5f, Path.Direction.CW)
+        moveTo(8.5f, 14f); quadTo(12f, 17.5f, 15.5f, 14f)
+        moveTo(9f, 9.5f); lineTo(9.01f, 9.5f)
+        moveTo(15f, 9.5f); lineTo(15.01f, 9.5f)
+    }
+
+    val clipboard = Path().apply {
+        addRoundRect(6f, 4f, 18f, 21f, 2f, 2f, Path.Direction.CW)
+        moveTo(9f, 4f); lineTo(9f, 3f); lineTo(15f, 3f); lineTo(15f, 4f)
+        moveTo(9f, 10f); lineTo(15f, 10f); moveTo(9f, 14f); lineTo(13f, 14f)
+    }
+
+    val gif = Path().apply {
+        addRoundRect(3f, 6f, 21f, 18f, 2.5f, 2.5f, Path.Direction.CW)
+        moveTo(10f, 10f); lineTo(8f, 10f); lineTo(8f, 14f); lineTo(10f, 14f); lineTo(10f, 12.4f)
+        moveTo(13f, 10f); lineTo(13f, 14f)
+        moveTo(16f, 14f); lineTo(16f, 10f); lineTo(18.2f, 10f); moveTo(16f, 12f); lineTo(17.8f, 12f)
+    }
+
     /** Le losange de la barre d'outils. */
     val diamond = Path().apply {
         moveTo(12f, 4f); lineTo(20f, 12f); lineTo(12f, 20f); lineTo(4f, 12f); close()

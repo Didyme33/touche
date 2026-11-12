@@ -1,7 +1,7 @@
 package com.didyme.touche.keyboard
 
 /** Ce que fait une touche. Seules les touches [CHAR] écrivent leur texte. */
-enum class KeyType { CHAR, SHIFT, DELETE, ENTER, SPACE, SYMBOLS, SYMBOLS2, LETTERS, SETTINGS }
+enum class KeyType { CHAR, SHIFT, DELETE, ENTER, SPACE, SYMBOLS, SYMBOLS2, LETTERS, SETTINGS, EMOJI }
 
 /**
  * Une touche telle que décrite dans un fichier d'agencement.
@@ -45,6 +45,7 @@ object LayoutParser {
         "SYMBOLS2" to KeyType.SYMBOLS2,
         "LETTERS" to KeyType.LETTERS,
         "SETTINGS" to KeyType.SETTINGS,
+        "EMOJI" to KeyType.EMOJI,
     )
 
     /** « name = Français » : une ligne d'en-tête (une rangée peut contenir une touche « = »). */

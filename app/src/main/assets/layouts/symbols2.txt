@@ -5,4 +5,4 @@ popups = symbols
 ~ ` | • √ π ÷ × § ∆
 £ $ ¥ ^ ° = { } \ %
 SYMBOLS:1.5 © ® ✓ [ ] < > DELETE:1.5
-LETTERS:1.5 , SPACE:5 . ENTER:1.5
+LETTERS:1.5 , EMOJI SPACE:4 . ENTER:1.5

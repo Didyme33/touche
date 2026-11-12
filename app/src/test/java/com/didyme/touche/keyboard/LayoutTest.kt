@@ -25,7 +25,8 @@ class LayoutTest {
         assertEquals(KeyType.SHIFT, l.rows[2].first().type)
         assertEquals(1.5f, l.rows[2].first().weight)
         assertEquals(KeyType.DELETE, l.rows[2].last().type)
-        assertEquals(KeyType.SPACE, l.rows[3][2].type)
+        assertEquals(KeyType.EMOJI, l.rows[3][2].type)
+        assertEquals(KeyType.SPACE, l.rows[3][3].type)
     }
 
     @Test fun hintsAndAccents() {

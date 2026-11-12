@@ -39,6 +39,19 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DOUBLE_SPACE, true)
         set(v) = sp.edit().putBoolean(KEY_DOUBLE_SPACE, v).apply()
 
+    var clipHistory: Boolean
+        get() = sp.getBoolean(KEY_CLIP_HISTORY, true)
+        set(v) = sp.edit().putBoolean(KEY_CLIP_HISTORY, v).apply()
+
+    /** Mes GIF : proposer seulement après « : » (« :bravo »). */
+    var gifColonOnly: Boolean
+        get() = sp.getBoolean(KEY_GIF_COLON, false)
+        set(v) = sp.edit().putBoolean(KEY_GIF_COLON, v).apply()
+
+    var emojiRecents: List<String>
+        get() = sp.getString(KEY_EMOJI_RECENTS, "")!!.split(' ').filter { it.isNotEmpty() }
+        set(v) = sp.edit().putString(KEY_EMOJI_RECENTS, v.joinToString(" ")).apply()
+
     /** Hauteur des touches en dp, de [KEY_HEIGHT_MIN] à [KEY_HEIGHT_MAX]. */
     var keyHeightDp: Int
         get() = sp.getInt(KEY_HEIGHT, 52).coerceIn(KEY_HEIGHT_MIN, KEY_HEIGHT_MAX)
@@ -59,6 +72,9 @@ class Prefs(context: Context) {
         const val KEY_AUTO_CORRECT = "auto_correct"
         const val KEY_LEARN = "learn"
         const val KEY_DOUBLE_SPACE = "double_space"
+        const val KEY_CLIP_HISTORY = "clip_history"
+        const val KEY_GIF_COLON = "gif_colon"
+        const val KEY_EMOJI_RECENTS = "emoji_recents"
         const val KEY_HEIGHT_MIN = 44
         const val KEY_HEIGHT_MAX = 64
         const val THEME_SYSTEM = "system"
