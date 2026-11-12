@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.os.Build
+import android.view.Choreographer
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -107,6 +108,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var popupItemW = 0f
 
     private val longPress = Runnable { onLongPress() }
+    private val vsyncProbe: Any? = if (Build.VERSION.SDK_INT >= 33) Choreographer.VsyncCallback { data ->
+        val t = data.frameTimelines
+        if (t.size >= 2) Bench.vsync.add(t[1].expectedPresentationTimeNanos - t[0].expectedPresentationTimeNanos)
+    } else null
     private val stripLongPress = Runnable {
         val s = stripPressed
         if (s in 0..2) {
@@ -449,6 +454,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
                 Bench.touched(if (Build.VERSION.SDK_INT >= 34) e.eventTimeNanos else e.eventTime * 1_000_000, t0)
+                // Fréquence réelle de l'écran à cet instant : écart entre deux images prévues.
+                if (Build.VERSION.SDK_INT >= 33) Choreographer.getInstance().postVsyncCallback(vsyncProbe as Choreographer.VsyncCallback)
                 down(e.getPointerId(i), e.getX(i), e.getY(i) - off)
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i) - off)

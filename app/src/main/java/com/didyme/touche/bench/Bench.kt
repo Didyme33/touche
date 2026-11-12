@@ -74,9 +74,8 @@ object Bench {
     val open = Samples()
 
     @Volatile var jankyFrames = 0
-    /** Images du clavier à 120 Hz (échéance ≤ 10 ms) et plus lentes, pendant la frappe. */
-    @Volatile var framesFast = 0
-    @Volatile var framesSlow = 0
+    /** Intervalle réel entre deux rafraîchissements de l'écran, relevé à chaque toucher. */
+    val vsync = Samples(1024)
     /** Part du dessin (onDraw enregistré) et du GPU dans chaque image. */
     val frameDraw = Samples()
     val frameGpu = Samples()
@@ -103,7 +102,6 @@ object Bench {
         if (System.nanoTime() - lastTouchNs > TYPING_WINDOW_NS) return
         frames.add(totalNs)
         if (janky) jankyFrames++
-        if (deadlineNs > 0) { if (deadlineNs <= 10_000_000) framesFast++ else framesSlow++ }
         if (drawNs > 0) frameDraw.add(drawNs)
         if (gpuNs > 0) frameGpu.add(gpuNs)
     }
@@ -126,7 +124,7 @@ object Bench {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
         dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
         synchronized(this) { corrections.clear() }
-        jankyFrames = 0; framesFast = 0; framesSlow = 0
+        jankyFrames = 0; vsync.clear()
         frameDraw.clear(); frameGpu.clear()
     }
 

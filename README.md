@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.2.4 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
+> État : **v0.2.5 (phase 1, prédiction et correction en français et en anglais)**. Emoji,
 > presse-papiers, traduction, dictée, reformulation, OCR et GIF arrivent dans les phases suivantes.
 
 ## Confidentialité

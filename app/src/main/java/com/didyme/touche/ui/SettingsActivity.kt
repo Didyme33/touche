@@ -208,7 +208,9 @@ class SettingsActivity : Activity() {
             appendLine()
             appendLine(Bench.line("Android : toucher → Touche", Bench.dispatch))
             appendLine(Bench.line("Touche : réception → dessin", Bench.receiveToDraw))
-            appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs)} ms (une image) ${verdict(p95 <= frameNs, ours.isNotEmpty())}")
+            // Le toucher arrive n'importe quand : il faut attendre le prochain rafraîchissement
+            // (jusqu'à une image), puis dessiner. Plancher physique : une image + le dessin.
+            appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs + 2_000_000)} ms (une image d'attente + 2 ms de dessin) ${verdict(p95 <= frameNs + 2_000_000, ours.isNotEmpty())}")
             appendLine(Bench.line("Total toucher → dessin", Bench.touchToDraw))
             appendLine(Bench.line("Traitement du toucher", Bench.touchHandling))
             appendLine(Bench.line("Suggestions par lettre", Bench.suggest))
@@ -217,10 +219,13 @@ class SettingsActivity : Activity() {
             appendLine(Bench.line("Images pendant la frappe", Bench.frames))
             appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
                 Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))
-            val fast = Bench.framesFast
-            val slow = Bench.framesSlow
-            if (fast + slow > 0) appendLine(String.format(Locale.FRANCE,
-                "  écran pendant la frappe : %d %% des images à 120 Hz, %d %% plus lentes", 100 * fast / (fast + slow), 100 * slow / (fast + slow)))
+            val vs = Bench.vsync.sorted()
+            if (vs.isNotEmpty()) {
+                val fast = vs.count { it < 10_000_000 }
+                appendLine(String.format(Locale.FRANCE,
+                    "  écran pendant la frappe : %.0f Hz en médiane, %d %% des touchers à 120 Hz (n=%d)",
+                    1e9 / com.didyme.touche.bench.Samples.percentile(vs, 50), 100 * fast / vs.size, vs.size))
+            }
             val fd = Bench.frameDraw.sorted()
             val fg = Bench.frameGpu.sorted()
             if (fd.isNotEmpty()) appendLine("  médianes : dessin ${Bench.ms(com.didyme.touche.bench.Samples.percentile(fd, 50))} ms" +
