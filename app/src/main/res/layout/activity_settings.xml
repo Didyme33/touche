@@ -182,6 +182,15 @@
                 android:id="@+id/micInStrip"
                 style="@style/Touche.Switch"
                 android:text="Micro à droite des suggestions" />
+            <Switch
+                android:id="@+id/dictationReady"
+                style="@style/Touche.Switch"
+                android:text="Dictée toujours prête" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Le direct reste chargé (environ 120 Mo de mémoire) : il écrit dès le premier mot, sans 2 à 5 s de chargement." />
             <TextView
                 android:id="@+id/aiStatus"
                 style="@style/Touche.Muted"

@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.4.2 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
+> État : **v0.4.3 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
 > dans les phases suivantes.
 
 ## Confidentialité
@@ -38,6 +38,11 @@ sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app
   Kroko se charge d'abord, Parakeet ensuite en arrière-plan. Si l'on a dicté dans les 48 h,
   Kroko se prépare dès l'ouverture du clavier (émulateur : 6,5 s → 0,15 s jusqu'à « prête »).
   Les modèles restent 10 min en mémoire après le dernier usage.
+- **Dictée toujours prête** (réglage, activé par défaut) : Kroko reste chargé tant que le clavier
+  est actif, préparé dès son démarrage (donc au démarrage du téléphone) ; seul Parakeet se libère
+  après 10 min. Coût mesuré : ≈ 120 Mo (`:moteurs` 223 Mo avec Kroko, 108 Mo sans). Kroko est
+  lent à ouvrir malgré ses 70 Mo : 10 355 nœuds ONNX, 2,4 s rien que pour créer la session, même
+  sur PC (pré-optimiser le graphe ne gagnerait que 40 %).
 - **Écrire dans une autre langue** : on tape en français dans un bandeau (suggestions et correction
   comme d'habitude : c'est un petit éditeur interne, `BandEditor`) ; le champ de l'app montre la
   traduction Bergamot au fil de la frappe, ↵ ou ✕ la valide. Les 11 langues de Verbatim, choisies

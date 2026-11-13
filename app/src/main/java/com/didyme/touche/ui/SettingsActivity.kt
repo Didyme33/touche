@@ -59,6 +59,7 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.clipHistory, prefs.clipHistory) { prefs.clipHistory = it }
         bindSwitch(R.id.gifColon, prefs.gifColonOnly) { prefs.gifColonOnly = it }
         bindSwitch(R.id.micInStrip, prefs.micInStrip) { prefs.micInStrip = it }
+        bindSwitch(R.id.dictationReady, prefs.dictationReady) { prefs.dictationReady = it }
         findViewById<TextView>(R.id.openReserve).setOnClickListener {
             packageManager.getLaunchIntentForPackage(com.didyme.reserve.client.Reserve.PACKAGE)?.let { startActivity(it) }
         }

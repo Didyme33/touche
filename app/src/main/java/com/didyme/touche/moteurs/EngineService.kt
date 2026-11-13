@@ -23,7 +23,9 @@ class EngineService : Service() {
     private val translator by lazy { Translator(this) }
     private val recognizers by lazy { Recognizers(this) }
     private var dictation: Dictation? = null
-    private val release = Runnable { translator.unload(); dictation?.close(); dictation = null; recognizers.close() }
+    /** Dictée toujours prête : la langue dont Kroko reste en mémoire. */
+    private var keepLang: String? = null
+    private val release = Runnable { translator.unload(); dictation?.close(); dictation = null; recognizers.close(keep = keepLang) }
 
     override fun onCreate() {
         super.onCreate()
@@ -87,7 +89,9 @@ class EngineService : Service() {
             }
             Msg.RESET -> { Lend.forget(); release.run() }
             Msg.PREWARM -> {
-                val lang = d.getString("lang")!!
+                // Sans langue : fin de « toujours prête ».
+                val lang = d.getString("lang") ?: run { keepLang = null; return }
+                keepLang = lang.takeIf { d.getBoolean("keep") }
                 if ("kroko-$lang" in Reserve.installed(this)) {
                     val t0 = System.nanoTime()
                     recognizers.kroko(lang)
@@ -97,7 +101,10 @@ class EngineService : Service() {
         }
     }
 
-    /** Les modèles restent en mémoire 10 min après le dernier usage : la dictée suivante démarre aussitôt. */
+    /**
+     * Les modèles restent en mémoire 10 min après le dernier usage : la dictée suivante démarre
+     * aussitôt. Kroko de [keepLang], lui, reste tant que le clavier le demande.
+     */
     companion object { const val IDLE_MS = 10 * 60_000L }
 }
 

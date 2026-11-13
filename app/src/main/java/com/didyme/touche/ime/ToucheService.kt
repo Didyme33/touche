@@ -158,6 +158,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Versions GIF des WebP et vidéos de Mes GIF, en tâche de fond (déjà faites : rien).
         main.postDelayed({ Media.prepareMissing(this) }, 3000)
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).addPrimaryClipChangedListener(clipListener)
+        // Dictée toujours prête : Kroko se charge dès le démarrage du clavier (au démarrage du
+        // téléphone, bien avant le premier toucher du micro).
+        if (prefs.dictationReady && prefs.lastDictation != 0L) main.postDelayed({ prewarmDictation() }, 5000)
         // Les dictionnaires se chargent après le premier affichage : au premier lancement, leur
         // copie depuis l'APK monopolise la lecture des ressources (1 s d'attente sinon).
     }
@@ -242,7 +245,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.micVisible = prefs.micInStrip && fieldMic
         // Dictée utilisée récemment : Kroko se prépare tout de suite (≈ 2 à 5 s), pour être prêt au
         // toucher du micro. Parakeet, plus lourd, attend que l'on dicte vraiment.
-        if (fieldMic && System.currentTimeMillis() - prefs.lastDictation < 48 * 3_600_000L) engines.prewarm(prefs.dictationLang)
+        if (fieldMic) prewarmDictation()
         // Le texte déjà présent dit si l'on est en début de phrase : lu après la première image,
         // pour ne pas retarder l'ouverture.
         afterFrame { Engine.start(this); readContext(); updateAutoCaps(); showSuggestions() }
@@ -333,7 +336,20 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         outInsets.touchableRegion.set(0, top, v.width, v.height)
     }
 
-    override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) = applyPrefs()
+    override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
+        if (key == Prefs.KEY_DICTATION_READY) { if (prefs.dictationReady) prewarmDictation() else engines.release() }
+        applyPrefs()
+    }
+
+    /**
+     * Prépare Kroko (le direct) avant le toucher du micro : toujours si la dictée doit rester
+     * prête (et qu'on a déjà dicté), sinon seulement après une dictée de moins de 48 h.
+     */
+    private fun prewarmDictation() {
+        val ready = prefs.dictationReady
+        if (prefs.lastDictation == 0L || !ready && System.currentTimeMillis() - prefs.lastDictation > 48 * 3_600_000L) return
+        engines.prewarm(prefs.dictationLang, ready)
+    }
 
     private fun applyPrefs() {
         view?.configure(

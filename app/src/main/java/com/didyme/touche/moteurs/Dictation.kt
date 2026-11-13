@@ -78,10 +78,13 @@ class Recognizers(private val ctx: Context) : Closeable {
         )).also { kroko[lang] = it }
     }
 
-    override fun close() {
+    override fun close() = close(keep = null)
+
+    /** Libère tout, sauf le Kroko de la langue [keep] (dictée toujours prête). */
+    fun close(keep: String?) {
         runCatching { loading?.get() }.getOrNull()?.release(); loading = null
         parakeet?.release(); parakeet = null
-        kroko.values.forEach { it.release() }; kroko.clear()
+        kroko.keys.filter { it != keep }.forEach { kroko.remove(it)?.release() }
     }
 
     companion object { const val THREADS = 4 }

@@ -31,6 +31,8 @@ class Engines(private val ctx: Context) {
     private var service: Messenger? = null
     private var bound = false
     private val queue = ArrayList<Message>()
+    /** Dictée toujours prête : on reste lié, pour que `:moteurs` garde Kroko. */
+    private var keep = false
     private val unbind = Runnable { if (bound) { ctx.unbindService(conn); bound = false; service = null } }
 
     private val replies = Messenger(object : Handler(Looper.getMainLooper()) {
@@ -64,7 +66,7 @@ class Engines(private val ctx: Context) {
 
     private fun send(what: Int, data: Bundle, seq: Int = 0) {
         main.removeCallbacks(unbind)
-        main.postDelayed(unbind, 11 * 60_000L)
+        if (!keep) main.postDelayed(unbind, 11 * 60_000L)
         val m = Message.obtain(null, what, seq, 0).apply { this.data = data; replyTo = replies }
         val s = service
         if (s != null) { runCatching { s.send(m) }; return }
@@ -75,8 +77,17 @@ class Engines(private val ctx: Context) {
     fun translate(seq: Int, text: String, src: String, tgt: String) =
         send(Msg.TRANSLATE, Bundle().apply { putString("text", text); putString("src", src); putString("tgt", tgt) }, seq)
 
-    /** Prépare le modèle du direct (Kroko) en arrière-plan, sans écouter. */
-    fun prewarm(lang: String) = send(Msg.PREWARM, Bundle().apply { putString("lang", lang) })
+    /**
+     * Prépare le modèle du direct (Kroko) en arrière-plan, sans écouter. `keep` : il reste en
+     * mémoire ensuite (dictée toujours prête) ; sinon il part après 10 min sans usage.
+     */
+    fun prewarm(lang: String, keep: Boolean) {
+        this.keep = keep
+        send(Msg.PREWARM, Bundle().apply { putString("lang", lang); putBoolean("keep", keep) })
+    }
+
+    /** Fin de « toujours prête » : les moteurs se libèrent après 10 min sans usage. */
+    fun release() { keep = false; if (service != null) send(Msg.PREWARM, Bundle()) }
 
     fun startDictation(lang: String) = send(Msg.DICT_START, Bundle().apply { putString("lang", lang) })
     fun audio(pcm: FloatArray) = send(Msg.DICT_AUDIO, Bundle().apply { putFloatArray("pcm", pcm) })
