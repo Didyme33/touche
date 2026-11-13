@@ -1957,7 +1957,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         showSuggestions()
     }
 
-    private fun writeGesture(words: List<String>, t0: Long) {
+    private fun writeGesture(all: List<String>, t0: Long) {
+        // Après « c' » tapé, pas de « s'est » : le mot tracé ne porte pas sa propre élision.
+        val glue = typed.isNotEmpty() && typed.toString().last() in "'’-"
+        val words = if (glue) all.filter { w -> w.none { it == '\'' || it == '’' } }.ifEmpty { all } else all
         val first = words.firstOrNull() ?: run { showSuggestions(); return }
         val ic = target() ?: return
         closeTools()
@@ -1966,7 +1969,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         var spaced = false
         pendingEdits++
         ic.beginBatchEdit()
-        if (typed.isNotEmpty()) {
+        // « d' », « qu' », « est- » tapés à la main : le mot tracé s'y colle (« d'appoint »).
+        val head = if (glue) typed.toString() else null
+        if (head != null) {
+            ic.commitText(head, 1)
+            typed.clear()
+            generation++
+        } else if (typed.isNotEmpty()) {
             // Un mot commencé à la main avant le geste : il est validé, puis une espace.
             finishWord(correct = true, sep = " ")
             ic.commitText(" ", 1)
@@ -1985,7 +1994,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         autoSpace = false
         spaceAfterWord = false
         afterColon = false
-        committed(word, null)
+        committed(if (head != null) head + word else word, null)
         generation++
         shift.typed()
         shift.autoCaps(false)

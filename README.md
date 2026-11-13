@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.0 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.1 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -42,6 +42,10 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   ⇧⇧ en capitales. **L'espace vient devant le mot tracé suivant** (ou devant un mot tapé ensuite) :
   une ponctuation tapée reste collée. La barre montre les autres choix : un toucher remplace le mot.
   **⌫** juste après enlève tout le mot tracé (et l'espace mise devant) ; la barre garde les choix.
+- **Élisions** : « d'appoint » se trace d'un geste (d-a-p-p-o-i-n-t, sans passer par la touche '), ou
+  bien on tape « d' » puis on trace « appoint », qui s'y colle sans espace (de même après « qu' »,
+  « jusqu' », « est- »). Mesuré sur les 430 mots à apostrophe des 5 000 plus courants : 94,7 % du
+  premier coup, 99,5 % parmi les trois choix.
 - **Décodeur** (`predict/Gesture.kt`, code maison : la bibliothèque de geste de HeliBoard est celle,
   fermée, de Google) : le tracé est rééchantillonné tous les 0,25 touche ; on parcourt l'arbre des
   dictionnaires en alignant chaque lettre sur un point du tracé (programmation dynamique façon DTW).
