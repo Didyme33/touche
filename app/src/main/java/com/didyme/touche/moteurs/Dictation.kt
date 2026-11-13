@@ -91,7 +91,9 @@ class Recognizers(private val ctx: Context) : Closeable {
  * Une dictée : Silero VAD découpe aux pauses ; pendant la parole, Kroko donne le texte en direct ;
  * à chaque pause, Parakeet relit le segment (majuscules, ponctuation, mots corrigés) et ce texte
  * remplace le direct. Sans Kroko (langues autres que FR/EN/DE/ES), le texte arrive à chaque pause.
- * Toujours depuis le même fil.
+ * Appelée toujours depuis le même fil ; la relecture tourne sur un fil à part, pour que le direct
+ * continue pendant ce temps : le texte « en cours » envoyé au clavier comprend alors les phrases
+ * qui attendent leur relecture, suivies du direct.
  */
 class Dictation(ctx: Context, private val engines: Recognizers, lang: String, private val onPartial: (String) -> Unit, private val onFinal: (String) -> Unit) : Closeable {
     private val vad = Vad(ctx.assets, VadModelConfig(
@@ -103,6 +105,9 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
     ))
     private val live = engines.kroko(lang)
     private var stream: OnlineStream? = live?.createStream()
+    /** Les relectures en cours, dans l'ordre, avec le direct qu'elles remplaceront. */
+    private val reading = ArrayDeque<Pair<java.util.concurrent.Future<String>, String>>()
+    private val reader = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "relecture") }
     private val window = FloatArray(WINDOW)
     private var filled = 0
     private var partial = ""
@@ -119,6 +124,7 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
     val hasLive get() = live != null
 
     fun accept(input: FloatArray) {
+        heardSamples += input.size
         val x = agc.process(input)
         // Parakeet relit le son tel quel ; le gain automatique ne sert qu'à Silero.
         if (length + input.size > utterance.size) utterance = utterance.copyOf(maxOf(utterance.size * 2, length + input.size))
@@ -127,10 +133,9 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
             s.acceptWaveform(input, SAMPLE_RATE)
             val r = live!!
             while (r.isReady(s)) r.decode(s)
-            // Après une remise à zéro, Kroko garde parfois la ponctuation de la phrase d'avant.
-            val text = r.getResult(s).text.trim().trimStart('.', ',', '!', '?', ' ')
+            val text = clean(r.getResult(s).text)
             heard = text.isNotEmpty()
-            if (text != partial) { partial = text; onPartial(text) }
+            if (text != partial) { partial = text; sendPartial() }
         }
         var i = 0
         while (i < x.size) {
@@ -139,8 +144,9 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
             filled += take; i += take
             if (filled == WINDOW) { vad.acceptWaveform(window); filled = 0 }
         }
-        if (stream == null && vad.isSpeechDetected() && partial.isEmpty()) { partial = "…"; onPartial(partial) }
+        if (stream == null && vad.isSpeechDetected() && partial.isEmpty()) { partial = "…"; sendPartial() }
         drain()
+        deliver(wait = false)
         // Long silence sans parole (ni Silero ni Kroko n'entendent rien) : on garde les 5 dernières
         // secondes, Silero repérant parfois le début d'une phrase avec plusieurs secondes de retard.
         if (!vad.isSpeechDetected() && !heard && partial.let { it.isEmpty() || it == "…" } && length > SAMPLE_RATE * 10) {
@@ -151,8 +157,28 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
         if (length > SAMPLE_RATE * 25) closeUtterance()
     }
 
+    /** Le direct sans ponctuation en tête (reste parfois de la phrase d'avant). */
+    private fun clean(t: String) = t.trim().trimStart('.', ',', '!', '?', ' ')
+
     /** Fin de la dictée : le dernier segment est relu. */
-    fun finish() { vad.flush(); while (!vad.empty()) vad.pop(); closeUtterance() }
+    fun finish() { vad.flush(); while (!vad.empty()) vad.pop(); closeUtterance(); deliver(wait = true) }
+
+    /** Le texte en cours : phrases en relecture, puis le direct. */
+    private fun sendPartial() = onPartial((reading.map { it.second } + partial).filter { it.isNotEmpty() }.joinToString(" ").also {
+        if (com.didyme.touche.BuildConfig.DEBUG) android.util.Log.d("Touche", "direct @${"%.1f".format(heardSamples / SAMPLE_RATE.toFloat())} s : $it")
+    })
+    /** Son reçu depuis le début (journal de mise au point : décalage du direct). */
+    private var heardSamples = 0L
+
+    /** Les relectures terminées, dans l'ordre, remplacent leur direct. */
+    private fun deliver(wait: Boolean) {
+        while (reading.isNotEmpty() && (wait || reading.first().first.isDone)) {
+            val (job, _) = reading.removeFirst()
+            val text = try { job.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+            if (text.any { it.isLetterOrDigit() }) onFinal(text)
+            sendPartial()
+        }
+    }
 
     /** Une pause : la phrase est relue en entier. */
     private fun drain() {
@@ -165,16 +191,29 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
         if (length == 0) return
         val audio = utterance.copyOf(length)
         length = 0
-        val t0 = System.nanoTime()
-        val relu = transcribe(audio)
-        val text = choose(relu, partial)
-        android.util.Log.i("Touche", "dictée : ${audio.size / SAMPLE_RATE.toFloat()} s relues → « $relu » en ${(System.nanoTime() - t0) / 1_000_000} ms" + if (text != relu) " ; direct gardé" else "")
-        // Le direct repart de zéro pour la phrase suivante.
-        stream?.let { live!!.reset(it) }
+        // Kroko attend la suite du son pour écrire les derniers mots : la phrase étant finie, il les
+        // écrit tout de suite, en attendant la relecture.
+        stream?.let { s ->
+            s.acceptWaveform(FloatArray(SAMPLE_RATE * 6 / 10), SAMPLE_RATE)
+            s.inputFinished()
+            while (live!!.isReady(s)) live.decode(s)
+            partial = clean(live.getResult(s).text)
+        }
+        val direct = partial
+        // Le direct repart d'un flux neuf : `reset` garde le son pas encore décodé et l'état du
+        // modèle, et Kroko réécrivait alors la fin de la phrase précédente (« un plan un plan »).
+        stream?.let { it.release(); stream = live!!.createStream() }
         partial = ""
         heard = false
         // Une « phrase » sans lettre (« . » sur un silence) n'est pas écrite.
-        if (text.any { it.isLetterOrDigit() }) onFinal(text) else onPartial("")
+        reading.addLast(reader.submit<String> {
+            val t0 = System.nanoTime()
+            val relu = transcribe(audio)
+            choose(relu, direct).also { text ->
+                android.util.Log.i("Touche", "dictée : ${audio.size / SAMPLE_RATE.toFloat()} s relues → « $relu » en ${(System.nanoTime() - t0) / 1_000_000} ms" + if (text != relu) " ; direct gardé" else "")
+            }
+        } to direct.takeIf { it != "…" }.orEmpty())
+        sendPartial()
     }
 
     /**
@@ -205,7 +244,12 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
         } finally { s.release() }
     }
 
-    override fun close() { stream?.release(); stream = null; vad.release() }
+    override fun close() {
+        reader.shutdown()
+        // Une relecture en cours se termine (Parakeet ne s'interrompt pas) avant de libérer.
+        reader.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)
+        stream?.release(); stream = null; vad.release()
+    }
 
     companion object { const val WINDOW = 512 }
 }

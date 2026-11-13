@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.4.1 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
+> État : **v0.4.2 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
 > dans les phases suivantes.
 
 ## Confidentialité
@@ -31,6 +31,9 @@ sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app
   chaque pause, Parakeet v3 relit toute la phrase (ponctuation, majuscules) et la remplace. Si sa
   relecture a nettement moins de mots que le direct, le direct est gardé. Les 7 autres langues
   s'écrivent à chaque pause. Silero repère les pauses ; « ⌫ Mot » efface le dernier mot.
+  La relecture tourne sur son propre fil : le direct de la phrase suivante continue pendant ce
+  temps. Chaque phrase repart d'un flux Kroko neuf (avec `reset`, Kroko réécrivait la fin de la
+  phrase précédente : « un plan un plan »), et Kroko finit ses derniers mots dès la pause.
 - **Démarrage** : le micro s'ouvre au toucher et le son attend les moteurs (rien n'est perdu) ;
   Kroko se charge d'abord, Parakeet ensuite en arrière-plan. Si l'on a dicté dans les 48 h,
   Kroko se prépare dès l'ouverture du clavier (émulateur : 6,5 s → 0,15 s jusqu'à « prête »).
@@ -43,7 +46,7 @@ sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app
 - **Modèles** : manquants, ils se demandent à Réserve (sa feuille s'ouvre) ; Touche rouvre le
   bandeau ou la dictée au retour. Lus par descripteurs prêtés (couche `cpp/reserve_fs.c`).
 - **Processus `:moteurs`** : Bergamot, Kroko, Parakeet et Silero tournent à part
-  (`EngineService`, messages) ; la frappe ne ralentit jamais, la mémoire se libère après 3 min.
+  (`EngineService`, messages) ; la frappe ne ralentit jamais, la mémoire se libère après 10 min.
 
 ## Emoji, presse-papiers, Mes GIF (v0.3)
 
