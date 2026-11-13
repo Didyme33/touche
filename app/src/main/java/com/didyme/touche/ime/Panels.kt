@@ -45,6 +45,7 @@ interface PanelHost {
     fun sendGif(g: MyGif)
     fun manageGifs()
     fun thumbnail(g: MyGif): Bitmap?
+    fun openKlipy()
 }
 
 /** Briques communes : couleurs du thème, police, barre du bas. */
@@ -80,6 +81,21 @@ abstract class Panel(context: Context, protected val theme: KeyboardTheme, prote
             setOnClickListener { onClick() }
             isHapticFeedbackEnabled = true
         }
+
+    /** Les onglets « Mes GIF | Klipy » : deux sources jamais mêlées (règle de Klipy). */
+    protected fun gifTabs(klipy: Boolean) = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        setPadding(dp(6f), dp(6f), dp(6f), 0)
+        listOf("Mes GIF" to false, "Klipy" to true).forEach { (name, isKlipy) ->
+            val on = isKlipy == klipy
+            addView(label(name, 13.5f, on).apply {
+                background = if (on) rounded(theme.accentSoft, 8f) else null
+                setTextColor(if (on) theme.accent else theme.legendMuted)
+                if (!on) setOnClickListener { if (isKlipy) host.openKlipy() else host.openGifs() }
+            }, LayoutParams(0, dp(32f), 1f).apply { marginEnd = dp(4f) })
+        }
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
 
     protected fun bottomBar(vararg keys: View) = LinearLayout(context).apply {
         orientation = HORIZONTAL
@@ -327,6 +343,7 @@ class GifPanel(
     }
 
     init {
+        addView(gifTabs(klipy = false))
         val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(6f), dp(6f), dp(6f), dp(6f)) }
         (listOf<String?>(null) + keywords.take(20)).forEach { k ->
             val chip = label(k ?: "Tous", 13f).apply {

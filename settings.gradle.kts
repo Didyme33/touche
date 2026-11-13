@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Touche"
 include(":app")
+include(":gif")        // Touche GIF : la seule à avoir le réseau, pour Klipy

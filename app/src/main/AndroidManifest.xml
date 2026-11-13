@@ -19,8 +19,17 @@
         android:label="Emprunter les modèles de Réserve"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.didyme.reserve.permission.MODELS" />
+    <!-- Chercher sur Klipy par Touche GIF (même clé). Déclarée aussi ici, au cas où Touche serait
+         installée avant Touche GIF. -->
+    <permission
+        android:name="com.didyme.touchegif.permission.KLIPY"
+        android:label="Chercher des GIF sur Klipy avec Touche GIF"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.didyme.touchegif.permission.KLIPY" />
+
     <queries>
         <package android:name="com.didyme.reserve" />
+        <package android:name="com.didyme.touchegif" />
     </queries>
 
     <application

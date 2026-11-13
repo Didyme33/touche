@@ -122,7 +122,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Panneaux, outils, médias -------------------------------------------------------------
 
-    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, LANGS, DICTATION, REWRITE }
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, KLIPY, LANGS, DICTATION, REWRITE }
     /** Le champ accepte la dictée (texte, pas un mot de passe). */
     private var fieldMic = false
     private var panel = Panel.NONE
@@ -813,7 +813,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val e = bandEditor ?: return
         if (consigne) {
             if (typed.isNotEmpty()) { pendingEdits++; e.beginBatchEdit(); finishWord(correct = true, sep = ""); e.endBatchEdit() }
-            closeConsigne(e.content.trim().takeIf { it.isNotEmpty() })
+            closeConsigne(if (klipyBand) e.content.trim() else e.content.trim().takeIf { it.isNotEmpty() })
             return
         }
         if (typed.isNotEmpty()) { pendingEdits++; e.beginBatchEdit(); finishWord(correct = true, sep = ""); e.endBatchEdit() }
@@ -860,8 +860,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun renderBand() {
         val e = bandEditor ?: return
         if (consigne) {
-            view?.band = KeyboardView.Band("✦ Consigne", "Par exemple : en anglais, ton détendu", e.content, e.cursor, e.composingStart, e.composingEnd,
-                "↵ reformule · ✕ revient", null, null)
+            view?.band = if (klipyBand) KeyboardView.Band("Klipy", "Search KLIPY", e.content, e.cursor, e.composingStart, e.composingEnd,
+                "↵ cherche · ✕ revient", null, null, languages = false)
+            else KeyboardView.Band("✦ Consigne", "Par exemple : en anglais, ton détendu", e.content, e.cursor, e.composingStart, e.composingEnd,
+                "↵ reformule · ✕ revient", null, null, languages = false)
             return
         }
         val note = when {
@@ -1137,6 +1139,110 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         showSuggestions()
     }
 
+    // --- Klipy ----------------------------------------------------------------------------------
+    //
+    // L'onglet Klipy du panneau GIF. Tout passe par l'app Touche GIF (le clavier n'a pas le
+    // réseau) ; la recherche s'écrit dans le bandeau. Résultats dans l'ordre de Klipy.
+
+    private var klipyLast = false
+    private var klipyQuery = ""
+    private var klipyItems: List<com.didyme.touche.gif.KlipyClient.Item> = emptyList()
+    private var klipyNextPage = 1
+    private var klipyHasNext = false
+    private var klipySeq = 0
+    private var klipyPanelRef: KlipyPanel? = null
+    /** Le bandeau sert à écrire une recherche Klipy. */
+    private var klipyBand = false
+
+    private fun klipyPanel(): View {
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        val p = KlipyPanel(this, theme, this, klipyHost, klipyQuery)
+        klipyPanelRef = p
+        val k = com.didyme.touche.gif.KlipyClient
+        if (packageManager.resolveContentProvider(k.AUTHORITY, 0) == null) { p.showNeed(missing = true); return p }
+        if (klipyItems.isNotEmpty()) p.setPage(klipyItems, false, klipyHasNext)
+        else klipyLoad(1)
+        return p
+    }
+
+    private fun klipyLoad(page: Int) {
+        val seq = ++klipySeq
+        val q = klipyQuery
+        com.didyme.touche.gif.KlipyClient.page(this, q, page) { r ->
+            main.post {
+                val p = klipyPanelRef ?: return@post
+                if (seq != klipySeq) return@post
+                when (r.error) {
+                    null -> {
+                        klipyItems = if (page == 1) r.items else klipyItems + r.items
+                        klipyNextPage = page + 1; klipyHasNext = r.hasNext
+                        p.setPage(r.items, append = page > 1, more = r.hasNext)
+                    }
+                    "nokey" -> p.showNeed(missing = false)
+                    "missing" -> p.showNeed(missing = true)
+                    else -> p.showError(r.message ?: "Klipy ne répond pas")
+                }
+            }
+        }
+    }
+
+    private val klipyHost = object : KlipyHost {
+        override fun klipySearch() {
+            val v = view ?: return
+            if (bandEditor != null) return
+            closePanel()
+            klipyBand = true
+            consigne = true
+            bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
+            fieldSuggests = prefs.suggestions; fieldCorrects = false; fieldLearns = false
+            fieldCapsSentences = false
+            selStart = 0; selEnd = 0; pendingEdits = 0
+            resetComposing(); sentenceStart = false; prevWord = null
+            if (klipyQuery.isNotEmpty()) bandEditor?.commitText(klipyQuery, 1)
+            renderBand(); updateAutoCaps(); showSuggestions()
+        }
+
+        override fun klipyMore() { if (klipyHasNext) klipyLoad(klipyNextPage) }
+
+        override fun klipyThumb(item: com.didyme.touche.gif.KlipyClient.Item) =
+            com.didyme.touche.gif.KlipyClient.thumbnail(this@ToucheService, item, (120 * resources.displayMetrics.density).toInt()) {
+                main.post { klipyPanelRef?.refresh() }
+            }
+
+        override fun klipySend(item: com.didyme.touche.gif.KlipyClient.Item) {
+            val ei = currentInputEditorInfo ?: return
+            val types = ei.contentMimeTypes ?: emptyArray()
+            fun accepts(mime: String) = types.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+            val gif = accepts("image/gif")
+            if (!gif && !(accepts("image/webp") && item.webp.isNotEmpty())) { flash("Pas de GIF dans ce champ"); return }
+            panelBack()
+            flash("Envoi du GIF…")
+            val field = ei.fieldId to ei.packageName
+            com.didyme.touche.gif.KlipyClient.fetch(this@ToucheService, item, gif) { file ->
+                main.post {
+                    val now = currentInputEditorInfo
+                    // Le champ a changé entre-temps : on n'envoie rien ailleurs.
+                    if (now == null || (now.fieldId to now.packageName) != field) { file?.delete(); return@post }
+                    if (file == null) { flash("Klipy ne répond pas"); return@post }
+                    val ic = currentInputConnection ?: return@post
+                    val mime = if (file.name.endsWith(".gif")) "image/gif" else "image/webp"
+                    val uri = android.net.Uri.parse("content://$packageName.gifs/${file.name}")
+                    val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(item.title.ifEmpty { "GIF" }, arrayOf(mime)))
+                    if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
+                    val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+                    if (ok) { com.didyme.touche.gif.KlipyClient.sent(this@ToucheService); showSuggestions() } else flash("GIF refusé par l'app")
+                }
+            }
+        }
+
+        override fun klipyOpenApp() {
+            val i = packageManager.getLaunchIntentForPackage(com.didyme.touche.gif.KlipyClient.PACKAGE)
+            if (i == null) { flash("Touche GIF n'est pas installée"); return }
+            closePanel()
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     // --- Scanner ---------------------------------------------------------------------------------
     //
     // Une activité de Touche (photo ou galerie, PaddleOCR) ; le texte choisi revient par [Scanned]
@@ -1208,6 +1314,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.band = null
         resetComposing()
         currentInputEditorInfo?.let { readField(it) }
+        if (klipyBand) {
+            klipyBand = false
+            if (text != null && text != klipyQuery) { klipyQuery = text; klipyItems = emptyList() }
+            openPanel(Panel.KLIPY)
+            return
+        }
         if (text != null) {
             prefs.rewriteRecent = listOf(text) + prefs.rewriteRecent.filter { it != text }
             rwPending = text
@@ -1458,9 +1570,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
         REWRITE(Icons.spark, "Reformuler", false),
-        CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "Mes GIF", false),
+        CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "GIF", true),
         TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false),
-        SCAN(Icons.scan, "Scanner", true), SETTINGS(Icons.settings, "Réglages", false),
+        SCAN(Icons.scan, "Scanner", false), SETTINGS(Icons.settings, "Réglages", false),
     }
     private val TOOLS = Tool.entries
 
@@ -1470,7 +1582,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         when (t) {
             Tool.REWRITE -> openRewrite()
             Tool.CLIPS -> openPanel(Panel.CLIPS)
-            Tool.GIFS -> openPanel(Panel.GIFS)
+            Tool.GIFS -> openPanel(if (klipyLast) Panel.KLIPY else Panel.GIFS)
             Tool.TRANSLATE -> openBand()
             Tool.DICTATE -> openDictation()
             Tool.SCAN -> openScanner()
@@ -1480,7 +1592,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     override fun openEmoji() = openPanel(Panel.EMOJI)
     override fun openEmojiPanel() = openPanel(Panel.EMOJI)
-    override fun openGifs() = openPanel(Panel.GIFS)
+    override fun openGifs() { klipyLast = false; openPanel(Panel.GIFS) }
+    override fun openKlipy() { klipyLast = true; openPanel(Panel.KLIPY) }
 
     private fun openPanel(p: Panel) {
         val box = panelBox ?: return
@@ -1493,6 +1606,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val content: View = when (p) {
             Panel.EMOJI -> EmojiPanel(this, theme, this, Media.emojis(this), { prefs.emojiRecents }, ::toned)
             Panel.CLIPS -> ClipPanel(this, theme, this, Media.clips.list(System.currentTimeMillis()))
+            Panel.KLIPY -> klipyPanel()
             Panel.GIFS -> {
                 val gifs = Media.gifs(this)
                 GifPanel(this, theme, this, gifs.all(), gifs.keywords()) { k -> if (k == null) gifs.all() else gifs.matching(k) }
@@ -1512,6 +1626,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun closePanel() {
         if (panel == Panel.DICTATION) stopDictation()
         if (panel == Panel.REWRITE) { engines.rewriteStop(); rwPanel = null }
+        if (panel == Panel.KLIPY) { klipyPanelRef = null; com.didyme.touche.gif.KlipyClient.clearThumbnails() }
         panelBox?.removeAllViews()
         panel = Panel.NONE
         view?.panelOpen = false

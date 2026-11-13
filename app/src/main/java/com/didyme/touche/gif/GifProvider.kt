@@ -11,7 +11,7 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * Donne à l'app qui reçoit un GIF (Signal, Molly…) le droit de lire ce seul fichier, le temps de
+ * Donne à l'app qui reçoit un GIF (de Mes GIF, ou de Klipy le temps de l'envoi) (Signal, Molly…) le droit de lire ce seul fichier, le temps de
  * l'envoi (permission accordée par `commitContent`). Non exporté : personne d'autre n'y accède.
  */
 class GifProvider : ContentProvider() {
@@ -21,6 +21,11 @@ class GifProvider : ContentProvider() {
     private fun lookup(uri: Uri): Pair<File, String>? {
         val ctx = context ?: return null
         val name = uri.lastPathSegment ?: return null
+        // Un GIF de Klipy en cours d'envoi (effacé ensuite).
+        if (name.startsWith("klipy-")) {
+            val f = java.io.File(KlipyClient.dir(ctx), name).takeIf { it.exists() } ?: return null
+            return f to if (name.endsWith(".gif")) "image/gif" else "image/webp"
+        }
         val gifs = Media.gifs(ctx)
         for (g in gifs.all()) {
             if (g.fileName == name) return gifs.file(g) to g.mime

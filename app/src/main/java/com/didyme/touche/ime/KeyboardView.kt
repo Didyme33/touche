@@ -68,7 +68,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     /** Le bandeau de traduction : la paire (« FR → EN »), le texte tapé, et peut-être un texte copié traduit. */
-    class Band(val pair: String, val hint: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?)
+    /** [languages] : la paire se choisit (▾) et s'inverse (⇄) ; faux pour une consigne ou une recherche. */
+    class Band(val pair: String, val hint: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?, val languages: Boolean = true)
 
     private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, DONE }
 
@@ -448,7 +449,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         stripBoldText.color = theme.accent
         val pairY = top + dp(17f)
         // « ▾ » : la paire de langues se choisit ; pas pour une consigne.
-        val canSwap = !b.pair.startsWith("✦")
+        val canSwap = b.languages
         val pair = if (canSwap) b.pair + "  ▾" else b.pair
         c.drawText(pair, dp(14f), baseline(stripBoldText, pairY), stripBoldText)
         var noteX = dp(14f) + stripBoldText.measureText(pair) + dp(12f)

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Seulement pour Klipy : api.klipy.com et les médias qu'il désigne. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Seules les apps signées avec la même clé (le clavier Touche) peuvent chercher. -->
+    <permission
+        android:name="com.didyme.touchegif.permission.KLIPY"
+        android:label="Chercher des GIF sur Klipy avec Touche GIF"
+        android:protectionLevel="signature" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="Touche GIF"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".KlipyProvider"
+            android:authorities="com.didyme.touchegif.klipy"
+            android:exported="true"
+            android:permission="com.didyme.touchegif.permission.KLIPY" />
+    </application>
+</manifest>

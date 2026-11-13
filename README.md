@@ -3,7 +3,8 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.6.0 (phase 5 : le scanner)**. L'onglet Klipy et l'app Touche GIF arrivent en 0.6.1.
+> État : **v0.6.1 (phase 5 : scanner, puis onglet Klipy avec l'app Touche GIF)**. Ensuite : la
+> saisie gestuelle.
 
 ## Confidentialité
 
@@ -24,7 +25,25 @@ qu'un seul caractère tapé ne quitte le téléphone.
 
 Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://github.com/Didyme33/reserve),
 l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
-sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app à part.
+sur le téléphone. Les GIF de Klipy passent par **Touche GIF** (module `gif/` de ce dépôt), une
+autre app à part, la seule de la famille Touche à avoir le réseau.
+
+## GIF de Klipy et Touche GIF (v0.6.1)
+
+- L'outil **GIF** (ex-« Mes GIF ») a deux onglets, **Mes GIF** et **Klipy**, jamais mêlés. L'onglet
+  Klipy montre les tendances ; « **Search KLIPY** » (texte imposé par Klipy) ouvre le bandeau pour
+  taper la recherche, ↵ la lance. Les résultats gardent l'ordre de Klipy ; la suite se charge en
+  descendant. Un toucher envoie le GIF (« md » en GIF, sinon webp si le champ ne prend que ça).
+- **Touche GIF** (`gif/`, `com.didyme.touchegif`) : la clé Klipy, **collée par vous** (créée sur
+  partner.klipy.com ; mode test : 100 recherches par heure) et vérifiée ; le filtre de contenu
+  (Moyen par défaut) ; ce qui part sur le réseau ; un compteur du jour. Ni historique, ni cache.
+- **Ce qui part** vers api.klipy.com : le mot cherché, `locale=fr`, le filtre, la clé, l'adresse IP.
+  Jamais de `customer_id` (et donc pas de publicité, que Klipy n'envoie qu'avec lui).
+- **Comment** : un fournisseur de Touche GIF réservé aux apps signées avec la même clé (permission
+  `signature`, vérifiée aussi dans `call`). `call("page")` renvoie une page de résultats ;
+  `openFile(media?u=…)` passe un média par un tuyau, lu à l'instant depuis Klipy, et seulement si
+  Klipy vient de renvoyer cette adresse. Le clavier garde le GIF choisi le temps de l'envoi
+  (`cache/klipy`, effacé au bout de 10 minutes), comme l'exigent les conditions de Klipy.
 
 ## Scanner (v0.6)
 
@@ -255,7 +274,8 @@ LETTERS` (et `SETTINGS` dans les listes d'appui long).
 
 ```sh
 ./gradlew testDebugUnitTest      # tests JVM du moteur
-./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
+./gradlew assembleRelease        # app/…/app-release.apk (clavier) et gif/…/gif-release.apk (Touche GIF)
+./gradlew -Ppixel assembleRelease   # arm64 seul, pour le Pixel
 ```
 
 minSdk 29, cible 35, Kotlin 2.4, AGP 8.13. Le release est signé avec la clé de debug, la même que
@@ -270,7 +290,7 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 2. v0.3 emoji, presse-papiers chiffré, Mes GIF
 3. v0.4 Réserve (modèles partagés avec Verbatim), puis traduction et dictée
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
-5. **v0.6** scanner (v0.6.0) ← *ici* ; puis onglet Klipy et app Touche GIF (v0.6.1)
+5. **v0.6** scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1) ← *ici*
 6. v0.7 saisie gestuelle
 
 ## Licences et sources
