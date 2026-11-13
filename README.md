@@ -3,18 +3,20 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.5.1 (phase 4 : reformulation, puis ⇄ dans le bandeau de traduction)**. OCR et GIF Klipy arrivent dans les phases
-> suivantes.
+> État : **v0.6.0 (phase 5 : le scanner)**. L'onglet Klipy et l'app Touche GIF arrivent en 0.6.1.
 
 ## Confidentialité
 
 - **Aucune permission Réseau.** `INTERNET` est retirée du manifeste fusionné (`tools:node="remove"`),
   vérifiée à l'exécution et affichée dans l'app.
-- **Deux moteurs pour seules dépendances** : sherpa-onnx (fichier local, le même que Verbatim) pour
-  la dictée, LiteRT-LM (celui des résumés de Verbatim) pour la reformulation. Ni service Google, ni
-  statistiques d'usage, ni bibliothèque réseau.
+- **Trois moteurs pour seules dépendances** : sherpa-onnx (fichier local, le même que Verbatim) pour
+  la dictée, LiteRT-LM (celui des résumés de Verbatim) pour la reformulation, LiteRT (celui de
+  Glyphe) pour le scanner ; CameraX pour le viseur. Ni service Google, ni statistiques d'usage, ni
+  bibliothèque réseau.
 - **Micro** : lu seulement pendant la dictée (permission demandée au premier usage) ; le son ne
   quitte jamais le téléphone.
+- **Caméra** : seulement dans le scanner (permission demandée au premier usage). La photo reste en
+  mémoire, jamais enregistrée ; la galerie passe par le sélecteur d'Android, sans permission.
 - Les mesures du banc de fluidité restent en mémoire sur le téléphone ; on les copie à la main.
 - Les mots appris sont chiffrés (AES-GCM, clé dans le Keystore Android) et jamais appris dans un
   champ mot de passe ni quand l'app demande la navigation privée
@@ -23,6 +25,24 @@ qu'un seul caractère tapé ne quitte le téléphone.
 Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://github.com/Didyme33/reserve),
 l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
 sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app à part.
+
+## Scanner (v0.6)
+
+- **Scanner**, dans la barre ◆ après Dictée : un viseur plein écran (CameraX), ou une image de la
+  galerie. **PaddleOCR PP-OCRv5** (détection DBNet + reconnaissance latine, 32 langues), le moteur
+  de [Glyphe](https://github.com/Didyme33/glyphe), lit le texte sur le CPU (LiteRT, XNNPack, 4
+  cœurs). Les modèles (12 Mo) sont dans l'APK : Réserve ne télécharge que depuis Hugging Face, où
+  ces conversions ne sont pas publiées.
+- Les mots reconnus sont encadrés : un **toucher** prend ou rend un mot, un **glissé** prend tous
+  ceux d'entre deux mots, **deux doigts** zooment. « Tout » et « Aucun » ; jusqu'à 12 mots, tout est
+  pris d'office.
+- **Insérer** écrit le texte au curseur du champ, au retour dans l'app ; **« ↶ Annuler »** le
+  retire. **Traduire et insérer** passe par Bergamot : un texte français part dans la langue retenue
+  pour l'app, une autre langue revient en français (le modèle manquant se demande à Réserve).
+  **Copier** le met dans le presse-papiers.
+- Code : `scan/` (Paddle, ScanActivity, ScanView ; Geometry, TextLayout, Blocks, DbPostprocess, Ctc
+  repris tels quels de Glyphe). Mesuré sur l'émulateur (CPU de PC, sans accélération) : 31 mots en
+  2,4 s sur une image de 900 × 1200.
 
 ## Reformulation (v0.5)
 
@@ -201,6 +221,8 @@ app/src/main/
     ├── moteurs/   processus :moteurs : EngineService, Translator (Bergamot), Dictation
     │              (Kroko + Parakeet + Silero), Rewriter (Gemma, LiteRT-LM), Lend (emprunt à
     │              Réserve), Engines (côté clavier)
+    ├── scan/      Scanner : Paddle (PaddleOCR, LiteRT), ScanActivity (CameraX, galerie),
+    │              ScanView (choix des mots), mise en page du texte reprise de Glyphe
     ├── predict/   Dictionary (lecture du .dict), Suggest (recherche), UserWords + UserStore
     │              (mots appris, chiffrés), Engine (chargement en arrière-plan)
     ├── bench/Bench.kt   mesures du banc (anneaux de taille fixe, sans allocation)
@@ -247,9 +269,8 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 1. v0.2 prédiction et correction (FR + EN, puis les 11 langues de Verbatim)
 2. v0.3 emoji, presse-papiers chiffré, Mes GIF
 3. v0.4 Réserve (modèles partagés avec Verbatim), puis traduction et dictée
-4. **v0.5** reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens
-   (v0.5.1) ← *ici*
-5. v0.6 OCR, Touche GIF (Klipy)
+4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
+5. **v0.6** scanner (v0.6.0) ← *ici* ; puis onglet Klipy et app Touche GIF (v0.6.1)
 6. v0.7 saisie gestuelle
 
 ## Licences et sources

@@ -92,6 +92,26 @@ object Icons {
 
     val close = Path().apply { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
 
+    /** Scanner : un cadre de visée et deux lignes de texte. */
+    val scan = Path().apply {
+        moveTo(4f, 8f); lineTo(4f, 5.5f); quadTo(4f, 4f, 5.5f, 4f); lineTo(8f, 4f)
+        moveTo(16f, 4f); lineTo(18.5f, 4f); quadTo(20f, 4f, 20f, 5.5f); lineTo(20f, 8f)
+        moveTo(20f, 16f); lineTo(20f, 18.5f); quadTo(20f, 20f, 18.5f, 20f); lineTo(16f, 20f)
+        moveTo(8f, 20f); lineTo(5.5f, 20f); quadTo(4f, 20f, 4f, 18.5f); lineTo(4f, 16f)
+        moveTo(8f, 10f); lineTo(16f, 10f); moveTo(8f, 14f); lineTo(13f, 14f)
+    }
+
+    /** Une image (galerie). */
+    val image = Path().apply {
+        addRoundRect(3.5f, 4.5f, 20.5f, 19.5f, 2.5f, 2.5f, Path.Direction.CW)
+        addCircle(9f, 9.5f, 1.6f, Path.Direction.CW)
+        moveTo(4f, 17f); lineTo(9f, 12f); lineTo(13f, 16f); lineTo(15.5f, 13.5f); lineTo(20f, 18f)
+    }
+
+    val flash = Path().apply { moveTo(13f, 3f); lineTo(5f, 13f); lineTo(11f, 13f); lineTo(10f, 21f); lineTo(18f, 11f); lineTo(12f, 11f); close() }
+
+    val back = Path().apply { moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f) }
+
     /** ⇄ : inverser le sens de la traduction. */
     val swap = Path().apply {
         moveTo(4f, 8f); lineTo(19f, 8f); moveTo(15f, 4f); lineTo(19f, 8f); lineTo(15f, 12f)

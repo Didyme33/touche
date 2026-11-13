@@ -8,6 +8,9 @@
 
     <!-- Dictée : micro lu seulement pendant la dictée (le son ne quitte jamais le téléphone). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Scanner : photo d'un texte, lue sur le téléphone et jamais enregistrée. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Emprunter les modèles de Réserve (apps signées avec la même clé). Déclarée aussi ici,
          au cas où Touche serait installée avant Réserve. -->
@@ -91,6 +94,15 @@
             android:exported="false"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Scanner : photo ou image de la galerie, lue par PaddleOCR. -->
+        <activity
+            android:name=".scan.ScanActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <!-- Moteurs (dictée, traduction) dans leur propre processus : la frappe ne ralentit jamais. -->
         <service

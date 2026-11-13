@@ -12,8 +12,8 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.5.1"
+        versionCode = 19
+        versionName = "0.6.0"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
@@ -44,7 +44,7 @@ android {
         }
     }
 
-    androidResources { noCompress += listOf("onnx") }
+    androidResources { noCompress += listOf("onnx", "tflite") }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -62,12 +62,17 @@ kotlin {
     }
 }
 
-// Deux moteurs : sherpa-onnx (fichier local, le même que Verbatim) pour la dictée, LiteRT-LM (le
-// moteur des résumés de Verbatim) pour la reformulation. Aucune bibliothèque réseau ; Touche n'a pas
+// Trois moteurs : sherpa-onnx (fichier local, le même que Verbatim) pour la dictée, LiteRT-LM (le
+// moteur des résumés de Verbatim) pour la reformulation, LiteRT pour le scanner. Aucune bibliothèque réseau ; Touche n'a pas
 // la permission Réseau.
 dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    // Scanner : PaddleOCR de Glyphe (LiteRT), viseur CameraX.
+    implementation("com.google.ai.edge.litert:litert:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
     // Le moteur (`keyboard/`) est du Kotlin pur : il se teste sur la JVM, sans émulateur.
     testImplementation(libs.junit)
 }

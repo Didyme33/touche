@@ -262,6 +262,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             afterFrame { openRewrite() }
         }
         if (!restarting) rwUndo = null
+        // Retour du scanner : le texte choisi s'écrit au curseur.
+        com.didyme.touche.scan.Scanned.take(info.packageName)?.let { p -> afterFrame { writeScanned(p) } }
     }
 
     /** Ce que le champ accepte : suggestions, correction, apprentissage. */
@@ -1135,6 +1137,53 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         showSuggestions()
     }
 
+    // --- Scanner ---------------------------------------------------------------------------------
+    //
+    // Une activité de Touche (photo ou galerie, PaddleOCR) ; le texte choisi revient par [Scanned]
+    // et s'écrit au curseur à la réouverture du clavier, traduit si on l'a demandé.
+
+    private var scanSeq = -1
+
+    private fun openScanner() {
+        if (typed.isNotEmpty()) { currentInputConnection?.finishComposingText(); resetComposing() }
+        startActivity(Intent(this, com.didyme.touche.scan.ScanActivity::class.java)
+            .putExtra(com.didyme.touche.scan.ScanActivity.EXTRA_APP, currentInputEditorInfo?.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun writeScanned(p: com.didyme.touche.scan.Scanned.Pending) {
+        if (!p.translate) { insertScanned(p.text); return }
+        // Du français part dans la langue retenue pour l'app ; une autre langue revient en français.
+        val foreign = (prefs.translateTo[currentInputEditorInfo?.packageName ?: ""] ?: "en").removePrefix("<")
+        val (src, tgt) = if (looksFrench(p.text)) "fr" to foreign else foreign to "fr"
+        val missing = translationMissing(src, tgt)
+        if (missing.isNotEmpty()) {
+            // Le modèle manque : Réserve le propose, puis on revient écrire la traduction.
+            if (requestModels(missing, "Pour traduire le texte scanné")) com.didyme.touche.scan.Scanned.put(p.text, true, p.app)
+            else insertScanned(p.text)
+            return
+        }
+        scanSeq = ++bandSeq + 200_000
+        engines.translate(scanSeq, p.text, src, tgt)
+    }
+
+    /** Écrit [text] au curseur (à la place de la sélection) ; « Annuler » le retire ensuite. */
+    private fun insertScanned(text: String) {
+        val ic = currentInputConnection ?: return
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        val original = ic.getSelectedText(0)?.toString() ?: ""
+        val before = if (original.isEmpty()) ic.getTextBeforeCursor(1, 0)?.toString() ?: "" else ""
+        val out = (if (before.isNotEmpty() && !before.last().isWhitespace()) " " else "") + text
+        val start = minOf(selStart, selEnd).coerceAtLeast(0)
+        ic.commitText(out, 1)
+        ic.endBatchEdit()
+        rwUndo = RwUndo(start, out, original)
+        resetComposing()
+        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
+    }
+
     /** Le bandeau, pour écrire une consigne libre (suggestions et correction comme d'habitude). */
     private fun openConsigne() {
         val v = view ?: return
@@ -1347,6 +1396,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private val engineListener = object : com.didyme.touche.moteurs.Engines.Listener {
         override fun onTranslated(seq: Int, text: String) {
             if (seq == cardSeq) { cardText = text.takeIf { it.isNotBlank() }; renderBand(); return }
+            if (seq == scanSeq) { scanSeq = -1; if (text.isNotBlank()) insertScanned(text); return }
             onBandTranslation(seq, text)
         }
         override fun onMissing(ids: List<String>) {
@@ -1407,9 +1457,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
-        REWRITE(Icons.spark, "Reformuler", true),
+        REWRITE(Icons.spark, "Reformuler", false),
         CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "Mes GIF", false),
-        TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false), SETTINGS(Icons.settings, "Réglages", false),
+        TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false),
+        SCAN(Icons.scan, "Scanner", true), SETTINGS(Icons.settings, "Réglages", false),
     }
     private val TOOLS = Tool.entries
 
@@ -1422,6 +1473,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             Tool.GIFS -> openPanel(Panel.GIFS)
             Tool.TRANSLATE -> openBand()
             Tool.DICTATE -> openDictation()
+            Tool.SCAN -> openScanner()
             Tool.SETTINGS -> openSettings()
         }
     }
