@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.4.3 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
+> État : **v0.4.4 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
 > dans les phases suivantes.
 
 ## Confidentialité
@@ -43,6 +43,11 @@ sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app
   après 10 min. Coût mesuré : ≈ 120 Mo (`:moteurs` 223 Mo avec Kroko, 108 Mo sans). Kroko est
   lent à ouvrir malgré ses 70 Mo : 10 355 nœuds ONNX, 2,4 s rien que pour créer la session, même
   sur PC (pré-optimiser le graphe ne gagnerait que 40 %).
+- **Réserve arrêtée par Android** : un fichier ouvert chez Réserve par `openFileDescriptor` gardait
+  un lien *stable* avec elle ; Android tuait alors `:moteurs` (et Kroko) chaque fois qu'il
+  arrêtait Réserve en arrière-plan. `ReserveFs.open` passe désormais par un client *instable* :
+  `:moteurs` survit (émulateur : dictée suivante prête en 110 ms au lieu de 6 s). Une préparation
+  de plus d'1 s s'affiche sous le micro (« préparée en 2,9 s »).
 - **Écrire dans une autre langue** : on tape en français dans un bandeau (suggestions et correction
   comme d'habitude : c'est un petit éditeur interne, `BandEditor`) ; le champ de l'app montre la
   traduction Bergamot au fil de la frappe, ↵ ou ✕ la valide. Les 11 langues de Verbatim, choisies

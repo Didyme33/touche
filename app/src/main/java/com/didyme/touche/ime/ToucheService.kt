@@ -1102,8 +1102,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val p = dictPanel ?: return
             dictLive = live
             p.setLanguage(prefs.dictationLang, langName(prefs.dictationLang), live)
-            p.showMic(true, "J'écoute · touchez pour arrêter")
-            android.util.Log.i("Touche", "dictée : micro → prête en ${SystemClock.elapsedRealtime() - dictStart} ms")
+            val ms = SystemClock.elapsedRealtime() - dictStart
+            // Une préparation longue est affichée : c'est l'information utile pour l'améliorer.
+            p.showMic(true, if (ms < 1000) "J'écoute · touchez pour arrêter" else "J'écoute · préparée en ${"%.1f".format(ms / 1000f)} s · touchez pour arrêter")
+            android.util.Log.i("Touche", "dictée : micro → prête en $ms ms")
             record()
         }
         override fun onPartial(text: String) { if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }
