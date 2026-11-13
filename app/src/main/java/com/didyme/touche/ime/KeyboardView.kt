@@ -63,6 +63,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun openDictation()
         /** Bandeau de traduction : la paire de langues, ou ✕. */
         fun bandLanguages()
+        fun swapBand()
         fun closeBand()
     }
 
@@ -142,6 +143,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     var onKeysArea: ((Int, Int) -> Unit)? = null
     private var lastArea = 0L
     private var stripPressed = -1
+    /** La pastille ⇄ du bandeau (x), mesurée au dessin ; -1 sans pastille. */
+    private var swapLeft = -1f
+    private var swapRight = -1f
     private var stripPtrId = -1
     private var bottomInset = 0
 
@@ -444,11 +448,24 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         stripBoldText.color = theme.accent
         val pairY = top + dp(17f)
         // « ▾ » : la paire de langues se choisit ; pas pour une consigne.
-        val pair = if (b.pair.startsWith("✦")) b.pair else b.pair + "  ▾"
+        val canSwap = !b.pair.startsWith("✦")
+        val pair = if (canSwap) b.pair + "  ▾" else b.pair
         c.drawText(pair, dp(14f), baseline(stripBoldText, pairY), stripBoldText)
+        var noteX = dp(14f) + stripBoldText.measureText(pair) + dp(12f)
+        // ⇄ : inverser le sens, dans une pastille.
+        if (canSwap) {
+            swapLeft = noteX - dp(4f); swapRight = swapLeft + dp(40f)
+            keyPaint.color = if (stripPressed == BAND_SWAP) theme.keyPressed else theme.key
+            rect.set(swapLeft, pairY - dp(12f), swapRight, pairY + dp(12f))
+            c.drawRoundRect(rect, dp(12f), dp(12f), keyPaint)
+            val s = dp(18f) / 24f
+            iconStroke.color = theme.accent
+            c.save(); c.translate((swapLeft + swapRight) / 2 - 12f * s, pairY - 12f * s); c.scale(s, s); c.drawPath(Icons.swap, iconStroke); c.restore()
+            noteX = swapRight + dp(10f)
+        } else { swapLeft = -1f; swapRight = -1f }
         b.note?.let {
             stripText.textAlign = Paint.Align.LEFT; stripText.textSize = 11f * scaled; stripText.color = theme.legendMuted
-            c.drawText(it, dp(14f) + stripBoldText.measureText(pair) + dp(12f), baseline(stripText, pairY), stripText)
+            c.drawText(it, noteX, baseline(stripText, pairY), stripText)
             stripText.textAlign = Paint.Align.CENTER
         }
         stripBoldText.textAlign = Paint.Align.CENTER
@@ -699,7 +716,13 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             // Bandeau de traduction : la paire de langues ou ✕.
             if (y < -stripH && band != null && y >= -stripH - bandH && y < -stripH - bandH + dp(32f)) {
                 stripPtrId = id
-                stripPressed = when { x > width - dp(48f) -> BAND_CLOSE; x < width * 0.6f -> BAND_PAIR; else -> -1 }
+                stripPressed = when {
+                    x > width - dp(48f) -> BAND_CLOSE
+                    x >= swapLeft - dp(6f) && x <= swapRight + dp(6f) -> BAND_SWAP
+                    x < swapLeft - dp(6f) || (swapLeft < 0f && x < width * 0.6f) -> BAND_PAIR
+                    else -> -1
+                }
+                if (stripPressed == BAND_SWAP) { feedback(KeyType.CHAR); invalidate() }
                 return
             }
             // Barre de suggestions (y < 0 : au-dessus des touches).
@@ -747,7 +770,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private fun move(id: Int, x: Float, y: Float) {
         if (id == stripPtrId) {
-            if (stripPressed == BAND_PAIR || stripPressed == BAND_CLOSE) return
+            if (stripPressed == BAND_PAIR || stripPressed == BAND_CLOSE || stripPressed == BAND_SWAP) return
             val s = if (y < 0f && y >= -stripH) (if (search != null) searchHit(x) else slotAt(x)) else -1
             if (s != stripPressed) { stripPressed = -1; removeCallbacks(stripLongPress); invalidate() }
             return
@@ -819,6 +842,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 s == SLOT_MIC -> host.openDictation()
                 s == BAND_PAIR -> host.bandLanguages()
                 s == BAND_CLOSE -> host.closeBand()
+                s == BAND_SWAP -> host.swapBand()
                 s >= 200 -> host.pickTool(s - 200)
                 s >= 100 -> host.pickSearchResult(s - 100)
                 s >= 0 -> host.pickSuggestion(s)
@@ -950,6 +974,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         const val SLOT_MIC = 4
         const val BAND_PAIR = 5
         const val BAND_CLOSE = 6
+        const val BAND_SWAP = 7
         const val STRIP_LONG_PRESS_MS = 500L
         const val LONG_PRESS_MS = 300L
         const val REPEAT_START_MS = 400L

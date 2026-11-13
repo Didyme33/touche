@@ -743,9 +743,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var bandEditor: BandEditor? = null
     /** Réserve a été ouverte depuis le bandeau : il se rouvre au retour dans le champ. */
     private var resumeBand = false
-    /** Langue tapée dans le bandeau, et langue vers laquelle on traduit (retenue par app). */
-    private val bandSrc = "fr"
-    private var bandTgt = "en"
+    /**
+     * L'autre langue que le français, et le sens (⇄) : retenus par app. D'ordinaire on écrit en
+     * français ; inversé, on écrit dans l'autre langue et le champ reçoit du français.
+     */
+    private var bandForeign = "en"
+    private var bandReversed = false
+    private val bandSrc get() = if (bandReversed) bandForeign else "fr"
+    private val bandTgt get() = if (bandReversed) "fr" else bandForeign
     private var bandSeq = 0
     private var bandShown = ""
     private var bandMissing: List<String> = emptyList()
@@ -768,7 +773,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val v = view ?: return
         if (bandEditor != null) return
         if (typed.isNotEmpty()) { currentInputConnection?.finishComposingText(); resetComposing() }
-        bandTgt = prefs.translateTo[currentInputEditorInfo?.packageName ?: ""] ?: "en"
+        val kept = prefs.translateTo[currentInputEditorInfo?.packageName ?: ""] ?: "en"
+        bandReversed = kept.startsWith("<"); bandForeign = kept.removePrefix("<")
         bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
         bandMissing = translationMissing(bandSrc, bandTgt)
         // La frappe du bandeau suggère et corrige toujours, quel que soit le champ de l'app.
@@ -872,6 +878,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** Un texte copié récemment, sans doute dans la langue de l'interlocuteur : traduit pour vous seul. */
     private fun offerCopiedText() {
+        if (bandReversed) return
         val c = Media.clips.recent(System.currentTimeMillis(), 5 * 60_000L) ?: return
         val text = c.text.trim()
         if (text.isEmpty() || text.length > 1000 || looksFrench(text) || translationMissing(bandTgt, bandSrc).isNotEmpty()) return
@@ -888,6 +895,25 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun bandLanguages() { if (consigne) return; langMode = LangMode.TRANSLATE; openPanel(Panel.LANGS) }
+
+    /** ⇄ : on écrit dans l'autre langue. Le texte déjà tapé est retraduit dans le nouveau sens. */
+    override fun swapBand() {
+        if (consigne || bandEditor == null) return
+        bandReversed = !bandReversed
+        keepBandLanguages()
+        bandMissing = translationMissing(bandSrc, bandTgt)
+        if (bandMissing.isNotEmpty() && requestModels(bandMissing, "Pour traduire ${pairName()} en écrivant")) resumeBand = true
+        cardText = null
+        offerCopiedText()
+        renderBand()
+        bandTranslate.run()
+    }
+
+    private fun keepBandLanguages() {
+        currentInputEditorInfo?.packageName?.let { pkg -> prefs.translateTo = prefs.translateTo + (pkg to (if (bandReversed) "<" else "") + bandForeign) }
+    }
+
+    private fun pairName() = "du ${langName(bandSrc).lowercase()} vers le ${langName(bandTgt).lowercase()}"
 
     // --- Langues et modèles (Réserve) ------------------------------------------------------------
 
@@ -919,11 +945,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val theme = KeyboardTheme.resolve(this, prefs.theme)
         val inst = installed()
         return if (langMode == LangMode.TRANSLATE) {
-            val items = LANGS.filter { it != bandSrc }.map { c ->
-                val miss = com.didyme.touche.moteurs.Catalog.translation(catalog(), bandSrc, c).filterNot { it in inst }
-                LangItem(c, langName(c), if (miss.isEmpty()) "prêt" else mo(sizeOf(miss)), c == bandTgt)
+            val items = LANGS.filter { it != "fr" }.map { c ->
+                val pair = if (bandReversed) c to "fr" else "fr" to c
+                val miss = com.didyme.touche.moteurs.Catalog.translation(catalog(), pair.first, pair.second).filterNot { it in inst }
+                LangItem(c, langName(c), if (miss.isEmpty()) "prêt" else mo(sizeOf(miss)), c == bandForeign)
             }
-            LangPanel(this, theme, this, "Traduire en", "depuis le ${langName(bandSrc).lowercase()}", items, "Retenu pour cette app") { c -> pickTranslation(c) }
+            if (bandReversed) LangPanel(this, theme, this, "Écrire en", "traduit en français", items, "Retenu pour cette app") { c -> pickTranslation(c) }
+            else LangPanel(this, theme, this, "Traduire en", "depuis le français", items, "Retenu pour cette app") { c -> pickTranslation(c) }
         } else {
             val items = LANGS.map { c ->
                 val miss = com.didyme.touche.moteurs.Catalog.dictation(catalog(), c).filterNot { it in inst }
@@ -935,10 +963,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun pickTranslation(c: String) {
-        bandTgt = c
-        currentInputEditorInfo?.packageName?.let { pkg -> prefs.translateTo = prefs.translateTo + (pkg to c) }
-        bandMissing = translationMissing(bandSrc, c)
-        if (bandMissing.isNotEmpty() && requestModels(bandMissing, "Pour traduire en ${langName(c).lowercase()} en écrivant")) resumeBand = true
+        bandForeign = c
+        keepBandLanguages()
+        bandMissing = translationMissing(bandSrc, bandTgt)
+        if (bandMissing.isNotEmpty() && requestModels(bandMissing, "Pour traduire ${pairName()} en écrivant")) resumeBand = true
         cardText = null
         panelBack()
         offerCopiedText()

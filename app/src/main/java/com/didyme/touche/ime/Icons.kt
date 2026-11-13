@@ -92,6 +92,12 @@ object Icons {
 
     val close = Path().apply { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
 
+    /** ⇄ : inverser le sens de la traduction. */
+    val swap = Path().apply {
+        moveTo(4f, 8f); lineTo(19f, 8f); moveTo(15f, 4f); lineTo(19f, 8f); lineTo(15f, 12f)
+        moveTo(20f, 16f); lineTo(5f, 16f); moveTo(9f, 12f); lineTo(5f, 16f); lineTo(9f, 20f)
+    }
+
     /** Le losange de la barre d'outils. */
     val diamond = Path().apply {
         moveTo(12f, 4f); lineTo(20f, 12f); lineTo(12f, 20f); lineTo(4f, 12f); close()

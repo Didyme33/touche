@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.5.0 (phase 4 : reformulation)**. OCR et GIF Klipy arrivent dans les phases
+> État : **v0.5.1 (phase 4 : reformulation, puis ⇄ dans le bandeau de traduction)**. OCR et GIF Klipy arrivent dans les phases
 > suivantes.
 
 ## Confidentialité
@@ -78,6 +78,9 @@ sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app
   traduction Bergamot au fil de la frappe, ↵ ou ✕ la valide. Les 11 langues de Verbatim, choisies
   et retenues par app. Un texte copié dans une autre langue est traduit en français dans le
   bandeau, pour soi seul.
+- **⇄ (v0.5.1)** inverse le sens : on écrit dans l'autre langue, le champ reçoit du français. Le
+  texte déjà tapé est retraduit ; le sens est retenu par app, avec la langue. Le modèle du sens
+  inverse se demande à Réserve s'il manque.
 - **Modèles** : manquants, ils se demandent à Réserve (sa feuille s'ouvre) ; Touche rouvre le
   bandeau ou la dictée au retour. Lus par descripteurs prêtés (couche `cpp/reserve_fs.c`).
 - **Processus `:moteurs`** : Bergamot, Kroko, Parakeet et Silero tournent à part
@@ -244,8 +247,8 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 1. v0.2 prédiction et correction (FR + EN, puis les 11 langues de Verbatim)
 2. v0.3 emoji, presse-papiers chiffré, Mes GIF
 3. v0.4 Réserve (modèles partagés avec Verbatim), puis traduction et dictée
-4. **v0.5** reformulation (Gemma 4 E2B, LiteRT-LM) ← *ici* ; ensuite ⇄ pour traduire dans
-   l'autre sens (demandé, pas urgent)
+4. **v0.5** reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens
+   (v0.5.1) ← *ici*
 5. v0.6 OCR, Touche GIF (Klipy)
 6. v0.7 saisie gestuelle
 
