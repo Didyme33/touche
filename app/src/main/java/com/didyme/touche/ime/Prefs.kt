@@ -39,6 +39,25 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DOUBLE_SPACE, true)
         set(v) = sp.edit().putBoolean(KEY_DOUBLE_SPACE, v).apply()
 
+    /** Saisie gestuelle : glisser sur les lettres écrit un mot. */
+    var gestures: Boolean
+        get() = sp.getBoolean(KEY_GESTURES, true)
+        set(v) = sp.edit().putBoolean(KEY_GESTURES, v).apply()
+
+    var gestureTrace: Boolean
+        get() = sp.getBoolean(KEY_GESTURE_TRACE, true)
+        set(v) = sp.edit().putBoolean(KEY_GESTURE_TRACE, v).apply()
+
+    /** Le mot deviné, au-dessus du doigt, pendant le geste. */
+    var gesturePreview: Boolean
+        get() = sp.getBoolean(KEY_GESTURE_PREVIEW, true)
+        set(v) = sp.edit().putBoolean(KEY_GESTURE_PREVIEW, v).apply()
+
+    /** ⌫ juste après un geste enlève tout le mot tracé. */
+    var gestureDeleteWord: Boolean
+        get() = sp.getBoolean(KEY_GESTURE_DELETE, true)
+        set(v) = sp.edit().putBoolean(KEY_GESTURE_DELETE, v).apply()
+
     var clipHistory: Boolean
         get() = sp.getBoolean(KEY_CLIP_HISTORY, true)
         set(v) = sp.edit().putBoolean(KEY_CLIP_HISTORY, v).apply()
@@ -122,6 +141,10 @@ class Prefs(context: Context) {
         const val KEY_LEARN = "learn"
         const val KEY_DOUBLE_SPACE = "double_space"
         const val KEY_CLIP_HISTORY = "clip_history"
+        const val KEY_GESTURES = "gestures"
+        const val KEY_GESTURE_TRACE = "gesture_trace"
+        const val KEY_GESTURE_PREVIEW = "gesture_preview"
+        const val KEY_GESTURE_DELETE = "gesture_delete"
         const val KEY_GIF_COLON = "gif_colon"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
         const val KEY_EMOJI_TONES = "emoji_tones"

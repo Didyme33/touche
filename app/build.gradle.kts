@@ -12,8 +12,8 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.6.1"
+        versionCode = 21
+        versionName = "0.7.0"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }

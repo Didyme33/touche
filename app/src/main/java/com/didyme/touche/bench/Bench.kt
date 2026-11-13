@@ -48,6 +48,13 @@ object Bench {
     val suggest = Samples()
     /** Temps des actions du clavier sur le fil principal (lettre, espace, effacement, choix). */
     val action = Samples()
+    /** Saisie gestuelle : du lever du doigt au mot écrit. */
+    val gesture = Samples()
+    /** Saisie gestuelle : le calcul seul (fil des suggestions). */
+    val gestureDecode = Samples()
+    /** Mots tracés, et ceux changés ensuite (autre choix de la barre, ou ⌫). */
+    @Volatile var gestures = 0
+    @Volatile var gesturesChanged = 0
 
     /**
      * Les 20 dernières corrections automatiques (« tapé → mis », et si ⌫ l'a annulée), pour
@@ -123,6 +130,7 @@ object Bench {
     fun clear() {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
         dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
+        gesture.clear(); gestureDecode.clear(); gestures = 0; gesturesChanged = 0
         synchronized(this) { corrections.clear() }
         jankyFrames = 0; vsync.clear()
         frameDraw.clear(); frameGpu.clear()

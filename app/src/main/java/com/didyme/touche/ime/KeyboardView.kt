@@ -21,6 +21,7 @@ import com.didyme.touche.keyboard.LayoutSpec
 import com.didyme.touche.keyboard.Metrics
 import com.didyme.touche.keyboard.PopupItem
 import com.didyme.touche.keyboard.Shift
+import com.didyme.touche.predict.GesturePath
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -65,18 +66,28 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun bandLanguages()
         fun swapBand()
         fun closeBand()
+        /** Saisie gestuelle possible ici (champ de texte qui n'est pas un mot de passe). */
+        val gesturesAllowed: Boolean
+        /** Un geste commence (le doigt a parcouru une touche). */
+        fun gestureStart()
+        /** Le tracé avance (le service décide quand calculer l'aperçu). */
+        fun gestureMove(path: GesturePath)
+        /** Le doigt s'est levé : [path] est une copie, à lui. */
+        fun gestureEnd(path: GesturePath)
+        fun gestureCancel()
     }
 
     /** Le bandeau de traduction : la paire (« FR → EN »), le texte tapé, et peut-être un texte copié traduit. */
     /** [languages] : la paire se choisit (▾) et s'inverse (⇄) ; faux pour une consigne ou une recherche. */
     class Band(val pair: String, val hint: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?, val languages: Boolean = true)
 
-    private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, DONE }
+    private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, GESTURE, DONE }
 
     private class Ptr {
         var id = -1
         var key = -1
         var downX = 0f
+        var downY = 0f
         var x = 0f
         var y = 0f
         var mode = Mode.IDLE
@@ -90,6 +101,20 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var vibrate = true
     private var sound = false
     private var showPreview = true
+
+    /** Saisie gestuelle : permise, tracé dessiné. */
+    private var gestures = true
+    private var showTrace = true
+
+    /** Le mot deviné pendant le geste, montré au-dessus du doigt ; null : rien. */
+    var gestureWord: String? = null
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** Le tracé du geste en cours, ou du dernier, qui s'efface. */
+    private val path = GesturePath()
+    private var gesturePtr: Ptr? = null
+    /** Le doigt s'est levé à ce moment : le tracé s'efface ; 0 = pas d'effacement en cours. */
+    private var fadeFrom = 0L
 
     var enterIcon: Path = Icons.enter
         set(v) { field = v; invalidate() }
@@ -238,6 +263,11 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         invalidate()
     }
 
+    fun configureGestures(enabled: Boolean, trace: Boolean) {
+        gestures = enabled
+        showTrace = trace
+    }
+
     fun setLayout(spec: LayoutSpec, letters: Boolean) {
         if (spec === layout) return
         cancelAll()
@@ -305,6 +335,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         if (panelOpen) return
         val top = keysTop
         for (i in g.keys.indices) drawKey(c, g, i, top)
+        drawTrace(c, top)
+        drawGestureWord(c)
         drawPreview(c, g, top)
         drawPopup(c, g, top)
     }
@@ -548,7 +580,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     private fun isPressed(i: Int): Boolean {
-        for (p in ptrs) if (p.id != -1 && p.key == i && p.mode != Mode.DONE && p.mode != Mode.POPUP) return true
+        for (p in ptrs) if (p.id != -1 && p.key == i && p.mode != Mode.DONE && p.mode != Mode.POPUP && p.mode != Mode.GESTURE) return true
         return false
     }
 
@@ -628,6 +660,60 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         c.restore()
     }
 
+    private val tracePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val tracePath = Path()
+    private val gestureText = textPaint(16f, 700)
+
+    /** Le tracé : plus fin et plus pâle vers le départ ; après le lever, il s'efface en [TRACE_FADE_MS]. */
+    private fun drawTrace(c: Canvas, top: Float) {
+        val n = path.size
+        if (!showTrace || n < 2) return
+        var fade = 1f
+        if (gesturePtr == null) {
+            if (fadeFrom == 0L) return
+            fade = 1f - (android.os.SystemClock.uptimeMillis() - fadeFrom) / TRACE_FADE_MS.toFloat()
+            if (fade <= 0f) { fadeFrom = 0L; path.clear(); return }
+            postInvalidateOnAnimation()
+        }
+        val xs = path.xs; val ys = path.ys
+        val color = theme.accent and 0xFFFFFF
+        // Quelques tronçons seulement (un chemin chacun), du plus ancien, fin et pâle, au plus récent.
+        val parts = TRACE_PARTS
+        for (k in 0 until parts) {
+            val from = (n - 1) * k / parts
+            val to = (n - 1) * (k + 1) / parts
+            if (to <= from) continue
+            val f = (k + 1) / parts.toFloat()
+            tracePath.rewind()
+            tracePath.moveTo(xs[from], ys[from] + top)
+            for (i in from + 1..to) tracePath.lineTo(xs[i], ys[i] + top)
+            tracePaint.strokeWidth = dp(2f + 3.5f * f)
+            tracePaint.color = color or ((255 * fade * (0.12f + 0.88f * f)).toInt() shl 24)
+            c.drawPath(tracePath, tracePaint)
+        }
+    }
+
+    /** Le mot deviné, dans une pastille au-dessus de la barre, à l'aplomb du doigt. */
+    private fun drawGestureWord(c: Canvas) {
+        val w = gestureWord ?: return
+        val p = gesturePtr ?: return
+        val tw = gestureText.measureText(w) + dp(26f)
+        val h = dp(30f)
+        val bottom = headroom - dp(3f)
+        if (bottom - h < 0f) return
+        var left = p.x - tw / 2
+        left = left.coerceIn(dp(4f), width - tw - dp(4f))
+        rect.set(left, bottom - h, left + tw, bottom)
+        bubblePaint.color = theme.accent
+        bubblePaint.setShadowLayer(dp(8f), 0f, dp(3f), 0x59000000)
+        c.drawRoundRect(rect, h / 2, h / 2, bubblePaint)
+        bubblePaint.clearShadowLayer()
+        gestureText.color = theme.accentInk
+        c.drawText(w, rect.centerX(), baseline(gestureText, rect.centerY()), gestureText)
+    }
+
     private fun bubbleColor() = if (theme === KeyboardTheme.DARK) theme.keyMod else theme.key
 
     private fun drawPreview(c: Canvas, g: Geometry, top: Float) {
@@ -696,7 +782,13 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 if (Build.VERSION.SDK_INT >= 33) Choreographer.getInstance().postVsyncCallback(vsyncProbe as Choreographer.VsyncCallback)
                 down(e.getPointerId(i), e.getX(i), e.getY(i) - off)
             }
-            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i) - off)
+            MotionEvent.ACTION_MOVE -> {
+                // Les points intermédiaires comptent pour le tracé d'un geste.
+                if (gesturePtr != null) for (h in 0 until e.historySize) for (i in 0 until e.pointerCount) {
+                    if (e.getPointerId(i) == gesturePtr?.id) gestureMove(e.getHistoricalX(i, h), e.getHistoricalY(i, h) - off)
+                }
+                for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i) - off)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> up(e.getPointerId(e.actionIndex))
             MotionEvent.ACTION_CANCEL -> cancelAll()
         }
@@ -738,6 +830,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             return
         }
         if (panelOpen) return
+        // Un deuxième doigt pendant un geste : le geste est annulé, ce doigt ne tape rien.
+        gesturePtr?.let { gp -> gp.mode = Mode.DONE; endGesture(); host.gestureCancel(); return }
         val k = g.hit(x, y)
         if (k < 0) return
         // Frappe roulée : un nouveau doigt valide les lettres encore tenues, dans l'ordre.
@@ -748,7 +842,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             }
         }
         val p = ptrs.firstOrNull { it.id == -1 } ?: return
-        p.id = id; p.key = k; p.downX = x; p.x = x; p.y = y; p.mode = Mode.PRESS; p.steps = 0; p.repeated = false
+        p.id = id; p.key = k; p.downX = x; p.downY = y; p.x = x; p.y = y; p.mode = Mode.PRESS; p.steps = 0; p.repeated = false
         val type = g.keys[k].spec.type
         feedback(type)
         removeCallbacks(longPress)
@@ -794,6 +888,12 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                     removeCallbacks(repeat)
                 }
                 KeyType.CHAR -> {
+                    // Une touche entière parcourue, un seul doigt : c'est un geste.
+                    if (gestures && lettersLayout && host.gesturesAllowed && soleFinger(p) &&
+                        kotlin.math.hypot(x - p.downX, y - p.downY) >= g.keys[p.key].width * GESTURE_START) {
+                        startGesture(p, x, y)
+                        return
+                    }
                     // Le doigt glisse sur une autre lettre avant de se lever : c'est elle qui compte.
                     val k = g.hit(x, y)
                     if (k >= 0 && k != p.key && typeOf(k) == KeyType.CHAR) {
@@ -821,6 +921,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                     tick()
                 }
             }
+            Mode.GESTURE -> gestureMove(x, y)
             Mode.POPUP -> {
                 val n = popupItems(p.key).size
                 val sel = ((x - popupRect.left - dp(4f)) / popupItemW).toInt().coerceIn(0, n - 1)
@@ -871,11 +972,45 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 popupPtr = null
             }
             Mode.DELETE_SELECT -> host.deleteSelectedWords(p.steps)
+            Mode.GESTURE -> { val copy = path.copy(); endGesture(); host.gestureEnd(copy) }
             else -> {}
         }
         if (type == KeyType.SHIFT) host.shiftUp()
         p.id = -1
         p.mode = Mode.IDLE
+        invalidate()
+    }
+
+    private fun soleFinger(p: Ptr): Boolean {
+        for (q in ptrs) if (q !== p && q.id != -1 && q.mode != Mode.DONE) return false
+        return true
+    }
+
+    private fun startGesture(p: Ptr, x: Float, y: Float) {
+        p.mode = Mode.GESTURE
+        gesturePtr = p
+        removeCallbacks(longPress)
+        longPressPtr = null
+        fadeFrom = 0L
+        path.clear()
+        path.add(p.downX, p.downY)
+        host.gestureStart()
+        gestureMove(x, y)
+    }
+
+    private fun gestureMove(x: Float, y: Float) {
+        val p = gesturePtr ?: return
+        p.x = x; p.y = y
+        path.add(x, y)
+        host.gestureMove(path)
+        invalidate()
+    }
+
+    /** Fin du geste (levé ou annulé) : le tracé commence à s'effacer. */
+    private fun endGesture() {
+        gesturePtr = null
+        gestureWord = null
+        fadeFrom = android.os.SystemClock.uptimeMillis()
         invalidate()
     }
 
@@ -939,6 +1074,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     fun cancelAll() {
+        if (gesturePtr != null) { endGesture(); host.gestureCancel() }
+        fadeFrom = 0L
+        path.clear()
         removeCallbacks(longPress)
         removeCallbacks(repeat)
         removeCallbacks(stripLongPress)
@@ -984,5 +1122,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         const val CURSOR_STEP = 0.4f
         /** Un mot de plus à effacer tous les 0,9 largeur de touche. */
         const val WORD_STEP = 0.9f
+        /** Un geste commence après une largeur de touche parcourue. */
+        const val GESTURE_START = 1f
+        const val TRACE_FADE_MS = 300L
+        const val TRACE_PARTS = 8
     }
 }

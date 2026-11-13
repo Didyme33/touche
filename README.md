@@ -3,8 +3,8 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.6.1 (phase 5 : scanner, puis onglet Klipy avec l'app Touche GIF)**. Ensuite : la
-> saisie gestuelle.
+> État : **v0.7.0 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
 
@@ -27,6 +27,37 @@ Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://g
 l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
 sur le téléphone. Les GIF de Klipy passent par **Touche GIF** (module `gif/` de ce dépôt), une
 autre app à part, la seule de la famille Touche à avoir le réseau.
+
+## Saisie gestuelle (v0.7)
+
+- On glisse d'une lettre à l'autre sans lever le doigt ; le mot s'écrit au lever. Le geste ne
+  commence que sur les lettres, avec un seul doigt, après **une largeur de touche** parcourue : en
+  dessous, le glissé reste un rattrapage (la lettre sous le doigt au lever), et l'appui long, les
+  glissés sur l'espace et sur ⌫, la frappe roulée ne changent pas. Pas de geste dans un mot de passe.
+- Pendant le geste : un **tracé** cobalt qui pâlit vers le départ et s'efface en 0,3 s au lever, le
+  **mot deviné** dans une pastille au-dessus du doigt, et les autres choix dans la barre (un aperçu
+  toutes les 50 ms au plus, interrompu au lever).
+- Au lever : le mot est écrit avec ses accents et apostrophes (« deja » → « déjà », « jai » → « j'ai »,
+  « aujourdhui » → « aujourd'hui »), avec une majuscule si ⇧ (ou le début de phrase) la demande,
+  ⇧⇧ en capitales. **L'espace vient devant le mot tracé suivant** (ou devant un mot tapé ensuite) :
+  une ponctuation tapée reste collée. La barre montre les autres choix : un toucher remplace le mot.
+  **⌫** juste après enlève tout le mot tracé (et l'espace mise devant) ; la barre garde les choix.
+- **Décodeur** (`predict/Gesture.kt`, code maison : la bibliothèque de geste de HeliBoard est celle,
+  fermée, de Google) : le tracé est rééchantillonné tous les 0,25 touche ; on parcourt l'arbre des
+  dictionnaires en alignant chaque lettre sur un point du tracé (programmation dynamique façon DTW).
+  Coût d'une lettre : sa distance au point (au-delà de 1,25 touche, exclue) + l'écart des points
+  intermédiaires au segment qui relie les deux lettres (un virage inexpliqué coûte, une touche
+  survolée en ligne droite non), puis l'écart de longueur entre le tracé et le tracé idéal, et le
+  contexte (mot d'avant, fréquence, mots appris, favoris). Élagage : un coût qui ne peut plus entrer
+  dans le classement arrête le calcul ; les lettres loin du tracé coupent la branche.
+- **Mesuré** (`GestureTest`, gestes artificiels : visée à ±0,22 touche, virages coupés, tremblement),
+  sur les 5 000 mots les plus courants : français **90,7 %** trouvés du premier coup, **98,5 %** parmi
+  les trois choix ; anglais 87,7 % et 97,5 % ; visée plus large (±0,35) : 73,9 % et 87,1 %. Dans des
+  phrases, avec le mot d'avant : 95 mots exacts sur 100. Calcul sur PC : médiane 2,2 ms, p95 12 ms.
+  Ratés typiques : les allers-retours courts (« être » / « été »), qu'aucun tracé ne distingue.
+- Émulateur (release) : du lever au mot écrit 7 à 24 ms, dont 6 à 18 ms de calcul. Le banc du Pixel
+  ajoute « Geste → mot écrit » (cible : 95 % < 30 ms), le calcul seul, et la part des mots tracés
+  changés ensuite. Réglages → Saisie gestuelle : geste, tracé, mot deviné, ⌫ qui enlève le mot.
 
 ## GIF de Klipy et Touche GIF (v0.6.1)
 
@@ -290,8 +321,8 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 2. v0.3 emoji, presse-papiers chiffré, Mes GIF
 3. v0.4 Réserve (modèles partagés avec Verbatim), puis traduction et dictée
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
-5. **v0.6** scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1) ← *ici*
-6. v0.7 saisie gestuelle
+5. v0.6 scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1)
+6. **v0.7** saisie gestuelle ← *ici*
 
 ## Licences et sources
 

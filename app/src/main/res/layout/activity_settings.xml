@@ -138,6 +138,36 @@
                 android:text="Effacer les mots appris" />
         </LinearLayout>
 
+        <!-- Saisie gestuelle -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Saisie gestuelle" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Glissez d'une lettre à l'autre sans lever le doigt : le mot s'écrit au lever. Le geste commence après une touche parcourue ; taper ne change pas." />
+            <Switch
+                android:id="@+id/gestures"
+                style="@style/Touche.Switch"
+                android:text="Écrire en glissant" />
+            <Switch
+                android:id="@+id/gestureTrace"
+                style="@style/Touche.Switch"
+                android:text="Afficher le tracé" />
+            <Switch
+                android:id="@+id/gesturePreview"
+                style="@style/Touche.Switch"
+                android:text="Mot deviné au-dessus du doigt" />
+            <Switch
+                android:id="@+id/gestureDelete"
+                style="@style/Touche.Switch"
+                android:text="⌫ enlève tout le mot tracé (juste après le geste)" />
+        </LinearLayout>
+
         <!-- Médias -->
         <LinearLayout style="@style/Touche.Card">
             <TextView

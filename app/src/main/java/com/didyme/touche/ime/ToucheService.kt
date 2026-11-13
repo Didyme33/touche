@@ -46,8 +46,11 @@ import kotlin.math.abs
 private const val GIF_PREFIX = "\u0001gif:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
+private const val GESTURE_PREFIX = "\u0001geste:"
 /** Une copie de moins de 2 minutes est proposée dans la barre. */
 private const val CLIP_OFFER_MS = 120_000L
+/** Aperçu du geste : un calcul au plus tous les tant de millisecondes. */
+private const val GESTURE_LIVE_MS = 50L
 
 class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -94,6 +97,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var fieldCorrects = false
     private var fieldLearns = false
     private var fieldCapsSentences = false
+    private var fieldGestures = false
 
     // Même priorité que l'affichage : sinon le système le relègue sur les petits cœurs.
     private val worker = HandlerThread("touche-suggest", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
@@ -287,6 +291,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         fieldLearns = fieldSuggests && prefs.learn && !password &&
             info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
         fieldCapsSentences = info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
+        fieldGestures = prefs.gestures && text && !password
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -363,6 +368,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             KeyboardTheme.resolve(this, prefs.theme), prefs.keyHeightDp,
             prefs.vibrate, prefs.sound, prefs.preview,
         )
+        view?.configureGestures(prefs.gestures, prefs.gestureTrace)
     }
 
     // --- Frappe -------------------------------------------------------------------------------
@@ -381,18 +387,24 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun onCharImpl(text: String, x: Float, y: Float) {
+        flushGesture()
         val q = emojiQuery
         if (q != null) { q.append(text); updateSearch(); return }
         val ic = target() ?: return
         closeTools()
         spaceAfterWord = false
         if (typed.isEmpty() && text != ":") afterColon = afterColon && isWordChar(text)
+        // Un mot tapé à la main juste après un mot tracé : l'espace vient devant lui.
+        val spaceFirst = afterGesture && typed.isEmpty() && isWordChar(text) && text.single().isLetter()
+        traced = null
+        afterGesture = false
         if (fieldSuggests && isWordChar(text)) {
             lastCorrection = null
             autoSpace = false
             typed.add(if (text == "’") "'" else text, x, y)
             pendingEdits++
-            ic.setComposingText(typed.toString(), 1)
+            if (spaceFirst) { ic.beginBatchEdit(); ic.commitText(" ", 1); ic.setComposingText(typed.toString(), 1); ic.endBatchEdit() }
+            else ic.setComposingText(typed.toString(), 1)
             shift.typed()
             shift.autoCaps(false)
             requestSuggestions()
@@ -403,6 +415,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val punct = c != null && c in ".,!?;:)"
         pendingEdits++
         ic.beginBatchEdit()
+        if (spaceFirst) ic.commitText(" ", 1)
         if (typed.isNotEmpty()) finishWord(correct = punct, sep = text)
         if (punct && autoSpace) {
             // « bonjour␣» + « , » → « bonjour,␣» : l'espace ajoutée passe après la ponctuation.
@@ -430,9 +443,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun onSpaceImpl() {
+        flushGesture()
         emojiQuery?.let { it.append(' '); updateSearch(); return }
         val ic = target() ?: return
         closeTools()
+        traced = null
+        afterGesture = false
         afterColon = false
         pendingEdits++
         if (typed.isNotEmpty()) {
@@ -505,10 +521,27 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun deleteImpl() {
+        flushGesture()
         emojiQuery?.let { if (it.isNotEmpty()) it.setLength(it.length - 1); updateSearch(); return }
         val ic = target() ?: return
         val ei = currentInputEditorInfo
         spaceAfterWord = false
+        val tr = traced
+        traced = null
+        afterGesture = false
+        if (tr != null && tr.shown && typed.isEmpty() && prefs.gestureDeleteWord) {
+            // ⌫ juste après un geste : tout le mot tracé s'en va ; la barre garde les autres choix.
+            pendingEdits++
+            ic.deleteSurroundingText(tr.word.length + if (tr.space) 1 else 0, 0)
+            if (!tr.changed) Bench.gesturesChanged++
+            traced = Traced(tr.word, tr.alts, tr.prev, tr.sentenceStart, tr.space, shown = false, changed = true)
+            prevWord = tr.prev
+            sentenceStart = tr.sentenceStart
+            lastCorrection = null
+            updateAutoCapsLocal()
+            showSuggestions()
+            return
+        }
         val corr = lastCorrection
         if (corr != null && typed.isEmpty()) {
             // ⌫ juste après une correction : on revient à ce qui avait été tapé, et on l'apprend.
@@ -551,6 +584,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun pickSuggestionImpl(slot: Int) {
+        flushGesture()
         val text = slotText.getOrNull(slot) ?: return
         val ic = target() ?: return
         when {
@@ -566,6 +600,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 return
             }
             text == UNDO_PREFIX -> { undoRewrite(); return }
+            text.startsWith(GESTURE_PREFIX) -> { replaceTraced(text.removePrefix(GESTURE_PREFIX)); return }
             text.startsWith(CLIP_PREFIX) -> {
                 clipOffered = Media.clips.recent(System.currentTimeMillis(), Long.MAX_VALUE)?.time ?: clipOffered
                 pasteClip(text.removePrefix(CLIP_PREFIX))
@@ -573,6 +608,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             }
         }
         val literal = typed.toString()
+        traced = null
+        afterGesture = false
         pendingEdits++
         ic.beginBatchEdit()
         ic.commitText(text, 1)
@@ -592,6 +629,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun resetComposing() {
+        traced = null
+        afterGesture = false
         typed.clear()
         keepAsTyped = null
         generation++
@@ -680,6 +719,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 v.setSuggestions(arrayOf(null, "Coller « ${c.text.trim().take(40)} »", null), 1)
                 return
             }
+        }
+        // Après un geste : le mot tracé au centre, les autres choix autour.
+        val tr = traced
+        if (tr != null && typed.isEmpty()) {
+            val choices = if (tr.shown) listOf(tr.alts.getOrNull(0), tr.word, tr.alts.getOrNull(1)) else listOf(tr.alts.getOrNull(1), tr.alts.getOrNull(0), tr.alts.getOrNull(2))
+            for (i in 0..2) { slotText[i] = choices[i]?.let { GESTURE_PREFIX + it }; texts[i] = choices[i] }
+            v.setSuggestions(texts, if (tr.shown) 1 else -1)
+            return
         }
         if (fieldSuggests && engine != null) {
             if (typed.isEmpty()) {
@@ -1805,9 +1852,181 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         slotText.fill(null)
     }
 
+    // --- Saisie gestuelle ---------------------------------------------------------------------
+    //
+    // Le décodeur tourne sur le fil des suggestions : un aperçu toutes les [GESTURE_LIVE_MS]
+    // pendant le geste, puis le calcul final au lever. Le mot est écrit directement (pas en
+    // composition) ; tant qu'on n'a rien fait d'autre, la barre propose les autres choix et ⌫
+    // l'enlève en entier.
+
+    /** Le dernier mot tracé, tant qu'on peut le changer ; [shown] : encore dans le champ. */
+    private class Traced(
+        val word: String, val alts: List<String>, val prev: String?, val sentenceStart: Boolean,
+        /** Une espace a été ajoutée devant le mot : ⌫ l'enlève avec lui. */
+        val space: Boolean,
+        val shown: Boolean = true, val changed: Boolean = false,
+    )
+    private var traced: Traced? = null
+    /** Juste après un mot tracé : le mot suivant, tracé ou tapé, prend une espace devant. */
+    private var afterGesture = false
+    private var gestureSeq = 0
+    private var gestureLiveAt = 0L
+    private var gestureLiveBusy = false
+
+    override val gesturesAllowed get() = fieldGestures && emojiQuery == null && Engine.suggest != null
+
+    /** Le contexte du mot tracé : un mot en cours de frappe sera validé juste avant. */
+    private fun gestureCtx() = if (typed.isNotEmpty()) Context(typed.toString(), false) else ctx()
+
+    /** La casse demandée par ⇧ (ou par le début de phrase) au moment du geste. */
+    private fun cased(w: String) = when {
+        shift.state == Shift.State.LOCKED -> w.uppercase()
+        shift.isUpper -> com.didyme.touche.predict.Suggest.capitalize(w)
+        else -> w
+    }
+
+    /** Espace à mettre devant le mot tracé, lue au début du geste (le champ est lu pendant que le doigt glisse). */
+    private var gestureSpace = false
+
+    override fun gestureStart() {
+        flushGesture()   // le mot du geste précédent d'abord
+        val ic = target()
+        gestureSpace = typed.isEmpty() && ic != null && spaceBeforeGesture(ic)
+    }
+
+    override fun gestureMove(path: com.didyme.touche.predict.GesturePath) {
+        val now = SystemClock.uptimeMillis()
+        if (gestureLiveBusy || now - gestureLiveAt < GESTURE_LIVE_MS || path.size < 4) return
+        val engine = Engine.suggest ?: return
+        engine.proximity = view?.proximity() ?: return
+        gestureLiveBusy = true
+        gestureLiveAt = now
+        val copy = path.copy()
+        val seq = gestureSeq
+        val c = gestureCtx()
+        workerHandler.post {
+            val r = engine.gestures.decode(copy, c, 3, capitalize = false, preview = true)
+            main.post {
+                gestureLiveBusy = false
+                if (seq != gestureSeq) return@post
+                val words = r.map { cased(it.text) }
+                view?.gestureWord = if (prefs.gesturePreview) words.firstOrNull() else null
+                view?.setSuggestions(arrayOf(words.getOrNull(1), words.getOrNull(0), words.getOrNull(2)), 1)
+            }
+        }
+    }
+
+    /** Le geste levé dont le mot n'est pas encore écrit : une frappe qui arrive avant l'attend. */
+    private var gestureTask: FutureTask<List<String>>? = null
+    private var gestureT0 = 0L
+
+    override fun gestureEnd(path: com.didyme.touche.predict.GesturePath) {
+        val engine = Engine.suggest ?: return
+        engine.proximity = view?.proximity() ?: return
+        gestureT0 = System.nanoTime()
+        engine.gestures.stopPreview = true
+        val seq = ++gestureSeq
+        val c = gestureCtx()
+        val task = FutureTask {
+            val t = System.nanoTime()
+            engine.gestures.decode(path, c, 4, capitalize = false).map { it.text }.also { Bench.gestureDecode.add(System.nanoTime() - t) }
+        }
+        gestureTask = task
+        workerHandler.postAtFrontOfQueue {
+            task.run()
+            // En tête de file : le mot passe avant les images du tracé qui s'efface.
+            main.postAtFrontOfQueue {
+                if (seq == gestureSeq && gestureTask === task) { gestureTask = null; writeGesture(task.get(), gestureT0) }
+            }
+        }
+    }
+
+    /** Écrit tout de suite le mot d'un geste encore en calcul (avant une lettre, une espace…). */
+    private fun flushGesture() {
+        val task = gestureTask ?: return
+        gestureTask = null
+        gestureSeq++
+        task.run()
+        val words = try { task.get(200, TimeUnit.MILLISECONDS) } catch (_: Exception) { return }
+        writeGesture(words, gestureT0)
+    }
+
+    override fun gestureCancel() {
+        gestureSeq++
+        gestureTask = null
+        showSuggestions()
+    }
+
+    private fun writeGesture(words: List<String>, t0: Long) {
+        val first = words.firstOrNull() ?: run { showSuggestions(); return }
+        val ic = target() ?: return
+        closeTools()
+        val word = cased(first)
+        val alts = words.drop(1).map { cased(it) }.filter { it != word }
+        var spaced = false
+        pendingEdits++
+        ic.beginBatchEdit()
+        if (typed.isNotEmpty()) {
+            // Un mot commencé à la main avant le geste : il est validé, puis une espace.
+            finishWord(correct = true, sep = " ")
+            ic.commitText(" ", 1)
+            spaced = false
+        } else if (gestureSpace) {
+            ic.commitText(" ", 1)
+            spaced = true
+        }
+        val prev = prevWord
+        val start = sentenceStart
+        ic.commitText(word, 1)
+        ic.endBatchEdit()
+        traced = Traced(word, alts, prev, start, spaced)
+        afterGesture = true
+        lastCorrection = null
+        autoSpace = false
+        spaceAfterWord = false
+        afterColon = false
+        committed(word, null)
+        generation++
+        shift.typed()
+        shift.autoCaps(false)
+        Bench.gesture.add(System.nanoTime() - t0)
+        Bench.gestures++
+        showSuggestions()
+        view?.invalidate()
+    }
+
+    /** Faut-il une espace avant le mot tracé ? Pas en début de champ, ni après une espace, une apostrophe… */
+    private fun spaceBeforeGesture(ic: android.view.inputmethod.InputConnection): Boolean {
+        if (afterGesture) return true
+        if (autoSpace || spaceAfterWord) return false
+        val c = ic.getTextBeforeCursor(1, 0)?.lastOrNull() ?: return false
+        return !c.isWhitespace() && c !in "'’-([{«\"/@#"
+    }
+
+    /** Un autre choix de la barre remplace le mot tracé (ou le réécrit, après ⌫). */
+    private fun replaceTraced(w: String) {
+        val t = traced ?: return
+        if (t.shown && w == t.word) return
+        val ic = target() ?: return
+        pendingEdits++
+        ic.beginBatchEdit()
+        if (t.shown) ic.deleteSurroundingText(t.word.length, 0)
+        ic.commitText(if (!t.shown && t.space) " $w" else w, 1)
+        ic.endBatchEdit()
+        if (!t.changed) Bench.gesturesChanged++
+        traced = Traced(w, (listOf(t.word) + t.alts).filter { it != w }, t.prev, t.sentenceStart, t.space, shown = true, changed = true)
+        afterGesture = true
+        // Le bon mot est appris avec son contexte.
+        prevWord = t.prev
+        committed(w, null)
+        shift.autoCaps(false)
+        showSuggestions()
+    }
+
     // --- Autres touches -----------------------------------------------------------------------
 
     override fun enter() {
+        flushGesture()
         if (emojiQuery != null) { exitSearchMode(); showSuggestions(); return }
         if (bandEditor != null) { validateBand(); return }
         val ic = target() ?: return
@@ -1819,6 +2038,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         lastCorrection = null
         autoSpace = false
         spaceAfterWord = false
+        traced = null
+        afterGesture = false
         val action = ei.imeOptions and EditorInfo.IME_MASK_ACTION
         val noAction = ei.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION != 0
         when {

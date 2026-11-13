@@ -88,9 +88,12 @@ class SuggestResult(
  * Score d'un mot = coût de frappe + coût de langue (−ln p du mot sachant le précédent)
  * + coût de la langue du dictionnaire (on écrit plus souvent dans l'une que dans l'autre).
  */
-class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWords()) {
+class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWords()) {
 
     @Volatile var proximity: Proximity? = null
+
+    /** La saisie gestuelle, sur les mêmes dictionnaires (fil des suggestions seulement). */
+    val gestures by lazy { GestureDecoder(this) }
 
     /** Le dictionnaire d'une langue (« fr »), pour savoir si un texte est déjà dans cette langue. */
     fun dictionary(lang: String): Dictionary? = dicts.firstOrNull { it.lang == lang }
@@ -289,8 +292,8 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
     private fun sq(v: Float) = v * v
 
     /** Centre de la touche j, déplacé vers là où vous la touchez d'habitude. */
-    private fun cx(p: Proximity, j: Int) = p.xs[j] + user.offsetX(p.chars[j]) * p.keyWidth
-    private fun cy(p: Proximity, j: Int) = p.ys[j] + user.offsetY(p.chars[j]) * p.rowHeight
+    internal fun cx(p: Proximity, j: Int) = p.xs[j] + user.offsetX(p.chars[j]) * p.keyWidth
+    internal fun cy(p: Proximity, j: Int) = p.ys[j] + user.offsetY(p.chars[j]) * p.rowHeight
 
     private fun subCost(k: Keyed, i: Int, c: Char): Float {
         if (k.keys[i] == c) return 0f
@@ -403,7 +406,7 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
     private operator fun FloatArray.component3() = this[2]
 
     /** −ln p(mot | précédent), lissé avec la fréquence du mot seul. */
-    private fun lm(d: Dictionary, prev: Int, w: Int): Float {
+    internal fun lm(d: Dictionary, prev: Int, w: Int): Float {
         val pu = exp(-d.cost(w))
         if (prev < 0) return d.cost(w)
         val nc = d.nextCost(prev, w)
@@ -411,7 +414,7 @@ class Suggest(private val dicts: List<Dictionary>, val user: UserWords = UserWor
         return -ln(BIGRAM * pb + (1 - BIGRAM) * pu)
     }
 
-    private fun prevIndex(d: Dictionary, ctx: Context): Int = when {
+    internal fun prevIndex(d: Dictionary, ctx: Context): Int = when {
         ctx.sentenceStart -> d.sentenceStart
         ctx.prev == null -> -1
         else -> d.find(ctx.prev)
