@@ -45,6 +45,7 @@ import kotlin.math.abs
  */
 private const val GIF_PREFIX = "\u0001gif:"
 private const val CLIP_PREFIX = "\u0001coller:"
+private const val UNDO_PREFIX = "\u0001annuler"
 /** Une copie de moins de 2 minutes est proposée dans la barre. */
 private const val CLIP_OFFER_MS = 120_000L
 
@@ -121,7 +122,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Panneaux, outils, médias -------------------------------------------------------------
 
-    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, LANGS, DICTATION }
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, LANGS, DICTATION, REWRITE }
     /** Le champ accepte la dictée (texte, pas un mot de passe). */
     private var fieldMic = false
     private var panel = Panel.NONE
@@ -256,7 +257,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         } else if (resumeBand) {
             resumeBand = false
             afterFrame { openBand() }
+        } else if (resumeRewrite) {
+            resumeRewrite = false
+            afterFrame { openRewrite() }
         }
+        if (!restarting) rwUndo = null
     }
 
     /** Ce que le champ accepte : suggestions, correction, apprentissage. */
@@ -558,6 +563,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 sendGif(g)
                 return
             }
+            text == UNDO_PREFIX -> { undoRewrite(); return }
             text.startsWith(CLIP_PREFIX) -> {
                 clipOffered = Media.clips.recent(System.currentTimeMillis(), Long.MAX_VALUE)?.time ?: clipOffered
                 pasteClip(text.removePrefix(CLIP_PREFIX))
@@ -657,6 +663,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (toolsOpen) return
         var bold = -1
         val engine = Engine.suggest
+        if (typed.isNotEmpty()) rwUndo = null
+        // Juste après « Remplacer » : un toucher remet le texte d'origine.
+        if (rwUndo != null && panel == Panel.NONE && bandEditor == null) {
+            slotText[1] = UNDO_PREFIX
+            v.setSuggestions(arrayOf(null, "↶ Annuler", null), 1)
+            return
+        }
         // Une copie toute récente est proposée au centre de la barre, une fois.
         if (typed.isEmpty() && panel == Panel.NONE && fieldSuggests) {
             val c = Media.clips.recent(System.currentTimeMillis(), CLIP_OFFER_MS)
@@ -785,11 +798,16 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
     }
 
-    override fun closeBand() = closeBand(commit = true)
+    override fun closeBand() { if (consigne) closeConsigne(null) else closeBand(commit = true) }
 
     /** ↵ : la traduction est écrite dans le champ ; le bandeau reste ouvert, vide, pour la suite. */
     private fun validateBand() {
         val e = bandEditor ?: return
+        if (consigne) {
+            if (typed.isNotEmpty()) { pendingEdits++; e.beginBatchEdit(); finishWord(correct = true, sep = ""); e.endBatchEdit() }
+            closeConsigne(e.content.trim().takeIf { it.isNotEmpty() })
+            return
+        }
         if (typed.isNotEmpty()) { pendingEdits++; e.beginBatchEdit(); finishWord(correct = true, sep = ""); e.endBatchEdit() }
         main.removeCallbacks(bandTranslate)
         if (inFlight()) {
@@ -815,6 +833,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun onBandChanged(s: Int, e: Int, cs: Int, ce: Int) {
         if (bandEditor == null) return
+        if (consigne) { onUpdateSelection(selStart, selEnd, s, e, cs, ce); renderBand(); return }
         if (bandMissing.isNotEmpty()) bandMissing = translationMissing(bandSrc, bandTgt)
         onUpdateSelection(selStart, selEnd, s, e, cs, ce)
         renderBand()
@@ -832,6 +851,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun renderBand() {
         val e = bandEditor ?: return
+        if (consigne) {
+            view?.band = KeyboardView.Band("✦ Consigne", "Par exemple : en anglais, ton détendu", e.content, e.cursor, e.composingStart, e.composingEnd,
+                "↵ reformule · ✕ revient", null, null)
+            return
+        }
         val note = when {
             bandMissing.isNotEmpty() -> "à installer : touchez la langue"
             else -> currentInputEditorInfo?.packageName?.let(::appLabel)
@@ -863,7 +887,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         return words.count { dict.find(it.lowercase()) >= 0 || dict.find(it) >= 0 } * 2 > words.size
     }
 
-    override fun bandLanguages() { langMode = LangMode.TRANSLATE; openPanel(Panel.LANGS) }
+    override fun bandLanguages() { if (consigne) return; langMode = LangMode.TRANSLATE; openPanel(Panel.LANGS) }
 
     // --- Langues et modèles (Réserve) ------------------------------------------------------------
 
@@ -920,6 +944,213 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         offerCopiedText()
         renderBand()
         bandTranslate.run()
+    }
+
+    // --- Reformulation ---------------------------------------------------------------------------
+    //
+    // Gemma 4 E2B (dans `:moteurs`) réécrit la sélection, ou tout le champ. Le champ de l'app n'est
+    // modifié qu'au toucher de « Remplacer » ou « Insérer » ; « Annuler » remet l'original.
+
+    /** Le texte à reformuler, et où il est dans le champ. */
+    private class RwSource(val text: String, val start: Int, val end: Int, val whole: Boolean)
+    private class RwUndo(val start: Int, val written: String, val original: String)
+
+    private var rwPanel: RewritePanel? = null
+    private var rwSource: RwSource? = null
+    private var rwSeq = 0
+    private var rwKey: String? = null
+    private var rwInstruction = ""
+    private var rwVariant = 0
+    private var rwResult: String? = null
+    private var rwReady = false
+    private var rwUndo: RwUndo? = null
+    /** Une consigne libre à lancer dès que le panneau rouvre. */
+    private var rwPending: String? = null
+    private var resumeRewrite = false
+    /** Le bandeau sert à écrire une consigne (et non à traduire). */
+    private var consigne = false
+
+    private fun openRewrite() {
+        rwSource = readSource()
+        if (rwSource == null) { flash("Rien à reformuler : écrivez ou sélectionnez un texte"); return }
+        openPanel(Panel.REWRITE)
+    }
+
+    /** La sélection, sinon tout le champ (sans les blancs autour). */
+    private fun readSource(): RwSource? {
+        val ic = currentInputConnection ?: return null
+        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
+        val a = minOf(selStart, selEnd); val b = maxOf(selStart, selEnd)
+        val raw: RwSource = if (a >= 0 && b > a && !ic.getSelectedText(0).isNullOrBlank()) {
+            RwSource(ic.getSelectedText(0).toString(), a, b, false)
+        } else {
+            val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0)
+            if (et?.text != null) RwSource(et.text.toString(), et.startOffset, et.startOffset + et.text.length, true)
+            else {
+                val before = ic.getTextBeforeCursor(10_000, 0)?.toString() ?: ""
+                val after = ic.getTextAfterCursor(10_000, 0)?.toString() ?: ""
+                val cur = maxOf(selEnd, 0)
+                RwSource(before + after, cur - before.length, cur + after.length, true)
+            }
+        }
+        val lead = raw.text.length - raw.text.trimStart().length
+        val trail = raw.text.length - raw.text.trimEnd().length
+        if (raw.text.isBlank() || raw.start < 0) return null
+        return RwSource(raw.text.trim(), raw.start + lead, raw.end - trail, raw.whole)
+    }
+
+    private fun rewriteMissing() = com.didyme.touche.moteurs.Rewriter.MODEL !in installed()
+
+    private fun rewritePanel(): View {
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        val p = RewritePanel(this, theme, this, rewriteHost, com.didyme.touche.moteurs.Rewriter.STYLES.toList(), prefs.rewriteRecent)
+        rwPanel = p
+        rwKey = null; rwResult = null; rwReady = false
+        val src = rwSource ?: run { p.showError("Rien à reformuler : écrivez ou sélectionnez un texte."); return p }
+        val words = src.text.split(Regex("\\s+")).count { it.isNotEmpty() }
+        p.setMeta("${if (src.whole) "Tout le champ" else "Sélection"} · $words mot${if (words > 1) "s" else ""}")
+        val max = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
+        when {
+            src.text.length > max -> p.showError("Ce texte est trop long pour Gemma (${src.text.length} caractères, $max au plus). Sélectionnez-en une partie.")
+            rewriteMissing() -> showRewriteMissing(p)
+            else -> {
+                // Gemma se charge pendant que l'on choisit un style.
+                engines.rewritePrepare(prefs.rewriteGpu)
+                rwPending?.let { c -> rwPending = null; main.post { runRewrite(c, c, 0) } }
+            }
+        }
+        return p
+    }
+
+    private fun showRewriteMissing(p: RewritePanel) {
+        val id = com.didyme.touche.moteurs.Rewriter.MODEL
+        val reserve = com.didyme.reserve.client.Reserve.available(this)
+        p.showNeed(
+            "Gemma 4 E2B s'installe dans Réserve",
+            "Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
+            "Gemma 4 E2B ${mo(sizeOf(listOf(id)))}",
+            if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
+        ) { if (reserve && requestModels(listOf(id), "Pour reformuler vos messages")) resumeRewrite = true }
+    }
+
+    /**
+     * La consigne envoyée à Gemma. Il transforme volontiers une question en affirmation, et un
+     * nouveau tirage redonnait la même phrase : on le lui dit explicitement.
+     */
+    private fun fullInstruction(src: RwSource, instruction: String, previous: String?) = buildString {
+        append(instruction)
+        if (src.text.trimEnd().endsWith("?")) append(" Le texte est une question : la réécriture doit rester une question et finir par « ? ».")
+        if (previous != null) append(" Propose une formulation nettement différente de celle-ci : « $previous ».")
+    }
+
+    private fun runRewrite(key: String, instruction: String, variant: Int) {
+        val p = rwPanel ?: return
+        val src = rwSource ?: return
+        if (src.text.length > com.didyme.touche.moteurs.Rewriter.MAX_CHARS || rewriteMissing()) return
+        rwSeq++
+        val previous = rwResult.takeIf { variant > 0 }
+        rwKey = key; rwInstruction = instruction; rwVariant = variant; rwResult = null
+        p.select(key)
+        p.showWaiting(if (rwReady) "Gemma écrit…" else "Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).")
+        engines.rewrite(rwSeq, src.text, fullInstruction(src, instruction, previous), variant, prefs.rewriteGpu)
+    }
+
+    /**
+     * Un extrait de phrase garde la casse de son premier mot et sa fin : Gemma y met volontiers une
+     * majuscule et un point, même quand on lui demande de ne pas le faire.
+     */
+    private fun fitExcerpt(text: String): String {
+        val src = rwSource ?: return text
+        if (src.whole || text.isEmpty()) return text
+        var t = text
+        val first = src.text.first()
+        val word = t.takeWhile { !it.isWhitespace() }
+        if (first.isLowerCase() && t.first().isUpperCase() && word.drop(1).none { it.isUpperCase() }) t = t.replaceFirstChar { it.lowercase() }
+        if (src.text.last() !in ".!?…" && t.last() == '.' && !t.endsWith("...")) t = t.dropLast(1)
+        return t
+    }
+
+    private fun unitLabel() = "GEMMA 4 E2B · ${if (prefs.rewriteGpu) "GPU" else "CPU"}"
+
+    /** Remplace le texte d'origine par la proposition, ou l'ajoute après lui ([insert]). */
+    private fun applyRewrite(insert: Boolean) {
+        val src = rwSource ?: return
+        val out = rwResult?.takeIf { it.isNotBlank() } ?: return
+        val ic = currentInputConnection ?: return
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        if (insert) {
+            ic.setSelection(src.end, src.end)
+            ic.commitText((if (src.whole || '\n' in src.text) "\n\n" else " ") + out, 1)
+            rwUndo = null
+        } else {
+            ic.setSelection(src.start, src.end)
+            ic.commitText(out, 1)
+            rwUndo = RwUndo(src.start, out, src.text)
+        }
+        ic.endBatchEdit()
+        panelBack()
+    }
+
+    /** Remet le texte d'origine, si la proposition est toujours là telle quelle. */
+    private fun undoRewrite() {
+        val u = rwUndo ?: return
+        rwUndo = null
+        val ic = currentInputConnection ?: return
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.setSelection(u.start, u.start + u.written.length)
+        if (ic.getSelectedText(0)?.toString() == u.written) ic.commitText(u.original, 1)
+        else ic.setSelection(u.start + u.written.length, u.start + u.written.length)
+        ic.endBatchEdit()
+        showSuggestions()
+    }
+
+    /** Le bandeau, pour écrire une consigne libre (suggestions et correction comme d'habitude). */
+    private fun openConsigne() {
+        val v = view ?: return
+        if (bandEditor != null) return
+        consigne = true
+        bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
+        fieldSuggests = prefs.suggestions; fieldCorrects = fieldSuggests && prefs.autoCorrect; fieldLearns = fieldSuggests && prefs.learn
+        fieldCapsSentences = false
+        selStart = 0; selEnd = 0; pendingEdits = 0
+        resetComposing(); sentenceStart = false; prevWord = null
+        renderBand()
+        updateAutoCaps()
+        showSuggestions()
+    }
+
+    /** Ferme le bandeau de consigne et revient au panneau ; [text] : la consigne à lancer. */
+    private fun closeConsigne(text: String?) {
+        val e = bandEditor ?: return
+        bandEditor = null
+        consigne = false
+        e.clear()
+        view?.band = null
+        resetComposing()
+        currentInputEditorInfo?.let { readField(it) }
+        if (text != null) {
+            prefs.rewriteRecent = listOf(text) + prefs.rewriteRecent.filter { it != text }
+            rwPending = text
+        }
+        openPanel(Panel.REWRITE)
+    }
+
+    private val rewriteHost = object : RewriteHost {
+        override fun rewriteWith(key: String, instruction: String) = runRewrite(key, instruction, 0)
+        override fun rewriteConsigne() { engines.rewriteStop(); closePanel(); openConsigne() }
+        override fun rewriteAgain() { rwKey?.let { runRewrite(it, rwInstruction, rwVariant + 1) } }
+        override fun rewriteReplace() = applyRewrite(insert = false)
+        override fun rewriteInsert() = applyRewrite(insert = true)
+        override fun rewriteCopy() {
+            val out = rwResult ?: return
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Touche", out))
+            flash("Proposition copiée")
+        }
+        override fun rewriteBack() = panelBack()
     }
 
     // --- Dictée ----------------------------------------------------------------------------------
@@ -1091,6 +1322,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             onBandTranslation(seq, text)
         }
         override fun onMissing(ids: List<String>) {
+            rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it); return } }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }
@@ -1111,6 +1343,22 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         override fun onPartial(text: String) { if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }
         override fun onFinal(text: String) = dictationText(text, true)
         override fun onDone() { if (dictPartial.isNotEmpty()) dictationText("", true) }
+        override fun onRewriteReady() {
+            rwReady = true
+            if (rwKey != null && rwResult == null) rwPanel?.showWaiting("Gemma écrit…")
+        }
+        override fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {
+            if (seq != rwSeq) return
+            val p = rwPanel ?: return
+            rwReady = true
+            val fitted = fitExcerpt(text)
+            if (done) rwResult = fitted
+            p.showResult(fitted, done, unitLabel() + if (done) " · ${"%.1f".format(java.util.Locale.FRANCE, ms / 1000f)} s" else " · sur le téléphone")
+        }
+        override fun onRewriteError(seq: Int, error: String) {
+            if (seq != 0 && seq != rwSeq) return
+            rwPanel?.showError("Gemma n'a pas pu répondre : ${error.take(160)}")
+        }
     }
 
     // --- Outils et panneaux -------------------------------------------------------------------
@@ -1131,8 +1379,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
+        REWRITE(Icons.spark, "Reformuler", true),
         CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "Mes GIF", false),
-        TRANSLATE(Icons.translate, "Traduire", true), DICTATE(Icons.mic, "Dictée", true), SETTINGS(Icons.settings, "Réglages", false),
+        TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false), SETTINGS(Icons.settings, "Réglages", false),
     }
     private val TOOLS = Tool.entries
 
@@ -1140,6 +1389,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val t = TOOLS.getOrNull(index) ?: return
         closeTools()
         when (t) {
+            Tool.REWRITE -> openRewrite()
             Tool.CLIPS -> openPanel(Panel.CLIPS)
             Tool.GIFS -> openPanel(Panel.GIFS)
             Tool.TRANSLATE -> openBand()
@@ -1169,6 +1419,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             }
             Panel.LANGS -> langPanel()
             Panel.DICTATION -> dictationPanel()
+            Panel.REWRITE -> rewritePanel()
             Panel.NONE -> { closePanel(); return }
         }
         box.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -1180,6 +1431,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun closePanel() {
         if (panel == Panel.DICTATION) stopDictation()
+        if (panel == Panel.REWRITE) { engines.rewriteStop(); rwPanel = null }
         panelBox?.removeAllViews()
         panel = Panel.NONE
         view?.panelOpen = false

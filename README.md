@@ -3,15 +3,16 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.4.4 (phase 3b : dictée et traduction)**. Reformulation, OCR et GIF Klipy arrivent
-> dans les phases suivantes.
+> État : **v0.5.0 (phase 4 : reformulation)**. OCR et GIF Klipy arrivent dans les phases
+> suivantes.
 
 ## Confidentialité
 
 - **Aucune permission Réseau.** `INTERNET` est retirée du manifeste fusionné (`tools:node="remove"`),
   vérifiée à l'exécution et affichée dans l'app.
-- **Une seule dépendance** : sherpa-onnx (fichier local, le même que Verbatim), pour la dictée.
-  Ni service Google, ni statistiques d'usage, ni bibliothèque réseau.
+- **Deux moteurs pour seules dépendances** : sherpa-onnx (fichier local, le même que Verbatim) pour
+  la dictée, LiteRT-LM (celui des résumés de Verbatim) pour la reformulation. Ni service Google, ni
+  statistiques d'usage, ni bibliothèque réseau.
 - **Micro** : lu seulement pendant la dictée (permission demandée au premier usage) ; le son ne
   quitte jamais le téléphone.
 - Les mesures du banc de fluidité restent en mémoire sur le téléphone ; on les copie à la main.
@@ -22,6 +23,30 @@ qu'un seul caractère tapé ne quitte le téléphone.
 Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://github.com/Didyme33/reserve),
 l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
 sur le téléphone. Les GIF de Klipy passeront par **Touche GIF**, une autre app à part.
+
+## Reformulation (v0.5)
+
+- **Reformuler**, en tête de la barre ◆ : Gemma 4 E2B réécrit la **sélection**, ou **tout le
+  champ** s'il n'y a rien de sélectionné (2 400 caractères au plus, contexte de 2 048 jetons).
+  Styles : Corriger, Plus pro, Plus court, Chaleureux, Résumer, et une **consigne libre** écrite
+  dans le bandeau (avec suggestions et correction) ; les 5 dernières consignes sont proposées.
+- La proposition s'écrit au fil de l'eau, dans la langue du texte. Le champ de l'app n'est modifié
+  qu'au toucher de **Remplacer** (ou **Insérer** après, **Copier**) ; ensuite, « ↶ Annuler » dans
+  la barre de suggestions remet l'original. « ↺ Autre version » refait un tirage.
+- Un extrait de phrase garde la casse de son premier mot et sa fin : Gemma y met une majuscule et
+  un point même quand on lui demande de ne pas le faire, c'est donc corrigé après coup. De même,
+  il changeait une question en affirmation, et « Autre version » redonnait la même phrase malgré
+  un autre tirage : la consigne le dit désormais explicitement (question à garder, proposition
+  précédente à éviter).
+- **CPU par défaut**, GPU au choix (Réglages) : sur le Pixel, aussi rapides pour un message (1,8 s
+  contre 1,9 s pour une phrase, mesuré avec l'Essai de prêt) ; la première préparation du GPU
+  prend ≈ 30 s et le pilote Mali y a planté une fois (un témoin le détecte et le dit).
+- Gemma tourne dans `:moteurs`, sur **son propre fil** (`Rewriter`, LiteRT-LM) : son chargement
+  ne bloque ni la dictée ni la traduction. Il se charge à l'ouverture du panneau et part 5 min
+  après le dernier usage. Le modèle (2,59 Go) est dans Réserve ; LiteRT-LM écrit sa préparation
+  chez Touche (`no_backup/litertlm-cache`, 788 Mo mesurés en CPU), qu'un bouton des Réglages vide.
+- Émulateur (CPU x86) : Gemma prêt en 8,5 s ; « Plus pro » sur 18 mots en 10 s, « Corriger » sur
+  5 mots en 4,5 s. APK ≈ 32 Mo (moteur LiteRT-LM) : servi sur le réseau local.
 
 ## Dictée et traduction (v0.4)
 
@@ -171,7 +196,8 @@ app/src/main/
     ├── clip/      Clips (historique, expiration, épingles) + SecureFile (chiffrement)
     ├── gif/       MyGifs (fichiers et mots clés), Media (vignettes, partage), GifProvider
     ├── moteurs/   processus :moteurs : EngineService, Translator (Bergamot), Dictation
-    │              (Kroko + Parakeet + Silero), Lend (emprunt à Réserve), Engines (côté clavier)
+    │              (Kroko + Parakeet + Silero), Rewriter (Gemma, LiteRT-LM), Lend (emprunt à
+    │              Réserve), Engines (côté clavier)
     ├── predict/   Dictionary (lecture du .dict), Suggest (recherche), UserWords + UserStore
     │              (mots appris, chiffrés), Engine (chargement en arrière-plan)
     ├── bench/Bench.kt   mesures du banc (anneaux de taille fixe, sans allocation)
@@ -216,9 +242,10 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 
 0. v0.1 un clavier qui tape
 1. v0.2 prédiction et correction (FR + EN, puis les 11 langues de Verbatim)
-2. **v0.3** emoji, presse-papiers chiffré, Mes GIF ← *ici*
-3. Réserve (modèles partagés avec Verbatim), puis traduction et dictée
-4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM GPU)
+2. v0.3 emoji, presse-papiers chiffré, Mes GIF
+3. v0.4 Réserve (modèles partagés avec Verbatim), puis traduction et dictée
+4. **v0.5** reformulation (Gemma 4 E2B, LiteRT-LM) ← *ici* ; ensuite ⇄ pour traduire dans
+   l'autre sens (demandé, pas urgent)
 5. v0.6 OCR, Touche GIF (Klipy)
 6. v0.7 saisie gestuelle
 

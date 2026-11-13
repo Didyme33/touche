@@ -12,8 +12,8 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.4.4"
+        versionCode = 17
+        versionName = "0.5.0"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
@@ -62,10 +62,12 @@ kotlin {
     }
 }
 
-// Une seule dépendance : sherpa-onnx (fichier local, le même que Verbatim), pour la dictée.
-// Aucune bibliothèque réseau ; Touche n'a pas la permission Réseau.
+// Deux moteurs : sherpa-onnx (fichier local, le même que Verbatim) pour la dictée, LiteRT-LM (le
+// moteur des résumés de Verbatim) pour la reformulation. Aucune bibliothèque réseau ; Touche n'a pas
+// la permission Réseau.
 dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
     // Le moteur (`keyboard/`) est du Kotlin pur : il se teste sur la JVM, sans émulateur.
     testImplementation(libs.junit)
 }

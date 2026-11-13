@@ -27,6 +27,13 @@ class EngineService : Service() {
     private var keepLang: String? = null
     private val release = Runnable { translator.unload(); dictation?.close(); dictation = null; recognizers.close(keep = keepLang) }
 
+    /** Gemma a son propre fil : son chargement (plusieurs secondes) ne bloque ni la dictée ni la traduction. */
+    private val gemmaThread = HandlerThread("gemma").apply { start() }
+    private val gemma = Handler(gemmaThread.looper)
+    private val rewriter by lazy { Rewriter(this) }
+    /** Gemma (≈ 2 Go) part 5 min après le dernier usage. */
+    private val releaseGemma = Runnable { rewriter.close() }
+
     override fun onCreate() {
         super.onCreate()
         handler = object : Handler(thread.looper) {
@@ -43,7 +50,7 @@ class EngineService : Service() {
 
     override fun onBind(intent: Intent?): IBinder = Messenger(handler).binder
 
-    override fun onDestroy() { release.run(); thread.quitSafely(); super.onDestroy() }
+    override fun onDestroy() { release.run(); gemma.post(releaseGemma); thread.quitSafely(); gemmaThread.quitSafely(); super.onDestroy() }
 
     private fun reply(msg: Message, what: Int, data: Bundle) {
         val m = Message.obtain(null, what, msg.arg1, 0).apply { this.data = data }
@@ -87,7 +94,28 @@ class EngineService : Service() {
                 dictation?.finish(); dictation?.close(); dictation = null
                 reply(msg, Msg.DONE, Bundle())
             }
-            Msg.RESET -> { Lend.forget(); release.run() }
+            Msg.RESET -> { Lend.forget(); release.run(); gemma.post(releaseGemma) }
+            // Le message d'origine est recyclé au retour de handleMessage : le fil de Gemma travaille sur une copie.
+            Msg.REWRITE_PREPARE -> onGemma(msg) { m ->
+                if (rewriter.gpuInterrupted()) return@onGemma reply(m, Msg.REWRITE_ERROR, Bundle().apply {
+                    putString("error", "La première préparation du GPU a été interrompue par le pilote graphique. Réessayez : c'est réglé.")
+                })
+                rewriter.prepare(m.data.getBoolean("gpu"))
+                reply(m, Msg.REWRITE_READY, Bundle())
+            }
+            Msg.REWRITE -> onGemma(msg) { m ->
+                val t0 = System.nanoTime()
+                val data = m.data
+                rewriter.prepare(data.getBoolean("gpu"))
+                var last = 0L
+                val out = rewriter.rewrite(data.getString("text")!!, data.getString("instruction")!!, data.getInt("variant")) { partial ->
+                    // Au plus un envoi toutes les 50 ms : le clavier n'a pas à tout redessiner à chaque jeton.
+                    val now = System.nanoTime()
+                    if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial) }) }
+                }
+                reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
+            }
+            Msg.REWRITE_STOP -> rewriter.cancel()
             Msg.PREWARM -> {
                 // Sans langue : fin de « toujours prête ».
                 val lang = d.getString("lang") ?: run { keepLang = null; return }
@@ -101,11 +129,31 @@ class EngineService : Service() {
         }
     }
 
+    /** Exécute [work] sur le fil de Gemma ; une erreur est renvoyée au clavier. */
+    private fun onGemma(msg: Message, work: (Message) -> Unit) {
+        val m = Message.obtain(msg)
+        gemma.post {
+            gemma.removeCallbacks(releaseGemma)
+            try {
+                val missing = Rewriter.MODEL.takeUnless { it in Reserve.installed(this) }
+                if (missing != null) reply(m, Msg.MISSING, Bundle().apply { putStringArray("ids", arrayOf(missing)) })
+                else work(m)
+            } catch (e: Throwable) {
+                Log.w("Touche", "reformulation", e)
+                reply(m, Msg.REWRITE_ERROR, Bundle().apply { putString("error", e.message ?: e.toString()) })
+            }
+            gemma.postDelayed(releaseGemma, GEMMA_IDLE_MS)
+        }
+    }
+
     /**
      * Les modèles restent en mémoire 10 min après le dernier usage : la dictée suivante démarre
      * aussitôt. Kroko de [keepLang], lui, reste tant que le clavier le demande.
      */
-    companion object { const val IDLE_MS = 10 * 60_000L }
+    companion object {
+        const val IDLE_MS = 10 * 60_000L
+        const val GEMMA_IDLE_MS = 5 * 60_000L
+    }
 }
 
 /** Les messages entre le clavier et `:moteurs`. arg1 = numéro de requête (traduction). */
@@ -116,6 +164,9 @@ object Msg {
     const val DICT_STOP = 4
     const val RESET = 5
     const val PREWARM = 6
+    const val REWRITE_PREPARE = 7
+    const val REWRITE = 8
+    const val REWRITE_STOP = 9
     const val TRANSLATED = 10
     const val MISSING = 11
     const val ERROR = 12
@@ -123,4 +174,8 @@ object Msg {
     const val PARTIAL = 14
     const val FINAL = 15
     const val DONE = 16
+    const val REWRITE_READY = 17
+    const val REWRITE_PARTIAL = 18
+    const val REWRITE_DONE = 19
+    const val REWRITE_ERROR = 20
 }

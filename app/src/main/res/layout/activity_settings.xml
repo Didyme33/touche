@@ -204,6 +204,40 @@
                 android:text="Ouvrir Réserve" />
         </LinearLayout>
 
+        <!-- Reformulation -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Reformulation" />
+            <Switch
+                android:id="@+id/rewriteGpu"
+                style="@style/Touche.Switch"
+                android:text="Calculer sur le GPU" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Le CPU suffit pour des messages. Le GPU lit plus vite les longs textes, mais sa toute première préparation prend environ 30 s." />
+            <TextView
+                android:id="@+id/rewriteStatus"
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" />
+            <TextView
+                android:id="@+id/rewriteClearCache"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginTop="8dp"
+                android:text="Vider la préparation du modèle" />
+            <TextView
+                android:id="@+id/rewriteClearRecent"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginTop="6dp"
+                android:text="Effacer les consignes récentes" />
+        </LinearLayout>
+
         <!-- Réglages -->
         <LinearLayout style="@style/Touche.Card">
             <TextView

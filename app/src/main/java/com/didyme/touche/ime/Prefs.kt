@@ -78,6 +78,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DICTATION_READY, true)
         set(v) = sp.edit().putBoolean(KEY_DICTATION_READY, v).apply()
 
+    /** Reformulation sur le GPU (sinon le CPU, par défaut : aussi rapide sur des messages). */
+    var rewriteGpu: Boolean
+        get() = sp.getBoolean("rewrite_gpu", false)
+        set(v) = sp.edit().putBoolean("rewrite_gpu", v).apply()
+
+    /** Les 5 dernières consignes libres de la reformulation, la plus récente d'abord. */
+    var rewriteRecent: List<String>
+        get() = sp.getString("rewrite_recent", "")!!.split('\n').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("rewrite_recent", v.take(5).joinToString("\n")).apply()
+
     /** Langue de la dictée. */
     var dictationLang: String
         get() = sp.getString("dictation_lang", "fr") ?: "fr"

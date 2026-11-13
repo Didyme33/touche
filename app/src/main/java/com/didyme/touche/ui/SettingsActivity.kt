@@ -60,6 +60,12 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.gifColon, prefs.gifColonOnly) { prefs.gifColonOnly = it }
         bindSwitch(R.id.micInStrip, prefs.micInStrip) { prefs.micInStrip = it }
         bindSwitch(R.id.dictationReady, prefs.dictationReady) { prefs.dictationReady = it }
+        bindSwitch(R.id.rewriteGpu, prefs.rewriteGpu) { prefs.rewriteGpu = it }
+        findViewById<TextView>(R.id.rewriteClearCache).setOnClickListener {
+            java.io.File(noBackupFilesDir, "litertlm-cache").deleteRecursively()
+            updateRewrite()
+        }
+        findViewById<TextView>(R.id.rewriteClearRecent).setOnClickListener { prefs.rewriteRecent = emptyList(); updateRewrite() }
         findViewById<TextView>(R.id.openReserve).setOnClickListener {
             packageManager.getLaunchIntentForPackage(com.didyme.reserve.client.Reserve.PACKAGE)?.let { startActivity(it) }
         }
@@ -152,6 +158,23 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
+    /** Gemma (dans Réserve), la préparation propre à Touche, les consignes retenues. */
+    private fun updateRewrite() {
+        val view = findViewById<TextView>(R.id.rewriteStatus)
+        Thread {
+            val inst = com.didyme.reserve.client.Reserve.available(this) &&
+                com.didyme.touche.moteurs.Rewriter.MODEL in com.didyme.reserve.client.Reserve.installed(this)
+            val cache = java.io.File(noBackupFilesDir, "litertlm-cache").listFiles()?.sumOf { it.length() } ?: 0L
+            val recent = prefs.rewriteRecent
+            val text = buildString {
+                append("Gemma 4 E2B : ").append(if (inst) "dans Réserve, partagé avec Verbatim (2,59 Go)" else "à installer dans Réserve (2,59 Go), proposé au premier usage").append('\n')
+                append("Préparation du modèle chez Touche : ").append(if (cache == 0L) "aucune (refaite au prochain usage)" else "${cache / 1_000_000} Mo").append('\n')
+                append("Consignes récentes : ").append(if (recent.isEmpty()) "aucune" else recent.joinToString(", ") { "« $it »" })
+            }
+            runOnUiThread { view.text = text }
+        }.start()
+    }
+
     private fun updateLearned() {
         val u = Engine.user
         val n = u.size
@@ -166,6 +189,7 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         updateAi()
+        updateRewrite()
         updateStatus()
         updateLearned()
         val n = com.didyme.touche.gif.Media.gifs(this).all().size

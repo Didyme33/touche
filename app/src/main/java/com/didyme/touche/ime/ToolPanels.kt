@@ -192,3 +192,181 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
         }
     }
 }
+
+/** Ce que le panneau Reformuler demande au clavier. */
+interface RewriteHost {
+    /** Un style ([key] = son nom), ou une consigne récente. */
+    fun rewriteWith(key: String, instruction: String)
+    fun rewriteConsigne()
+    fun rewriteAgain()
+    fun rewriteReplace()
+    fun rewriteInsert()
+    fun rewriteCopy()
+    fun rewriteBack()
+}
+
+/**
+ * Reformuler : les styles (et les consignes récentes), la proposition au fil de l'eau, puis
+ * Remplacer, Insérer ou Copier. Le champ de l'app n'est touché qu'au toucher de ces boutons.
+ */
+@SuppressLint("ViewConstructor")
+class RewritePanel(
+    context: Context, theme: KeyboardTheme, host: PanelHost, private val r: RewriteHost,
+    styles: List<Pair<String, String>>, recent: List<String>,
+) : Panel(context, theme, host) {
+    private val meta = label("", 10.5f).apply { setTextColor(theme.legendMuted) }
+    /** Deux rangées : les quatre premiers styles, puis le reste (Résumer, Consigne…, consignes récentes) qui défile. */
+    private val chips = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(8f), 0, dp(8f), 0) }
+    private val chips2 = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(8f), 0, dp(8f), 0) }
+    private val scroll2 = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(chips2) }
+    private val chipViews = HashMap<String, TextView>()
+    private val middle = FrameLayout(context)
+    private val result = label("", 14.5f).apply { gravity = Gravity.START; setTextIsSelectable(false) }
+    private val resultBox = android.widget.ScrollView(context)
+    private val foot = label("", 10.5f).apply { setTextColor(theme.legendMuted); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+    private val again = label("↺ Autre version", 12f, true).apply { setTextColor(theme.accent); setPadding(dp(10f), 0, dp(4f), 0) }
+    private val actions = listOf(
+        barKey("Copier", 1.2f) { r.rewriteCopy() },
+        barKey("Insérer", 1.2f) { r.rewriteInsert() },
+        barKey("Remplacer", 1.6f, accent = true) { r.rewriteReplace() },
+    )
+
+    init {
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), 0, dp(14f), 0)
+            addView(label("Reformuler", 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(meta)
+        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(30f)))
+        styles.forEach { (k, instr) -> chip(k, k) { r.rewriteWith(k, instr) } }
+        chip("Consigne…", "") { r.rewriteConsigne() }
+        recent.forEach { c -> chip("« ${c.take(22)}${if (c.length > 22) "…" else ""} »", c) { r.rewriteWith(c, c) } }
+        addView(chips, LayoutParams(LayoutParams.MATCH_PARENT, dp(36f)))
+        addView(scroll2, LayoutParams(LayoutParams.MATCH_PARENT, dp(36f)))
+        resultBox.addView(result)
+        resultBox.background = rounded(theme.key, 12f)
+        resultBox.setPadding(dp(12f), dp(9f), dp(12f), dp(9f))
+        middle.addView(resultBox, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        addView(middle, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { setMargins(dp(10f), dp(2f), dp(10f), 0) })
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), 0, dp(10f), 0)
+            addView(foot, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+            addView(again, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(26f)))
+        again.setOnClickListener { r.rewriteAgain() }
+        addView(bottomBar(barKey("ABC", 1f) { r.rewriteBack() }, *actions.toTypedArray()))
+        showIdle()
+    }
+
+    /** Une pastille ; [key] : ce qui la désigne dans [select]. */
+    private fun chip(text: String, key: String, onClick: () -> Unit) {
+        val v = label(text, 13f).apply {
+            setPadding(dp(12f), 0, dp(12f), 0)
+            setOnClickListener { onClick() }
+        }
+        chipViews[key] = v
+        val row = if (chips.childCount < 4) chips else chips2
+        v.maxLines = 1
+        if (row === chips) v.setPadding(dp(4f), 0, dp(4f), 0)
+        row.addView(v, if (row === chips) LayoutParams(0, dp(30f), 1f).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) }
+            else LayoutParams(LayoutParams.WRAP_CONTENT, dp(30f)).apply { setMargins(dp(3f), dp(3f), dp(3f), dp(3f)) })
+        select(null)
+    }
+
+    /** Le style choisi, en couleur (null : aucun). */
+    fun select(key: String?) {
+        for ((k, v) in chipViews) {
+            val on = k == key
+            v.background = if (on) rounded(theme.accent, 16f) else GradientDrawableStroke(theme.legendMuted, 16f * density)
+            v.setTextColor(if (on) theme.accentInk else theme.legend)
+            v.typeface = android.graphics.Typeface.create(font, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            if (on && v.parent === chips2) scroll2.post { scroll2.smoothScrollTo((v.left - dp(8f)).coerceAtLeast(0), 0) }
+        }
+    }
+
+    fun setMeta(text: String) { meta.text = text.uppercase() }
+
+    private fun enableActions(on: Boolean) {
+        actions.forEach { it.isEnabled = on; it.alpha = if (on) 1f else 0.4f }
+        again.isEnabled = on; again.alpha = if (on) 1f else 0.4f
+    }
+
+    /** Rien de choisi encore. */
+    fun showIdle() {
+        showResultBox()
+        result.text = "Choisissez un style. Le champ ne change qu'au toucher de « Remplacer »."
+        result.setTextColor(theme.legendMuted)
+        foot.text = ""
+        enableActions(false)
+        again.visibility = View.INVISIBLE
+    }
+
+    /** En attente (préparation de Gemma, ou lecture du texte). */
+    fun showWaiting(text: String) {
+        showResultBox()
+        result.text = text
+        result.setTextColor(theme.legendMuted)
+        enableActions(false)
+        again.visibility = View.INVISIBLE
+    }
+
+    /** La proposition, partielle puis complète ([footText] : unité et durée). */
+    fun showResult(text: String, done: Boolean, footText: String) {
+        showResultBox()
+        result.text = if (done) text else "$text ▍"
+        result.setTextColor(theme.legend)
+        foot.text = footText
+        enableActions(done && text.isNotBlank())
+        again.visibility = if (done) View.VISIBLE else View.INVISIBLE
+        if (!done) resultBox.post { resultBox.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    fun showError(text: String) {
+        showResultBox()
+        result.text = text
+        result.setTextColor(theme.legend)
+        foot.text = ""
+        enableActions(false)
+        again.visibility = View.INVISIBLE
+    }
+
+    private fun showResultBox() {
+        if (middle.getChildAt(0) !== resultBox) { middle.removeAllViews(); middle.addView(resultBox) }
+        chips.alpha = 1f; chips2.alpha = 1f
+    }
+
+    /** Il manque Gemma : explication et bouton. */
+    fun showNeed(title: String, body: String, sizes: String, action: String, onAction: () -> Unit) {
+        middle.removeAllViews()
+        chips.alpha = 0.4f; chips2.alpha = 0.4f
+        enableActions(false)
+        again.visibility = View.INVISIBLE
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = rounded(theme.key, 12f)
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            addView(label(title, 14.5f, true).apply { gravity = Gravity.START })
+            addView(label(body, 13f).apply { gravity = Gravity.START; setPadding(0, dp(4f), 0, 0) })
+            addView(label(sizes, 11f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); setPadding(0, dp(4f), 0, 0) })
+        }
+        val btn = label(action, 14.5f, true).apply {
+            background = rounded(theme.accent, 10f)
+            setTextColor(theme.accentInk)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            setOnClickListener { onAction() }
+        }
+        middle.addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(card)
+            addView(btn, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Pastille au contour fin (style non choisi). */
+    private class GradientDrawableStroke(color: Int, radius: Float) : android.graphics.drawable.GradientDrawable() {
+        init { setStroke(2, color); cornerRadius = radius }
+    }
+}

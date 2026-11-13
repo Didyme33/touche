@@ -14,7 +14,11 @@ object Lend {
     private val hooked = HashSet<String>()
 
     @Synchronized fun dir(ctx: Context, m: ModelSpec, purpose: String): String {
-        val libs = if (m.engine == "bergamot") listOf("bergamot-jni") else listOf("onnxruntime", "sherpa-onnx-jni")
+        val libs = when (m.engine) {
+            "bergamot" -> listOf("bergamot-jni")
+            "litert" -> listOf("litertlm_jni")
+            else -> listOf("onnxruntime", "sherpa-onnx-jni")
+        }
         for (lib in libs) if (hooked.add(lib)) { System.loadLibrary(lib); ReserveFs.hook("lib$lib.so") }
         if (lent.add(m.id)) {
             try { Reserve.lend(ctx, m.id, purpose) } catch (e: Exception) { lent.remove(m.id); throw e }

@@ -68,6 +68,14 @@ object Icons {
         moveTo(16f, 14f); lineTo(16f, 10f); lineTo(18.2f, 10f); moveTo(16f, 12f); lineTo(17.8f, 12f)
     }
 
+    /** Reformuler : une grande étincelle et une petite. */
+    val spark = Path().apply {
+        moveTo(12f, 3f); lineTo(13.9f, 8.1f); lineTo(19f, 10f); lineTo(13.9f, 11.9f)
+        lineTo(12f, 17f); lineTo(10.1f, 11.9f); lineTo(5f, 10f); lineTo(10.1f, 8.1f); close()
+        moveTo(19f, 16f); lineTo(19.8f, 18.2f); lineTo(22f, 19f); lineTo(19.8f, 19.8f)
+        lineTo(19f, 22f); lineTo(18.2f, 19.8f); lineTo(16f, 19f); lineTo(18.2f, 18.2f); close()
+    }
+
     val mic = Path().apply {
         addRoundRect(9f, 3f, 15f, 14f, 3f, 3f, Path.Direction.CW)
         moveTo(5.5f, 11f); cubicTo(5.5f, 19.7f, 18.5f, 19.7f, 18.5f, 11f)

@@ -27,6 +27,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Touche">
 
+        <!-- GPU de LiteRT-LM (reformulation) : OpenCL du fabricant, facultatif. -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="true"

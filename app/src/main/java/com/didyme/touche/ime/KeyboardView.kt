@@ -443,10 +443,12 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         stripBoldText.textSize = 13f * scaled
         stripBoldText.color = theme.accent
         val pairY = top + dp(17f)
-        c.drawText(b.pair + "  ▾", dp(14f), baseline(stripBoldText, pairY), stripBoldText)
+        // « ▾ » : la paire de langues se choisit ; pas pour une consigne.
+        val pair = if (b.pair.startsWith("✦")) b.pair else b.pair + "  ▾"
+        c.drawText(pair, dp(14f), baseline(stripBoldText, pairY), stripBoldText)
         b.note?.let {
             stripText.textAlign = Paint.Align.LEFT; stripText.textSize = 11f * scaled; stripText.color = theme.legendMuted
-            c.drawText(it, dp(14f) + stripBoldText.measureText(b.pair + "  ▾") + dp(12f), baseline(stripText, pairY), stripText)
+            c.drawText(it, dp(14f) + stripBoldText.measureText(pair) + dp(12f), baseline(stripText, pairY), stripText)
             stripText.textAlign = Paint.Align.CENTER
         }
         stripBoldText.textAlign = Paint.Align.CENTER

@@ -24,6 +24,9 @@ class Engines(private val ctx: Context) {
         fun onPartial(text: String) {}
         fun onFinal(text: String) {}
         fun onDone() {}
+        fun onRewriteReady() {}
+        fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {}
+        fun onRewriteError(seq: Int, error: String) {}
     }
 
     var listener: Listener? = null
@@ -47,6 +50,10 @@ class Engines(private val ctx: Context) {
                 Msg.PARTIAL -> l.onPartial(d.getString("text") ?: "")
                 Msg.FINAL -> l.onFinal(d.getString("text") ?: "")
                 Msg.DONE -> l.onDone()
+                Msg.REWRITE_READY -> l.onRewriteReady()
+                Msg.REWRITE_PARTIAL -> l.onRewrite(msg.arg1, d.getString("text") ?: "", false, 0)
+                Msg.REWRITE_DONE -> l.onRewrite(msg.arg1, d.getString("text") ?: "", true, d.getLong("ms"))
+                Msg.REWRITE_ERROR -> l.onRewriteError(msg.arg1, d.getString("error") ?: "")
             }
         }
     })
@@ -92,6 +99,16 @@ class Engines(private val ctx: Context) {
     fun startDictation(lang: String) = send(Msg.DICT_START, Bundle().apply { putString("lang", lang) })
     fun audio(pcm: FloatArray) = send(Msg.DICT_AUDIO, Bundle().apply { putFloatArray("pcm", pcm) })
     fun stopDictation() = send(Msg.DICT_STOP, Bundle())
+    /** Charge Gemma en avance (à l'ouverture du panneau Reformuler). */
+    fun rewritePrepare(gpu: Boolean) = send(Msg.REWRITE_PREPARE, Bundle().apply { putBoolean("gpu", gpu) })
+
+    /** Réécrit [text] selon [instruction] ; la réponse arrive au fil de l'eau ([Listener.onRewrite]). */
+    fun rewrite(seq: Int, text: String, instruction: String, variant: Int, gpu: Boolean) = send(Msg.REWRITE, Bundle().apply {
+        putString("text", text); putString("instruction", instruction); putInt("variant", variant); putBoolean("gpu", gpu)
+    }, seq)
+
+    fun rewriteStop() { if (service != null) send(Msg.REWRITE_STOP, Bundle()) }
+
     /** Réserve a changé : les moteurs empruntent à nouveau. */
     fun reset() { if (service != null) send(Msg.RESET, Bundle()) }
 }
