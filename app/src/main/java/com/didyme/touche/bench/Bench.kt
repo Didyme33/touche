@@ -186,6 +186,14 @@ object Bench {
     @Volatile var jankyFrames = 0
     /** Intervalle réel entre deux rafraîchissements de l'écran, relevé à chaque toucher. */
     val vsync = Samples(1024)
+    /** Réception → dessin, selon la fréquence de l'écran au moment du toucher (rapide : < 10 ms par image). */
+    val receiveToDrawFast = Samples()
+    val receiveToDrawSlow = Samples()
+    /** Intervalle entre images relevé pour le toucher en cours (0 : pas encore connu). */
+    @Volatile private var touchPeriodNs = 0L
+
+    /** La fréquence de l'écran au moment du toucher (rappel de la prochaine image). */
+    fun touchPeriod(ns: Long) { vsync.add(ns); touchPeriodNs = ns }
     /** Part du dessin (onDraw enregistré) et du GPU dans chaque image. */
     val frameDraw = Samples()
     val frameGpu = Samples()
@@ -204,6 +212,7 @@ object Bench {
         pendingTouchNs = eventNs
         pendingReceiveNs = receivedNs
         lastTouchNs = receivedNs
+        touchPeriodNs = 0
         dispatch.add(receivedNs - eventNs)
     }
 
@@ -224,6 +233,8 @@ object Bench {
             touchToDraw.add(now - t)
             val r = pendingReceiveNs
             receiveToDraw.add(now - r)
+            val period = touchPeriodNs
+            if (period > 0) (if (period < FAST_FRAME_NS) receiveToDrawFast else receiveToDrawSlow).add(now - r)
             pendingTouchNs = 0
             if (now - r > SLOW_TOUCH_NS) {
                 val tk = tasksDuring(r, now)
@@ -244,7 +255,7 @@ object Bench {
         synchronized(incidents) { incidents.clear() }
         touchesWithoutRedraw = 0
         synchronized(tasks) { tasks.clear() }
-        jankyFrames = 0; vsync.clear()
+        jankyFrames = 0; vsync.clear(); receiveToDrawFast.clear(); receiveToDrawSlow.clear()
         frameDraw.clear(); frameGpu.clear()
     }
 
@@ -261,6 +272,8 @@ object Bench {
 
     private const val TYPING_WINDOW_NS = 600_000_000L
     private const val LONG_TASK_NS = 8_000_000L
+    /** Sous 10 ms par image : l'écran tourne à 120 Hz (au-dessus : 60 Hz ou moins). */
+    const val FAST_FRAME_NS = 10_000_000L
 
     const val SCENE_GESTURE = 1
     const val SCENE_TRACE_FADE = 2

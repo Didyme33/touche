@@ -187,7 +187,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val longPress = Bench.named("appui long") { onLongPress() }
     private val vsyncProbe: Any? = if (Build.VERSION.SDK_INT >= 33) Choreographer.VsyncCallback { data ->
         val t = data.frameTimelines
-        if (t.size >= 2) Bench.vsync.add(t[1].expectedPresentationTimeNanos - t[0].expectedPresentationTimeNanos)
+        if (t.size >= 2) Bench.touchPeriod(t[1].expectedPresentationTimeNanos - t[0].expectedPresentationTimeNanos)
     } else null
     private val stripLongPress = Bench.named("appui long sur la barre") {
         val s = stripPressed
@@ -222,6 +222,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val modPaint = textPaint(15f, 500)
     private val hintPaint = textPaint(10f, 400)
     private val spacePaint = textPaint(12.5f, 400)
+    /** Sur l'espace : les langues de la prédiction, chacune dans sa langue (« Français · English »). */
+    private val spaceLabel = com.didyme.touche.predict.Engine.LANGS.joinToString(" · ") { LANG_NAMES[it] ?: it.uppercase() }
     private val bubbleText = textPaint(30f, 400)
     private val popupText = textPaint(22f, 400)
     private val stripText = textPaint(16f, 400)
@@ -644,7 +646,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             }
             KeyType.SPACE -> {
                 spacePaint.color = theme.legendMuted
-                c.drawText(g.layout.name, cx, baseline(spacePaint, cy), spacePaint)
+                c.drawText(spaceLabel, cx, baseline(spacePaint, cy), spacePaint)
             }
             KeyType.SHIFT -> {
                 val col = if (shift == Shift.State.LOCKED) theme.accent else theme.legend
@@ -1135,6 +1137,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     }
 
     private companion object {
+        private val LANG_NAMES = mapOf("fr" to "Français", "en" to "English")
         const val SLOT_TOOLS = 3
         const val SLOT_MIC = 4
         const val BAND_PAIR = 5

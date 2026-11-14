@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.5 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.6 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -198,7 +198,7 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   (« ZapStore », « iPhone », « WhatsApp »). **⌫ juste après** revient à
   ce qui avait été tapé, qui reste tel quel à l'espace (sans être appris d'office : ⌫ visait
   peut-être l'espace). Jamais de correction vers un gros mot.
-- **Français et anglais en même temps**, sans changer de clavier ; le clavier suit la langue des
+- **Français et anglais en même temps** (l'espace l'affiche : « Français · English »), sans changer de clavier ; le clavier suit la langue des
   derniers mots.
 - **Apprentissage**, chiffré sur le téléphone :
   - un mot inconnu est proposé dès la 2ᵉ fois ; les enchaînements habituels aussi ;
@@ -265,6 +265,8 @@ déjà lancé au lieu de le refaire.
   le clavier (geste en cours, tracé qui s'efface, pastille, aperçu, menu d'accents, panneau, bande ;
   « pas de dessin du clavier » : une autre vue), et un toucher qui ne redemande aucun dessin n'est
   plus mesuré (il faussait « toucher → dessin » : le dessin suivant venait d'autre chose).
+  v0.7.6 : « réception → dessin » est aussi donné selon la fréquence de l'écran au moment du
+  toucher (120 Hz : cible 10,33 ms ; 60 Hz ou moins : 18,67 ms, l'attente de l'image double).
 
 ## Architecture
 

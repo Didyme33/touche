@@ -286,6 +286,17 @@ class SettingsActivity : Activity() {
             // Le toucher arrive n'importe quand : il faut attendre le prochain rafraîchissement
             // (jusqu'à une image), puis dessiner. Plancher physique : une image + le dessin.
             appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs + 2_000_000)} ms (une image d'attente + 2 ms de dessin) ${verdict(p95 <= frameNs + 2_000_000, ours.isNotEmpty())}")
+            // Le même, selon la fréquence de l'écran au moment du toucher : à 60 Hz, l'attente
+            // de la prochaine image double.
+            for ((label, s, period) in listOf(
+                Triple("  dont écran à 120 Hz", Bench.receiveToDrawFast, 8_333_333L),
+                Triple("  dont écran à 60 Hz ou moins", Bench.receiveToDrawSlow, 16_666_667L),
+            )) {
+                val v = s.sorted()
+                if (v.isEmpty()) continue
+                val limit = period + 2_000_000
+                appendLine(Bench.line(label, s) + " · cible 95 % ≤ ${Bench.ms(limit)} ${verdict(com.didyme.touche.bench.Samples.percentile(v, 95) <= limit, true)}")
+            }
             appendLine(Bench.line("Total toucher → dessin", Bench.touchToDraw))
             if (Bench.touchesWithoutRedraw > 0) appendLine("  touchers sans rien à redessiner (non mesurés) : ${Bench.touchesWithoutRedraw}")
             appendLine(Bench.line("Traitement du toucher", Bench.touchHandling))
