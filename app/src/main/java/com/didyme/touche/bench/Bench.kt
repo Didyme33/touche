@@ -84,18 +84,32 @@ object Bench {
     /** Les 20 derniers mots tracés changés ensuite (« tracé → choisi », ou « → effacé » par ⌫). */
     private val gestureChanges = ArrayDeque<String>()
 
-    @Synchronized fun gestureChanged(traced: String, chosen: String?) {
+    /** Les tracés des 8 derniers mots changés (« mot → choisi : x,y x,y… »), pour les rejouer. */
+    private val gestureTraces = ArrayDeque<Pair<String, String>>()
+    /** Dimensions du clavier au dernier geste : touche, centres de quelques lettres (pixels). */
+    @Volatile var gestureGeometry = ""
+
+    @Synchronized fun gestureChanged(traced: String, chosen: String?, trace: String = "") {
         if (gestureChanges.size == 20) gestureChanges.removeFirst()
-        gestureChanges.addLast("$traced → ${chosen ?: "effacé"}")
+        val label = "$traced → ${chosen ?: "effacé"}"
+        gestureChanges.addLast(label)
+        if (trace.isNotEmpty()) {
+            if (gestureTraces.size == 8) gestureTraces.removeFirst()
+            gestureTraces.addLast(label to trace)
+        }
     }
 
     /** Après ⌫, un autre choix de la barre : la ligne « effacé » devient ce choix. */
     @Synchronized fun gestureRechosen(traced: String, chosen: String) {
-        val i = gestureChanges.lastIndexOf("$traced → effacé")
+        val old = "$traced → effacé"
+        val i = gestureChanges.lastIndexOf(old)
         if (i >= 0) gestureChanges[i] = "$traced → $chosen" else gestureChanged(traced, chosen)
+        val j = gestureTraces.indexOfLast { it.first == old }
+        if (j >= 0) gestureTraces[j] = "$traced → $chosen" to gestureTraces[j].second
     }
 
     @Synchronized fun gestureChangeLog(): List<String> = gestureChanges.toList()
+    @Synchronized fun gestureTraceLog(): List<Pair<String, String>> = gestureTraces.toList()
 
     // --- Incidents : ce qui se passait quand une image a pris du retard ------------------------
 
@@ -267,7 +281,7 @@ object Bench {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
         dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
         gesture.clear(); gestureDecode.clear(); gestures = 0; gesturesChanged = 0
-        synchronized(this) { corrections.clear(); gestureChanges.clear() }
+        synchronized(this) { corrections.clear(); gestureChanges.clear(); gestureTraces.clear() }
         synchronized(incidents) { incidents.clear() }
         touchesWithoutRedraw = 0
         synchronized(tasks) { tasks.clear() }

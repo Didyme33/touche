@@ -312,6 +312,17 @@ class SettingsActivity : Activity() {
                 Bench.gestures, Bench.gesturesChanged, 100.0 * Bench.gesturesChanged / Bench.gestures))
             val gl = Bench.gestureChangeLog()
             if (gl.isNotEmpty()) appendLine("  derniers changés (tracé → choisi) : " + gl.joinToString(" ; "))
+            val tl = Bench.gestureTraceLog()
+            if (tl.isNotEmpty()) {
+                appendLine("  tracés des derniers changés (pixels de la zone des touches ; ${Bench.gestureGeometry}) :")
+                tl.forEach { (label, trace) -> appendLine("    · $label : $trace") }
+                // Les décalages appris de la frappe s'appliquent aussi au geste : utiles pour rejouer.
+                val offs = "azertyuiopqsdfghjklmwxcvbn".mapNotNull { c ->
+                    val dx = Engine.user.offsetX(c); val dy = Engine.user.offsetY(c)
+                    if (dx == 0f && dy == 0f) null else String.format(Locale.FRANCE, "%c %+.2f/%+.2f", c, dx, dy)
+                }
+                appendLine("  décalages appris (touche, en largeur/hauteur) : " + offs.ifEmpty { listOf("aucun") }.joinToString(" · "))
+            }
             appendLine(Bench.line("Images pendant la frappe", Bench.frames))
             appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
                 Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))

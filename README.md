@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.7 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.8 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -273,6 +273,9 @@ déjà lancé au lieu de le refaire.
   rapide (`preferredDisplayModeId` de la fenêtre du clavier), rendu 2 s après le dernier toucher ou à
   la fermeture du clavier. Le rapport liste aussi les 20 derniers mots tracés changés ensuite
   (« tracé → choisi », « → effacé » par ⌫), pour régler le décodeur sur de vrais gestes.
+  v0.7.8 : le rapport donne aussi le **tracé** des 8 derniers mots changés (pixels de la zone des
+  touches, un point par quart de touche), la taille des touches et les décalages appris par touche ;
+  le test `GestureTest.replay` les rejoue (lignes collées dans `app/build/gesture-replay.txt`).
 
 ## Architecture
 

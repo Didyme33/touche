@@ -554,8 +554,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             // ⌫ juste après un geste : tout le mot tracé s'en va ; la barre garde les autres choix.
             pendingEdits++
             ic.deleteSurroundingText(tr.word.length + if (tr.space) 1 else 0, 0)
-            if (!tr.changed) { Bench.gesturesChanged++; Bench.gestureChanged(tr.word, null) }
-            traced = Traced(tr.word, tr.alts, tr.prev, tr.sentenceStart, tr.space, shown = false, changed = true)
+            if (!tr.changed) { Bench.gesturesChanged++; Bench.gestureChanged(tr.word, null, tr.trace) }
+            traced = Traced(tr.word, tr.alts, tr.prev, tr.sentenceStart, tr.space, shown = false, changed = true, trace = tr.trace)
             prevWord = tr.prev
             sentenceStart = tr.sentenceStart
             lastCorrection = null
@@ -1886,6 +1886,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         /** Une espace a été ajoutée devant le mot : ⌫ l'enlève avec lui. */
         val space: Boolean,
         val shown: Boolean = true, val changed: Boolean = false,
+        /** Le tracé, en texte (pour le banc, s'il est changé ensuite). */
+        val trace: String = "",
     )
     private var traced: Traced? = null
     /** Juste après un mot tracé : le mot suivant, tracé ou tapé, prend une espace devant. */
@@ -1939,12 +1941,22 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** Le geste levé dont le mot n'est pas encore écrit : une frappe qui arrive avant l'attend. */
     private var gestureTask: FutureTask<List<String>>? = null
+    private var gestureTrace = ""
     private var gestureT0 = 0L
 
     override fun gestureEnd(path: com.didyme.touche.predict.GesturePath) {
         val engine = Engine.suggest ?: return
         engine.proximity = view?.proximity() ?: return
         gestureT0 = System.nanoTime()
+        // Le tracé en texte, gardé avec le mot : s'il est changé, le banc le montre pour le rejouer.
+        engine.proximity?.let { p ->
+            gestureTrace = path.encode(p.keyWidth / 4)
+            if (Bench.gestureGeometry.isEmpty()) Bench.gestureGeometry = buildString {
+                append("touche ${p.keyWidth.toInt()}×${p.rowHeight.toInt()} px ; centres")
+                for (c in "aqwpm") { val j = p.index(c); if (j >= 0) append(" $c=${p.xs[j].toInt()},${p.ys[j].toInt()}") }
+                if (!p.aposX.isNaN()) append(" '=${p.aposX.toInt()},${p.aposY.toInt()}")
+            }
+        }
         engine.gestures.stopPreview = true
         val seq = ++gestureSeq
         val c = gestureCtx()
@@ -2009,7 +2021,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val start = sentenceStart
         ic.commitText(word, 1)
         ic.endBatchEdit()
-        traced = Traced(word, alts, prev, start, spaced)
+        traced = Traced(word, alts, prev, start, spaced, trace = gestureTrace)
         afterGesture = true
         lastCorrection = null
         autoSpace = false
@@ -2043,9 +2055,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (t.shown) ic.deleteSurroundingText(t.word.length, 0)
         ic.commitText(if (!t.shown && t.space) " $w" else w, 1)
         ic.endBatchEdit()
-        if (!t.changed) { Bench.gesturesChanged++; Bench.gestureChanged(t.word, w) }
+        if (!t.changed) { Bench.gesturesChanged++; Bench.gestureChanged(t.word, w, t.trace) }
         else if (!t.shown) Bench.gestureRechosen(t.word, w)
-        traced = Traced(w, (listOf(t.word) + t.alts).filter { it != w }, t.prev, t.sentenceStart, t.space, shown = true, changed = true)
+        traced = Traced(w, (listOf(t.word) + t.alts).filter { it != w }, t.prev, t.sentenceStart, t.space, shown = true, changed = true, trace = t.trace)
         afterGesture = true
         // Le bon mot est appris avec son contexte.
         prevWord = t.prev

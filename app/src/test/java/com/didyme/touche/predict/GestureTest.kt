@@ -187,6 +187,23 @@ class GestureTest {
         for (v in listOf(0.25f)) { val o = D.TOLERANCE; D.TOLERANCE = v; println("TUNE TOL=$v " + score()); D.TOLERANCE = o }
     }
 
+    /**
+     * Rejoue les tracés d'un rapport du banc (lignes « · mot → choisi : x,y x,y… », collées dans
+     * build/gesture-replay.txt) avec la géométrie du Pixel : ce que le décodeur en tire, et pourquoi.
+     */
+    @Test fun replay() {
+        val f = java.io.File("build/gesture-replay.txt")
+        if (!f.exists()) return
+        for (line in f.readLines()) {
+            val i = line.indexOf(" : ")
+            if (i < 0 || !line.substring(i + 3).trim().first().isDigit()) continue
+            val label = line.substring(0, i).trim().removePrefix("·").trim()
+            val path = GesturePath.decode(line.substring(i + 3))
+            val c = decoder.decode(path, Context(null, false), 6)
+            println("REJOUÉ $label (${path.size} points) : " + c.joinToString { "%s %.1f (forme %.1f)".format(it.text, it.total, it.match) })
+        }
+    }
+
     /** Des phrases, chaque mot tracé avec le mot d'avant comme contexte, comme au clavier. */
     private fun sentences() {
         val texts = listOf(

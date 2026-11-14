@@ -18,6 +18,28 @@ class GesturePath(capacity: Int = 256) {
     fun clear() { size = 0 }
 
     fun copy() = GesturePath(max(16, size)).also { c -> for (i in 0 until size) c.add(xs[i], ys[i]) }
+
+    /** Le tracé en texte (« x,y x,y… », pixels entiers), un point tous les [step] pixels : pour le banc. */
+    fun encode(step: Float): String {
+        if (size == 0) return ""
+        val sb = StringBuilder()
+        fun put(x: Float, y: Float) { if (sb.isNotEmpty()) sb.append(' '); sb.append(x.toInt()).append(',').append(y.toInt()) }
+        put(xs[0], ys[0])
+        var lx = xs[0]; var ly = ys[0]
+        for (i in 1 until size) {
+            if (sqrt((xs[i] - lx) * (xs[i] - lx) + (ys[i] - ly) * (ys[i] - ly)) >= step || i == size - 1) {
+                put(xs[i], ys[i]); lx = xs[i]; ly = ys[i]
+            }
+        }
+        return sb.toString()
+    }
+
+    companion object {
+        /** L'inverse de [encode]. */
+        fun decode(s: String) = GesturePath().also { p ->
+            for (pt in s.trim().split(' ')) { val (x, y) = pt.split(','); p.add(x.toFloat(), y.toFloat()) }
+        }
+    }
 }
 
 /**
