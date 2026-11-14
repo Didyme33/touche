@@ -187,14 +187,20 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
             // Même mot aux accents ou à l'apostrophe près (« jai » / « j'ai », « ete » / « été ») :
             // le plus courant l'emporte s'il l'est nettement, ce qui suit aussi le contexte (« a » / « à »).
             val key = Dictionary.keyOf(literal)
+            // Pas de trait d'union ajouté à un mot que la même langue connaît sans (« offline »,
+            // « email », « weekend ») : les deux s'écrivent, l'autre reste dans la barre. Mais
+            // « rendezvous », anglais seulement, devient « rendez-vous ».
+            val hyphens = literal.count { it == '-' }
+            fun hyphenated(x: Candidate) = Dictionary.keyOf(x.text) == key && x.text.count { it == '-' } != hyphens &&
+                dicts.any { d -> d.find(literal) >= 0 && d.find(x.text) >= 0 }
             val same = c.firstOrNull {
-                !it.completion && !it.offensive && it.match == 0f && it.text != literal && Dictionary.keyOf(it.text) == key
+                !it.completion && !it.offensive && it.match == 0f && it.text != literal && Dictionary.keyOf(it.text) == key && !hyphenated(it)
             }
             // Sur un téléphone, c'est l'accent qu'on omet : sans accent tapé, la marge est plus faible.
             val plain = literal.lowercase() == key
             if (same != null && same.total + (if (plain) SAME_KEY_MARGIN_PLAIN else SAME_KEY_MARGIN) < self.total) return same.text
             // Sinon on ne change un mot connu que pour une faute de frappe voisine, nettement plus probable.
-            return if (firstWord.match <= 2.5f && firstWord.total + STRONG_MARGIN < self.total) firstWord.text else null
+            return if (firstWord.match <= 2.5f && firstWord.total + STRONG_MARGIN < self.total && !hyphenated(firstWord)) firstWord.text else null
         }
         if (firstWord.match > AC_MATCH_MAX) return null
         val second = c.firstOrNull { it !== firstWord && !it.completion }

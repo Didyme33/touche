@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.2 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.3 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -192,7 +192,9 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   mots, les mots suivants les plus probables (« Merci » → de, beaucoup, pour).
 - **Correction automatique** à l'espace et à la ponctuation, prudente : touches voisines (le modèle
   sait où le doigt est tombé), lettre en trop, oubliée ou inversée, accents et apostrophes oubliés
-  (« jai » → « j'ai », « ete » → « été », « peutetre » → « peut-être »). **⌫ juste après** revient à
+  (« jai » → « j'ai », « ete » → « été », « peutetre » → « peut-être »). Pas de trait d'union imposé
+  à un mot que la langue écrit aussi sans (« offline », « email », « weekend » restent ; « rendezvous »,
+  anglais seulement, devient « rendez-vous »). **⌫ juste après** revient à
   ce qui avait été tapé, qui reste tel quel à l'espace (sans être appris d'office : ⌫ visait
   peut-être l'espace). Jamais de correction vers un gros mot.
 - **Français et anglais en même temps**, sans changer de clavier ; le clavier suit la langue des

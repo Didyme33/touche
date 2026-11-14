@@ -67,6 +67,17 @@ class SuggestTest {
     private fun ac(word: String, prev: String? = null, start: Boolean = false, off: Set<Int> = emptySet()) =
         engine.forWord(type(word, off), Context(prev, start)).autoCorrect
 
+    @Test fun noHyphenAddedToKnownWords() {
+        // « Offline » s'écrit aussi : pas de « Off-line » imposé (vu sur le Pixel).
+        for (w in listOf("Offline", "email", "weekend")) assertEquals(null, ac(w))
+        // Un mot qui n'existe pas sans trait d'union le reçoit toujours.
+        assertEquals("lui-même", ac("luimeme"))
+        assertEquals("peut-être", ac("peutetre"))
+        assertEquals("été", ac("ete"))
+        // Anglais seulement : le français l'écrit avec un trait d'union.
+        assertEquals("rendez-vous", ac("rendezvous"))
+    }
+
     @Test fun neighbourKeyTypos() {
         // « bonjiur » : le doigt est tombé sur i en visant o (voisines sur AZERTY).
         assertEquals("bonjour", ac("bonjiur", off = setOf(4)))
