@@ -1595,7 +1595,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             p.setLanguage(prefs.dictationLang, langName(prefs.dictationLang), live)
             val ms = SystemClock.elapsedRealtime() - dictStart
             // Une préparation longue est affichée : c'est l'information utile pour l'améliorer.
-            p.showMic(true, if (ms < 1000) "J'écoute · touchez pour arrêter" else "J'écoute · préparée en ${"%.1f".format(ms / 1000f)} s · touchez pour arrêter")
+            p.showMic(true, if (ms < 1000) "J'écoute · touchez pour arrêter" else "J'écoute · préparée en ${String.format(java.util.Locale.FRANCE, "%.1f", ms / 1000f)} s · touchez pour arrêter")
             android.util.Log.i("Touche", "dictée : micro → prête en $ms ms")
             record()
         }

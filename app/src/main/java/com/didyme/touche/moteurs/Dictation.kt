@@ -63,9 +63,18 @@ class Recognizers(private val ctx: Context) : Closeable {
         ))
     }
 
+    /** Le dernier appel à [kroko] : temps de chargement (0 : il était déjà en mémoire). */
+    var krokoLoadMs = 0L
+        private set
+
     fun kroko(lang: String): OnlineRecognizer? {
-        kroko[lang]?.let { return it }
+        kroko[lang]?.let { krokoLoadMs = 0; return it }
         val m = Catalog.get(ctx)["kroko-$lang"] ?: return null
+        val t0 = System.nanoTime()
+        return loadKroko(lang, m).also { krokoLoadMs = (System.nanoTime() - t0) / 1_000_000 }
+    }
+
+    private fun loadKroko(lang: String, m: ModelSpec): OnlineRecognizer {
         val d = Lend.dir(ctx, m, "Dictée en direct")
         return OnlineRecognizer(config = OnlineRecognizerConfig(
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
@@ -105,6 +114,8 @@ class Dictation(
     private val onPartial: (String) -> Unit, private val onFinal: (String) -> Unit,
     /** Diagnostic (« direct », « parole », « relecture » → ce que fait chaque moteur) ; appelé depuis deux fils. */
     private val onDiag: (String, String) -> Unit = { _, _ -> },
+    /** Temps passé par la demande dans la file des moteurs (une préparation la précédait ?). */
+    queuedMs: Long = 0,
 ) : Closeable {
     private val vad = Vad(ctx.assets, VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(
@@ -136,6 +147,17 @@ class Dictation(
     private var speaking = false
 
     init {
+        // D'où vient l'attente au démarrage : Kroko déjà en mémoire, ou chargé maintenant ; et
+        // depuis quand le processus des moteurs tourne (relancé par Android ?).
+        val age = (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) / 1000
+        val since = if (age < 120) "$age s" else "${age / 60} min"
+        val load = engines.krokoLoadMs
+        fun s(ms: Long) = String.format(java.util.Locale.FRANCE, "%.1f s", ms / 1000f)
+        onDiag("moteurs", "lancés il y a $since · " + when {
+            live == null -> "pas de Kroko"
+            load == 0L -> "Kroko en mémoire"
+            else -> "Kroko chargé en ${s(load)}"
+        } + if (queuedMs >= 300) " · attente ${s(queuedMs)}" else "")
         onDiag("direct", if (live != null) "$liveName · prêt" else "aucun (pas de Kroko en ${lang.uppercase()}) : texte à chaque pause")
         onDiag("parole", "Silero VAD · silence")
         onDiag("relecture", "$PARAKEET_NAME · " + if (engines.parakeetReady) "prêt" else "chargement…")

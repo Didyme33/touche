@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.10 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.11 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -152,7 +152,10 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   après 10 min. Coût mesuré : ≈ 120 Mo (`:moteurs` 223 Mo avec Kroko, 108 Mo sans). Kroko est
   lent à ouvrir malgré ses 70 Mo : 10 355 nœuds ONNX, 2,4 s rien que pour créer la session, même
   sur PC (pré-optimiser le graphe ne gagnerait que 40 %).
-- **Diagnostic** (réglage, désactivé par défaut, v0.7.10) : sous le micro, trois lignes en direct —
+- **Diagnostic** (réglage, désactivé par défaut, v0.7.10–11) : à la place de l'onde, quatre lignes en
+  direct — *moteurs* (depuis quand le processus `:moteurs` tourne, Kroko déjà en mémoire ou chargé
+  en X s, et l'attente de la demande dans la file : sur l'émulateur, juste après un redémarrage des
+  moteurs, la dictée attendait 4,7 s la fin de la préparation de Kroko) —
   *direct* (Kroko FR · mots en cours, ou « aucun » sans Kroko pour la langue), *parole* (Silero VAD ·
   parole / silence), *relecture* (Parakeet v3 · durée relue et temps de calcul, « attend son
   chargement », ou « Kroko gardé » quand Parakeet a rendu nettement moins de mots que le direct).

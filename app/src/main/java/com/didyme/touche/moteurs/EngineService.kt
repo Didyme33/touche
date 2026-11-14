@@ -85,7 +85,9 @@ class EngineService : Service() {
                 // Parakeet (le plus long) se charge à part ; Kroko suffit pour commencer à écrire.
                 val t0 = System.nanoTime()
                 fun diag(key: String, text: String) = try { c?.send(Message.obtain(null, Msg.DIAG).apply { data = Bundle().apply { putString("key", key); putString("text", text) } }) } catch (_: Exception) {}
-                dictation = Dictation(this, recognizers, lang, { send(Msg.PARTIAL, it) }, { send(Msg.FINAL, it) }, ::diag)
+                // Le temps passé dans la file : une préparation (Kroko) en cours fait attendre la dictée.
+                val queued = android.os.SystemClock.uptimeMillis() - msg.`when`
+                dictation = Dictation(this, recognizers, lang, { send(Msg.PARTIAL, it) }, { send(Msg.FINAL, it) }, ::diag, queued)
                 recognizers.preloadParakeet()
                 Log.i("Touche", "dictée : prête (Kroko ${if (dictation!!.hasLive) "chargé" else "absent"}) en ${(System.nanoTime() - t0) / 1_000_000} ms")
                 reply(msg, Msg.READY, Bundle().apply { putBoolean("live", dictation!!.hasLive) })
