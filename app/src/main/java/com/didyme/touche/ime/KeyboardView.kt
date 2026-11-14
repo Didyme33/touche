@@ -184,12 +184,12 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val popupRect = RectF()
     private var popupItemW = 0f
 
-    private val longPress = Runnable { onLongPress() }
+    private val longPress = Bench.named("appui long") { onLongPress() }
     private val vsyncProbe: Any? = if (Build.VERSION.SDK_INT >= 33) Choreographer.VsyncCallback { data ->
         val t = data.frameTimelines
         if (t.size >= 2) Bench.vsync.add(t[1].expectedPresentationTimeNanos - t[0].expectedPresentationTimeNanos)
     } else null
-    private val stripLongPress = Runnable {
+    private val stripLongPress = Bench.named("appui long sur la barre") {
         val s = stripPressed
         if (s in 0..2) {
             stripPressed = -1   // le relâchement ne validera pas la suggestion
@@ -207,6 +207,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             feedback(KeyType.DELETE)
             postDelayed(this, REPEAT_INTERVAL_MS)
         }
+        override fun toString() = "⌫ répété"
     }
 
     // --- Peinture (allouée une fois) ----------------------------------------------------------

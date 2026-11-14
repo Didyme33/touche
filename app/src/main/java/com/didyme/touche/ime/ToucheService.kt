@@ -150,15 +150,33 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val total = m.getMetric(FrameMetrics.TOTAL_DURATION)
         val deadline = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) else 16_666_667L
         val gpu = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.GPU_DURATION) else 0L
-        Bench.frame(total, total > deadline, if (Build.VERSION.SDK_INT >= 31) deadline else 0L,
+        val counted = Bench.frame(total, total > deadline, if (Build.VERSION.SDK_INT >= 31) deadline else 0L,
             m.getMetric(FrameMetrics.DRAW_DURATION), gpu)
+        if (counted && total > deadline) {
+            // Seules les étapes d'au moins 1 ms : c'est là que le temps est parti.
+            val parts = buildList {
+                fun add(name: String, ns: Long) { if (ns >= 1_000_000) add("$name ${Bench.ms(ns)}") }
+                add("attente", m.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION))
+                add("entrée", m.getMetric(FrameMetrics.INPUT_HANDLING_DURATION))
+                add("anim", m.getMetric(FrameMetrics.ANIMATION_DURATION))
+                add("mise en page", m.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION))
+                add("dessin", m.getMetric(FrameMetrics.DRAW_DURATION))
+                add("sync", m.getMetric(FrameMetrics.SYNC_DURATION))
+                add("envoi", m.getMetric(FrameMetrics.COMMAND_ISSUE_DURATION))
+                add("échange", m.getMetric(FrameMetrics.SWAP_BUFFERS_DURATION))
+                if (Build.VERSION.SDK_INT >= 31) { add("GPU", gpu); add("limite", deadline) }
+            }.joinToString(" · ")
+            Bench.lateFrame(m.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP), total, parts)
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
         prefs.sp.registerOnSharedPreferenceChangeListener(this)
-        Engine.onReady = { main.post { if (typed.isEmpty()) showSuggestions() } }
+        // Le banc note les tâches longues du fil principal (pour expliquer une image en retard).
+        Looper.getMainLooper().setMessageLogging(Bench.mainPrinter)
+        Engine.onReady = { main.post(Bench.named("dictionnaires prêts") { if (typed.isEmpty()) showSuggestions() }) }
         Media.loadClips(this)
         // Versions GIF des WebP et vidéos de Mes GIF, en tâche de fond (déjà faites : rien).
         main.postDelayed({ Media.prepareMissing(this) }, 3000)
@@ -674,9 +692,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         workerHandler.removeCallbacksAndMessages(suggestToken)
         workerHandler.postAtTime({
             task.run()
-            main.post {
+            main.post(Bench.named("suggestions : affichage") {
                 if (gen == generation) { result = task.get(); resultGen = gen; showSuggestions() }
-            }
+            })
         }, suggestToken, SystemClock.uptimeMillis())
     }
 
@@ -745,7 +763,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                     if (center != literal) texts[0] = "« $literal »"
                     // Un de vos mots clés de GIF : la vignette prend la case de gauche.
                     gifFor(literal)?.let { g ->
-                        val img = Media.thumbnail(this, g, 160) { main.post { showSuggestions() } }
+                        val img = Media.thumbnail(this, g, 160) { main.post(Bench.named("vignette GIF") { showSuggestions() }) }
                         slotText[0] = GIF_PREFIX + g.id
                         texts[0] = literal
                         v.setSuggestions(texts, bold, arrayOf(img, null, null))
@@ -766,13 +784,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val c = ctx()
         workerHandler.post {
             val p = engine.predict(c)
-            main.post {
-                if (gen != generation || typed.isNotEmpty()) return@post
+            main.post(Bench.named("mots suivants : affichage") {
+                if (gen != generation || typed.isNotEmpty()) return@named
                 slotText.fill(null)
                 val order = intArrayOf(1, 0, 2)
                 p.forEachIndexed { i, cand -> slotText[order[i]] = cand.text }
                 view?.setSuggestions(slotText.copyOf(), -1)
-            }
+            })
         }
     }
 
@@ -810,11 +828,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var langMode = LangMode.TRANSLATE
     private enum class LangMode { TRANSLATE, DICTATION }
 
-    private val bandTranslate = Runnable {
-        val e = bandEditor ?: return@Runnable
+    private val bandTranslate = Bench.named("bande : traduction") {
+        val e = bandEditor ?: return@named
         val text = e.content
         bandSeq++
-        if (text.isBlank()) { onBandTranslation(bandSeq, ""); return@Runnable }
+        if (text.isBlank()) { onBandTranslation(bandSeq, ""); return@named }
         engines.translate(bandSeq, text, bandSrc, bandTgt)
     }
 
@@ -1906,13 +1924,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val c = gestureCtx()
         workerHandler.post {
             val r = engine.gestures.decode(copy, c, 3, capitalize = false, preview = true)
-            main.post {
+            main.post(Bench.named("geste : aperçu") {
                 gestureLiveBusy = false
-                if (seq != gestureSeq) return@post
+                if (seq != gestureSeq) return@named
                 val words = r.map { cased(it.text) }
                 view?.gestureWord = if (prefs.gesturePreview) words.firstOrNull() else null
                 view?.setSuggestions(arrayOf(words.getOrNull(1), words.getOrNull(0), words.getOrNull(2)), 1)
-            }
+            })
         }
     }
 
@@ -1935,9 +1953,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         workerHandler.postAtFrontOfQueue {
             task.run()
             // En tête de file : le mot passe avant les images du tracé qui s'efface.
-            main.postAtFrontOfQueue {
+            main.postAtFrontOfQueue(Bench.named("geste : mot écrit") {
                 if (seq == gestureSeq && gestureTask === task) { gestureTask = null; writeGesture(task.get(), gestureT0) }
-            }
+            })
         }
     }
 

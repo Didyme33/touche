@@ -73,6 +73,73 @@ object Bench {
     }
 
     @Synchronized fun correctionLog(): List<String> = corrections.toList()
+
+    // --- Incidents : ce qui se passait quand une image a pris du retard ------------------------
+
+    /**
+     * Une tâche du fil principal qui porte son nom dans le journal du banc (R8 fusionne et
+     * renomme les lambdas : sans nom, on ne saurait pas laquelle a pris du temps).
+     */
+    fun named(name: String, r: Runnable): Runnable = object : Runnable {
+        override fun run() = r.run()
+        override fun toString() = name
+    }
+
+    /** Une tâche longue du fil principal : sa fin, sa durée, ce qu'elle était. */
+    private class Task(val endNs: Long, val ns: Long, val what: String)
+    private val tasks = ArrayDeque<Task>()
+    private val incidents = ArrayDeque<String>()
+    /** Dernière ouverture du clavier (pour dater un incident). */
+    @Volatile private var openedNs = 0L
+    @Volatile private var mainStartNs = 0L
+    @Volatile private var mainWhat: String? = null
+
+    /**
+     * Le journal du fil principal (Looper.setMessageLogging) : seules les tâches de 8 ms ou plus
+     * sont gardées (les 32 dernières), avec ce qu'en dit Android.
+     */
+    val mainPrinter = android.util.Printer { line ->
+        val now = System.nanoTime()
+        if (line.startsWith(">")) { mainStartNs = now; mainWhat = line }
+        else {
+            val what = mainWhat ?: return@Printer
+            mainWhat = null
+            val ns = now - mainStartNs
+            if (ns >= LONG_TASK_NS) synchronized(tasks) {
+                if (tasks.size == 32) tasks.removeFirst()
+                tasks.addLast(Task(now, ns, what))
+            }
+        }
+    }
+
+    /** Les tâches longues qui ont touché l'intervalle [from, to]. */
+    private fun tasksDuring(from: Long, to: Long): String = synchronized(tasks) {
+        tasks.filter { it.endNs >= from && it.endNs - it.ns <= to }.takeLast(3)
+            .joinToString(" ; ") { "${ms(it.ns)} ms ${shortTask(it.what)}" }
+    }
+
+    /** « >>>>> Dispatching to Handler (android.view.Choreographer$FrameHandler) {a1b2} x.y$z@c3d4: 0 » → l'essentiel. */
+    private fun shortTask(s: String) =
+        if ("Choreographer\$FrameHandler" in s) "image (entrée, animation, mise en page, dessin)"
+        else s.removePrefix(">>>>> Dispatching to ")
+            .replace(Regex("\\{[0-9a-f]+\\} ?"), "").replace(Regex("@[0-9a-f]+"), "")
+            .replace("android.view.", "").replace("android.os.", "").replace("com.didyme.touche.", "").take(140)
+
+    private fun incident(line: String) = synchronized(incidents) {
+        if (incidents.size == 20) incidents.removeFirst()
+        incidents.addLast(line)
+    }
+
+    fun incidentLog(): List<String> = synchronized(incidents) { incidents.toList() }
+
+    private fun since(now: Long) = if (openedNs == 0L) "?" else String.format(Locale.FRANCE, "%.1f", (now - openedNs) / 1e9)
+
+    /** Une image en retard pendant la frappe : sa répartition (FrameMetrics) et le fil principal. */
+    fun lateFrame(startNs: Long, totalNs: Long, parts: String) {
+        val end = startNs + totalNs
+        val t = tasksDuring(startNs - 20_000_000, end)
+        incident("image ${ms(totalNs)} ms à +${since(startNs)} s ($parts)" + if (t.isNotEmpty()) " · fil principal : $t" else "")
+    }
     /** Temps passé dans notre code pour traiter un toucher. */
     val touchHandling = Samples()
     /** Durée totale de chaque image du clavier (FrameMetrics). */
@@ -96,7 +163,7 @@ object Bench {
     @Volatile private var serviceCreatedNs = 0L
 
     fun serviceCreated(now: Long) { serviceCreatedNs = now; coldStartNs = 0 }
-    fun openStarted(now: Long) { openStartNs = now }
+    fun openStarted(now: Long) { openStartNs = now; openedNs = now }
     fun touched(eventNs: Long, receivedNs: Long) {
         pendingTouchNs = eventNs
         pendingReceiveNs = receivedNs
@@ -105,12 +172,13 @@ object Bench {
     }
 
     /** Une image du clavier ; ignorée hors frappe (ouverture, animations du système). */
-    fun frame(totalNs: Long, janky: Boolean, deadlineNs: Long = 0, drawNs: Long = 0, gpuNs: Long = 0) {
-        if (System.nanoTime() - lastTouchNs > TYPING_WINDOW_NS) return
+    fun frame(totalNs: Long, janky: Boolean, deadlineNs: Long = 0, drawNs: Long = 0, gpuNs: Long = 0): Boolean {
+        if (System.nanoTime() - lastTouchNs > TYPING_WINDOW_NS) return false
         frames.add(totalNs)
         if (janky) jankyFrames++
         if (drawNs > 0) frameDraw.add(drawNs)
         if (gpuNs > 0) frameGpu.add(gpuNs)
+        return true
     }
 
     /** Appelé au début de chaque dessin du clavier. */
@@ -118,8 +186,13 @@ object Bench {
         val t = pendingTouchNs
         if (t != 0L) {
             touchToDraw.add(now - t)
-            receiveToDraw.add(now - pendingReceiveNs)
+            val r = pendingReceiveNs
+            receiveToDraw.add(now - r)
             pendingTouchNs = 0
+            if (now - r > SLOW_TOUCH_NS) {
+                val tk = tasksDuring(r, now)
+                incident("toucher → dessin ${ms(now - r)} ms à +${since(r)} s" + if (tk.isNotEmpty()) " · fil principal : $tk" else " · fil principal : rien de long")
+            }
         }
         val o = openStartNs
         if (o != 0L) { open.add(now - o); openStartNs = 0 }
@@ -132,6 +205,8 @@ object Bench {
         dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
         gesture.clear(); gestureDecode.clear(); gestures = 0; gesturesChanged = 0
         synchronized(this) { corrections.clear() }
+        synchronized(incidents) { incidents.clear() }
+        synchronized(tasks) { tasks.clear() }
         jankyFrames = 0; vsync.clear()
         frameDraw.clear(); frameGpu.clear()
     }
@@ -148,6 +223,9 @@ object Bench {
     }
 
     private const val TYPING_WINDOW_NS = 600_000_000L
+    private const val LONG_TASK_NS = 8_000_000L
+    /** Un toucher dessiné plus de 20 ms après sa réception devient un incident. */
+    private const val SLOW_TOUCH_NS = 20_000_000L
 
     fun ms(ns: Long): String = String.format(Locale.FRANCE, "%.2f", ns / 1e6)
 }

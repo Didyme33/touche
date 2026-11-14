@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.3 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.4 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -256,6 +256,11 @@ déjà lancé au lieu de le refaire.
 - **Banc de fluidité** dans l'app (le champ d'essai tourne dans un processus à part, comme une
   vraie app ; le rapport cite les 20 dernières corrections pour comprendre une correction gênante) : toucher → dessin, temps de traitement, durée des images et
   images en retard (FrameMetrics), ouverture du clavier, démarrage à froid. Rapport à copier.
+  Depuis la v0.7.4, un **journal des incidents** (les 20 derniers) : pour chaque image en retard et
+  chaque toucher dessiné plus de 20 ms après sa réception, l'instant (secondes depuis l'ouverture du
+  clavier), les étapes de l'image qui ont pris 1 ms ou plus, et les tâches de 8 ms ou plus du fil
+  principal à ce moment-là (journal du Looper). Le fichier de correspondance R8 de chaque version
+  est gardé dans `dist/` pour relire les noms.
 
 ## Architecture
 

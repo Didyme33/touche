@@ -316,6 +316,9 @@ class SettingsActivity : Activity() {
             val cold = Bench.coldStartNs
             val log = Bench.correctionLog()
             appendLine(if (log.isEmpty()) "Corrections récentes : aucune" else "Corrections récentes : " + log.joinToString(" ; "))
+            val inc = Bench.incidentLog()
+            if (inc.isEmpty()) appendLine("Incidents : aucun")
+            else { appendLine("Incidents (${inc.size} derniers, + : secondes depuis l'ouverture du clavier) :"); inc.forEach { appendLine("  · $it") } }
             append(if (cold > 0) "Création du clavier → 1er dessin : ${Bench.ms(cold)} ms" else "Démarrage à froid : pas encore mesuré")
         }
     }
