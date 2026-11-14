@@ -51,6 +51,8 @@ private const val GESTURE_PREFIX = "\u0001geste:"
 private const val CLIP_OFFER_MS = 120_000L
 /** Aperçu du geste : un calcul au plus tous les tant de millisecondes. */
 private const val GESTURE_LIVE_MS = 50L
+/** L'écran reste à 120 Hz tant de millisecondes après le dernier toucher. */
+private const val FAST_SCREEN_HOLD_MS = 2000L
 
 class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     SharedPreferences.OnSharedPreferenceChangeListener {
@@ -313,6 +315,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        setFastScreen(false)
         view?.cancelAll()
         closeBand(commit = true)
         stopDictation()
@@ -551,7 +554,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             // ⌫ juste après un geste : tout le mot tracé s'en va ; la barre garde les autres choix.
             pendingEdits++
             ic.deleteSurroundingText(tr.word.length + if (tr.space) 1 else 0, 0)
-            if (!tr.changed) Bench.gesturesChanged++
+            if (!tr.changed) { Bench.gesturesChanged++; Bench.gestureChanged(tr.word, null) }
             traced = Traced(tr.word, tr.alts, tr.prev, tr.sentenceStart, tr.space, shown = false, changed = true)
             prevWord = tr.prev
             sentenceStart = tr.sentenceStart
@@ -2040,7 +2043,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (t.shown) ic.deleteSurroundingText(t.word.length, 0)
         ic.commitText(if (!t.shown && t.space) " $w" else w, 1)
         ic.endBatchEdit()
-        if (!t.changed) Bench.gesturesChanged++
+        if (!t.changed) { Bench.gesturesChanged++; Bench.gestureChanged(t.word, w) }
+        else if (!t.shown) Bench.gestureRechosen(t.word, w)
         traced = Traced(w, (listOf(t.word) + t.alts).filter { it != w }, t.prev, t.sentenceStart, t.space, shown = true, changed = true)
         afterGesture = true
         // Le bon mot est appris avec son contexte.
@@ -2174,6 +2178,36 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             ic.getCursorCapsMode(ei.inputType) != 0
         shift.autoCaps(needed)
         view?.invalidate()
+    }
+
+    // --- Écran à 120 Hz pendant la frappe ----------------------------------------------------------
+
+    /** Android baisse l'écran à 60 Hz quand rien ne bouge : un toucher attend alors jusqu'à 16,7 ms. */
+    private var fastScreenOn = false
+    private val fastScreenOff = Bench.named("écran : fin de la frappe") { setFastScreen(false) }
+
+    override fun typing() {
+        if (!prefs.fastScreen) return
+        if (!fastScreenOn) setFastScreen(true)
+        main.removeCallbacks(fastScreenOff)
+        main.postDelayed(fastScreenOff, FAST_SCREEN_HOLD_MS)
+    }
+
+    /** Demande (ou rend) le mode d'écran le plus rapide, à la même définition. */
+    private fun setFastScreen(on: Boolean) {
+        if (!on) main.removeCallbacks(fastScreenOff)
+        if (on == fastScreenOn) return
+        fastScreenOn = on
+        val w = window?.window ?: return
+        val d = (if (Build.VERSION.SDK_INT >= 30) w.decorView.display else null) ?: return
+        val cur = d.mode
+        val id = if (!on) 0 else d.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .maxByOrNull { it.refreshRate }?.modeId ?: 0
+        val lp = w.attributes
+        if (lp.preferredDisplayModeId == id) return
+        lp.preferredDisplayModeId = id
+        w.attributes = lp
     }
 
     /** Exécute [f] juste après la prochaine image : le travail lent ne retarde pas l'affichage. */

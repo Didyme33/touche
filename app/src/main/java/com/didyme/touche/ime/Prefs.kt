@@ -58,6 +58,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_GESTURE_DELETE, true)
         set(v) = sp.edit().putBoolean(KEY_GESTURE_DELETE, v).apply()
 
+    /** Écran à sa fréquence la plus haute (120 Hz) pendant la frappe. */
+    var fastScreen: Boolean
+        get() = sp.getBoolean(KEY_FAST_SCREEN, true)
+        set(v) = sp.edit().putBoolean(KEY_FAST_SCREEN, v).apply()
+
     var clipHistory: Boolean
         get() = sp.getBoolean(KEY_CLIP_HISTORY, true)
         set(v) = sp.edit().putBoolean(KEY_CLIP_HISTORY, v).apply()
@@ -145,6 +150,7 @@ class Prefs(context: Context) {
         const val KEY_GESTURE_TRACE = "gesture_trace"
         const val KEY_GESTURE_PREVIEW = "gesture_preview"
         const val KEY_GESTURE_DELETE = "gesture_delete"
+        const val KEY_FAST_SCREEN = "fast_screen"
         const val KEY_GIF_COLON = "gif_colon"
         const val KEY_EMOJI_RECENTS = "emoji_recents"
         const val KEY_EMOJI_TONES = "emoji_tones"

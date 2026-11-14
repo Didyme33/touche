@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.6 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.7 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -267,6 +267,12 @@ déjà lancé au lieu de le refaire.
   plus mesuré (il faussait « toucher → dessin » : le dessin suivant venait d'autre chose).
   v0.7.6 : « réception → dessin » est aussi donné selon la fréquence de l'écran au moment du
   toucher (120 Hz : cible 10,33 ms ; 60 Hz ou moins : 18,67 ms, l'attente de l'image double).
+  Mesuré sur le Pixel (0.7.6) : à 120 Hz, 95 % ≤ 9,1 ms ✓ ; à 60 Hz, 17,4 ms ✓ — mais Android
+  avait baissé l'écran à 60 Hz pour 30 % des touchers. D'où, en v0.7.7, **l'écran à 120 Hz pendant
+  la frappe** (Réglages, activé par défaut) : le premier toucher demande le mode d'écran le plus
+  rapide (`preferredDisplayModeId` de la fenêtre du clavier), rendu 2 s après le dernier toucher ou à
+  la fermeture du clavier. Le rapport liste aussi les 20 derniers mots tracés changés ensuite
+  (« tracé → choisi », « → effacé » par ⌫), pour régler le décodeur sur de vrais gestes.
 
 ## Architecture
 

@@ -291,6 +291,10 @@
                 android:id="@+id/preview"
                 style="@style/Touche.Switch"
                 android:text="Aperçu de la touche au-dessus du doigt" />
+            <Switch
+                android:id="@+id/fastScreen"
+                style="@style/Touche.Switch"
+                android:text="Écran à 120 Hz pendant la frappe (un peu plus de batterie, touches affichées jusqu'à 8 ms plus tôt)" />
             <TextView
                 android:id="@+id/heightLabel"
                 android:layout_width="match_parent"

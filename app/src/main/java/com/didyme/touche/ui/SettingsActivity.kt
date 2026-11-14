@@ -60,6 +60,7 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.gestureTrace, prefs.gestureTrace) { prefs.gestureTrace = it }
         bindSwitch(R.id.gesturePreview, prefs.gesturePreview) { prefs.gesturePreview = it }
         bindSwitch(R.id.gestureDelete, prefs.gestureDeleteWord) { prefs.gestureDeleteWord = it }
+        bindSwitch(R.id.fastScreen, prefs.fastScreen) { prefs.fastScreen = it }
         bindSwitch(R.id.clipHistory, prefs.clipHistory) { prefs.clipHistory = it }
         bindSwitch(R.id.gifColon, prefs.gifColonOnly) { prefs.gifColonOnly = it }
         bindSwitch(R.id.micInStrip, prefs.micInStrip) { prefs.micInStrip = it }
@@ -278,7 +279,7 @@ class SettingsActivity : Activity() {
             appendLine(String.format(Locale.FRANCE, "Écran : %.0f Hz, soit %s ms par image", hz, Bench.ms(frameNs)))
             val dicts = Engine.suggest?.let { "FR + EN chargés" } ?: "dictionnaires en chargement"
             appendLine("Prédiction : $dicts · ${Engine.user.size} mots appris")
-            appendLine("Touches ${prefs.keyHeightDp} dp · vibration ${oui(prefs.vibrate)} · son ${oui(prefs.sound)} · aperçu ${oui(prefs.preview)} · geste ${oui(prefs.gestures)}")
+            appendLine("Touches ${prefs.keyHeightDp} dp · vibration ${oui(prefs.vibrate)} · son ${oui(prefs.sound)} · aperçu ${oui(prefs.preview)} · geste ${oui(prefs.gestures)} · 120 Hz demandé ${oui(prefs.fastScreen)}")
             appendLine(if (hasNetworkPermission()) "Permission Réseau : PRÉSENTE ✗" else "Permission Réseau : absente ✓")
             appendLine()
             appendLine(Bench.line("Android : toucher → Touche", Bench.dispatch))
@@ -309,6 +310,8 @@ class SettingsActivity : Activity() {
             appendLine(Bench.line("  dont calcul", Bench.gestureDecode))
             if (Bench.gestures > 0) appendLine(String.format(Locale.FRANCE, "  mots tracés : %d · changés ensuite : %d (%.0f %%)",
                 Bench.gestures, Bench.gesturesChanged, 100.0 * Bench.gesturesChanged / Bench.gestures))
+            val gl = Bench.gestureChangeLog()
+            if (gl.isNotEmpty()) appendLine("  derniers changés (tracé → choisi) : " + gl.joinToString(" ; "))
             appendLine(Bench.line("Images pendant la frappe", Bench.frames))
             appendLine(String.format(Locale.FRANCE, "  images en retard : %d (%.1f %%) · cible 0 %s",
                 Bench.jankyFrames, jankPct, verdict(Bench.jankyFrames == 0, frames.isNotEmpty())))

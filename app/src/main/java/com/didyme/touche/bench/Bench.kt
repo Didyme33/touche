@@ -81,6 +81,22 @@ object Bench {
 
     @Synchronized fun correctionLog(): List<String> = corrections.toList()
 
+    /** Les 20 derniers mots tracés changés ensuite (« tracé → choisi », ou « → effacé » par ⌫). */
+    private val gestureChanges = ArrayDeque<String>()
+
+    @Synchronized fun gestureChanged(traced: String, chosen: String?) {
+        if (gestureChanges.size == 20) gestureChanges.removeFirst()
+        gestureChanges.addLast("$traced → ${chosen ?: "effacé"}")
+    }
+
+    /** Après ⌫, un autre choix de la barre : la ligne « effacé » devient ce choix. */
+    @Synchronized fun gestureRechosen(traced: String, chosen: String) {
+        val i = gestureChanges.lastIndexOf("$traced → effacé")
+        if (i >= 0) gestureChanges[i] = "$traced → $chosen" else gestureChanged(traced, chosen)
+    }
+
+    @Synchronized fun gestureChangeLog(): List<String> = gestureChanges.toList()
+
     // --- Incidents : ce qui se passait quand une image a pris du retard ------------------------
 
     /**
@@ -251,7 +267,7 @@ object Bench {
         touchToDraw.clear(); touchHandling.clear(); frames.clear(); open.clear()
         dispatch.clear(); receiveToDraw.clear(); suggest.clear(); action.clear()
         gesture.clear(); gestureDecode.clear(); gestures = 0; gesturesChanged = 0
-        synchronized(this) { corrections.clear() }
+        synchronized(this) { corrections.clear(); gestureChanges.clear() }
         synchronized(incidents) { incidents.clear() }
         touchesWithoutRedraw = 0
         synchronized(tasks) { tasks.clear() }

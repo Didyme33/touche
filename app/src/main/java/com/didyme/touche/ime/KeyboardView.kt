@@ -45,6 +45,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun forgetSuggestion(slot: Int)
         fun delete()
         fun enter()
+        /** Un doigt se pose sur le clavier (l'écran passe à 120 Hz). */
+        fun typing() {}
         fun shiftDown()
         fun shiftUp()
         fun switchTo(type: KeyType)
@@ -803,6 +805,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 // Fréquence réelle de l'écran à cet instant : écart entre deux images prévues.
                 if (Build.VERSION.SDK_INT >= 33) Choreographer.getInstance().postVsyncCallback(vsyncProbe as Choreographer.VsyncCallback)
                 redrawAsked = false
+                host.typing()
                 down(e.getPointerId(i), e.getX(i), e.getY(i) - off)
                 if (!redrawAsked) Bench.noRedraw()
             }
