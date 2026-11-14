@@ -327,7 +327,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     // --- Dessin ------------------------------------------------------------------------------
 
     override fun onDraw(c: Canvas) {
-        Bench.drawing(System.nanoTime())
+        val now = System.nanoTime()
+        Bench.drawing(now)
+        Bench.drawn(now, scene())
         val g = geometry ?: return
         bg.color = theme.background
         c.drawRect(0f, headroom.toFloat(), width.toFloat(), height.toFloat(), bg)
@@ -341,6 +343,23 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         drawPreview(c, g, top)
         drawPopup(c, g, top)
     }
+
+    /** Ce que montre ce dessin, pour le journal des incidents du banc. */
+    private fun scene(): Int {
+        var s = 0
+        if (gesturePtr != null) { s = s or Bench.SCENE_GESTURE; if (gestureWord != null) s = s or Bench.SCENE_GESTURE_WORD }
+        else if (fadeFrom != 0L) s = s or Bench.SCENE_TRACE_FADE
+        if (popupPtr != null) s = s or Bench.SCENE_POPUP
+        if (panelOpen) s = s or Bench.SCENE_PANEL
+        if (band != null) s = s or Bench.SCENE_BAND
+        if (showPreview) for (q in ptrs) if (q.id != -1 && q.mode == Mode.PRESS) { s = s or Bench.SCENE_PREVIEW; break }
+        return s
+    }
+
+    /** Un dessin a été demandé depuis le dernier toucher (sinon, rien à mesurer). */
+    private var redrawAsked = false
+    override fun invalidate() { redrawAsked = true; super.invalidate() }
+    override fun postInvalidateOnAnimation() { redrawAsked = true; super.postInvalidateOnAnimation() }
 
     // --- Barre de suggestions ------------------------------------------------------------------
 
@@ -781,7 +800,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 Bench.touched(if (Build.VERSION.SDK_INT >= 34) e.eventTimeNanos else e.eventTime * 1_000_000, t0)
                 // Fréquence réelle de l'écran à cet instant : écart entre deux images prévues.
                 if (Build.VERSION.SDK_INT >= 33) Choreographer.getInstance().postVsyncCallback(vsyncProbe as Choreographer.VsyncCallback)
+                redrawAsked = false
                 down(e.getPointerId(i), e.getX(i), e.getY(i) - off)
+                if (!redrawAsked) Bench.noRedraw()
             }
             MotionEvent.ACTION_MOVE -> {
                 // Les points intermédiaires comptent pour le tracé d'un geste.

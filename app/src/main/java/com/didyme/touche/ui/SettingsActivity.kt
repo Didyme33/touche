@@ -287,6 +287,7 @@ class SettingsActivity : Activity() {
             // (jusqu'à une image), puis dessiner. Plancher physique : une image + le dessin.
             appendLine("  cible : 95 % ≤ ${Bench.ms(frameNs + 2_000_000)} ms (une image d'attente + 2 ms de dessin) ${verdict(p95 <= frameNs + 2_000_000, ours.isNotEmpty())}")
             appendLine(Bench.line("Total toucher → dessin", Bench.touchToDraw))
+            if (Bench.touchesWithoutRedraw > 0) appendLine("  touchers sans rien à redessiner (non mesurés) : ${Bench.touchesWithoutRedraw}")
             appendLine(Bench.line("Traitement du toucher", Bench.touchHandling))
             appendLine(Bench.line("Suggestions par lettre", Bench.suggest))
             appendLine("  cible : 95 % < 4 ms ${verdict(p95sug < 4_000_000, sug.isNotEmpty())}")

@@ -17,6 +17,13 @@ class Samples(capacity: Int = 4096) {
 
     @Synchronized fun clear() { next = 0; count = 0 }
 
+    /** Retire la dernière mesure (elle ne valait rien). */
+    @Synchronized fun removeLast() {
+        if (count == 0) return
+        next = (next - 1 + ring.size) % ring.size
+        count--
+    }
+
     @Synchronized fun sorted(): LongArray = ring.copyOf(count).also { it.sort() }
 
     fun last(): Long? = synchronized(this) {
@@ -134,11 +141,40 @@ object Bench {
 
     private fun since(now: Long) = if (openedNs == 0L) "?" else String.format(Locale.FRANCE, "%.1f", (now - openedNs) / 1e9)
 
-    /** Une image en retard pendant la frappe : sa répartition (FrameMetrics) et le fil principal. */
+    // Ce que montrait le clavier à chaque dessin (les 32 derniers) : un masque de SCENE_*.
+    private val drawNs = LongArray(32)
+    private val drawScene = IntArray(32)
+    private var drawNext = 0
+
+    fun drawn(now: Long, scene: Int) = synchronized(drawNs) {
+        drawNs[drawNext] = now; drawScene[drawNext] = scene; drawNext = (drawNext + 1) % drawNs.size
+    }
+
+    /** Ce que montraient les dessins du clavier entre [from] et [to] ; null : aucun dessin du clavier. */
+    private fun sceneDuring(from: Long, to: Long): String? {
+        var mask = 0; var any = false
+        synchronized(drawNs) { for (i in drawNs.indices) if (drawNs[i] in from..to) { mask = mask or drawScene[i]; any = true } }
+        if (!any) return null
+        return SCENES.filter { mask and it.first != 0 }.joinToString(", ") { it.second }.ifEmpty { "touches seules" }
+    }
+
+    /** Une image en retard pendant la frappe : sa répartition (FrameMetrics), ce qui était affiché, le fil principal. */
     fun lateFrame(startNs: Long, totalNs: Long, parts: String) {
         val end = startNs + totalNs
         val t = tasksDuring(startNs - 20_000_000, end)
-        incident("image ${ms(totalNs)} ms à +${since(startNs)} s ($parts)" + if (t.isNotEmpty()) " · fil principal : $t" else "")
+        val scene = sceneDuring(startNs - 2_000_000, end) ?: "pas de dessin du clavier (autre vue : panneau…)"
+        incident("image ${ms(totalNs)} ms à +${since(startNs)} s ($parts) · affiché : $scene" + if (t.isNotEmpty()) " · fil principal : $t" else "")
+    }
+
+    /** Touchers qui n'ont rien changé à l'écran (zone vide…) : pas de « toucher → dessin » à mesurer. */
+    @Volatile var touchesWithoutRedraw = 0
+
+    /** Le toucher en cours n'a demandé aucun dessin : on ne le mesure pas. */
+    fun noRedraw() {
+        if (pendingTouchNs == 0L) return
+        pendingTouchNs = 0
+        dispatch.removeLast()
+        touchesWithoutRedraw++
     }
     /** Temps passé dans notre code pour traiter un toucher. */
     val touchHandling = Samples()
@@ -206,6 +242,7 @@ object Bench {
         gesture.clear(); gestureDecode.clear(); gestures = 0; gesturesChanged = 0
         synchronized(this) { corrections.clear() }
         synchronized(incidents) { incidents.clear() }
+        touchesWithoutRedraw = 0
         synchronized(tasks) { tasks.clear() }
         jankyFrames = 0; vsync.clear()
         frameDraw.clear(); frameGpu.clear()
@@ -224,6 +261,18 @@ object Bench {
 
     private const val TYPING_WINDOW_NS = 600_000_000L
     private const val LONG_TASK_NS = 8_000_000L
+
+    const val SCENE_GESTURE = 1
+    const val SCENE_TRACE_FADE = 2
+    const val SCENE_GESTURE_WORD = 4
+    const val SCENE_PREVIEW = 8
+    const val SCENE_POPUP = 16
+    const val SCENE_PANEL = 32
+    const val SCENE_BAND = 64
+    private val SCENES = listOf(
+        SCENE_GESTURE to "geste en cours", SCENE_TRACE_FADE to "tracé qui s'efface", SCENE_GESTURE_WORD to "pastille du geste",
+        SCENE_PREVIEW to "aperçu de touche", SCENE_POPUP to "menu d'accents", SCENE_PANEL to "panneau", SCENE_BAND to "bande",
+    )
     /** Un toucher dessiné plus de 20 ms après sa réception devient un incident. */
     private const val SLOW_TOUCH_NS = 20_000_000L
 

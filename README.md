@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.4 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.5 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -194,7 +194,8 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   sait où le doigt est tombé), lettre en trop, oubliée ou inversée, accents et apostrophes oubliés
   (« jai » → « j'ai », « ete » → « été », « peutetre » → « peut-être »). Pas de trait d'union imposé
   à un mot que la langue écrit aussi sans (« offline », « email », « weekend » restent ; « rendezvous »,
-  anglais seulement, devient « rendez-vous »). **⌫ juste après** revient à
+  anglais seulement, devient « rendez-vous »). Jamais de correction d'un mot à majuscule intérieure
+  (« ZapStore », « iPhone », « WhatsApp »). **⌫ juste après** revient à
   ce qui avait été tapé, qui reste tel quel à l'espace (sans être appris d'office : ⌫ visait
   peut-être l'espace). Jamais de correction vers un gros mot.
 - **Français et anglais en même temps**, sans changer de clavier ; le clavier suit la langue des
@@ -260,7 +261,10 @@ déjà lancé au lieu de le refaire.
   chaque toucher dessiné plus de 20 ms après sa réception, l'instant (secondes depuis l'ouverture du
   clavier), les étapes de l'image qui ont pris 1 ms ou plus, et les tâches de 8 ms ou plus du fil
   principal à ce moment-là (journal du Looper). Le fichier de correspondance R8 de chaque version
-  est gardé dans `dist/` pour relire les noms.
+  est gardé dans `dist/` pour relire les noms. v0.7.5 : chaque incident dit aussi ce que montrait
+  le clavier (geste en cours, tracé qui s'efface, pastille, aperçu, menu d'accents, panneau, bande ;
+  « pas de dessin du clavier » : une autre vue), et un toucher qui ne redemande aucun dessin n'est
+  plus mesuré (il faussait « toucher → dessin » : le dessin suivant venait d'autre chose).
 
 ## Architecture
 

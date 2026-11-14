@@ -180,6 +180,10 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
 
     private fun autoCorrectOf(literal: String, c: List<Candidate>, typedIsWord: Boolean): String? {
         if (literal.length < 2) return null
+        // Une majuscule au milieu d'un mot (« ZapStore », « iPhone ») : écrit exprès, on n'y touche pas.
+        // « BOnjour » (⇧ tenu une lettre de trop) reste une faute à corriger.
+        if (literal.any { it.isLowerCase() } &&
+            (literal.drop(2).any { it.isUpperCase() } || literal[0].isLowerCase() && literal[1].isUpperCase())) return null
         val firstWord = c.firstOrNull { !it.completion && !it.offensive } ?: return null
         if (firstWord.text == literal) return null
         if (typedIsWord) {

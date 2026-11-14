@@ -67,6 +67,20 @@ class SuggestTest {
     private fun ac(word: String, prev: String? = null, start: Boolean = false, off: Set<Int> = emptySet()) =
         engine.forWord(type(word, off), Context(prev, start)).autoCorrect
 
+    @Test fun innerCapitalsAreKept() {
+        // Vu sur le Pixel : « ZapStore » devenait « Same-store ».
+        for (w in listOf("ZapStore", "iPhone", "WhatsApp")) assertEquals(null, engine.forWord(typeAs2(w), Context(null, false)).autoCorrect)
+        // Tout en capitales (verrouillage) : corrigé comme avant.
+        assertEquals("BONJOUR", engine.forWord(typeAs2("BONJOJR"), Context(null, false)).autoCorrect)
+    }
+
+    /** Frappe au centre des touches, majuscules comprises. */
+    private fun typeAs2(word: String): Typed {
+        val t = Typed()
+        for (ch in word) { val j = prox.index(ch.lowercaseChar()); t.add(ch.toString(), prox.xs[j], prox.ys[j]) }
+        return t
+    }
+
     @Test fun noHyphenAddedToKnownWords() {
         // « Offline » s'écrit aussi : pas de « Off-line » imposé (vu sur le Pixel).
         for (w in listOf("Offline", "email", "weekend")) assertEquals(null, ac(w))
