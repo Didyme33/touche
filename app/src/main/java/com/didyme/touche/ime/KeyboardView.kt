@@ -816,7 +816,12 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 }
                 for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i) - off)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> up(e.getPointerId(e.actionIndex))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val i = e.actionIndex
+                // Le point du lever compte pour le tracé (le doigt a pu bouger depuis le dernier MOVE).
+                gesturePtr?.let { g -> if (g.id == e.getPointerId(i) && (e.getX(i) != g.x || e.getY(i) - off != g.y)) gestureMove(e.getX(i), e.getY(i) - off) }
+                up(e.getPointerId(i))
+            }
             MotionEvent.ACTION_CANCEL -> cancelAll()
         }
         Bench.touchHandling.add(System.nanoTime() - t0)

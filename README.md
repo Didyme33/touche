@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.8 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.9 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -58,10 +58,17 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   contexte (mot d'avant, fréquence, mots appris, favoris). Élagage : un coût qui ne peut plus entrer
   dans le classement arrête le calcul ; les lettres loin du tracé coupent la branche.
 - **Mesuré** (`GestureTest`, gestes artificiels : visée à ±0,22 touche, virages coupés, tremblement),
-  sur les 5 000 mots les plus courants : français **90,7 %** trouvés du premier coup, **98,5 %** parmi
-  les trois choix ; anglais 87,7 % et 97,5 % ; visée plus large (±0,35) : 73,9 % et 87,1 %. Dans des
-  phrases, avec le mot d'avant : 95 mots exacts sur 100. Calcul sur PC : médiane 2,2 ms, p95 12 ms.
+  sur les 5 000 mots les plus courants : français **89,2 %** trouvés du premier coup, **97,9 %** parmi
+  les trois choix ; anglais 86,0 % et 97,0 % ; visée plus large (±0,35) : 71,9 % et 85,8 %. Dans des
+  phrases, avec le mot d'avant : 96 mots exacts sur 100. Calcul sur PC : médiane 2,4 ms, p95 15 ms.
   Ratés typiques : les allers-retours courts (« être » / « été »), qu'aucun tracé ne distingue.
+- **Vrais gestes (v0.7.9)** : les tracés du Pixel montrent qu'un doigt fait demi-tour *avant* la
+  touche visée — jusqu'à 1,4 touche au bord du clavier (« clavier » : le a, pris à 1,4 touche, était
+  exclu ; le mot sortait « fléchie »). Le décodeur prolonge donc chaque vrai virage (et le lever du
+  doigt) d'au plus une touche dans l'axe du mouvement, et tolère un tracé jusqu'à 30 % plus court que
+  l'idéal. Gestes artificiels qui tournent jusqu'à 0,8 touche trop tôt : 72 % → **86,5 %** ; jusqu'à
+  1,4 touche : 35 % → **69 %** ; au prix de 1,5 point sur les gestes nets (chiffres ci-dessus). Le
+  point du lever du doigt est aussi ajouté au tracé. Le vrai tracé de « clavier » est un test.
 - Émulateur (release) : du lever au mot écrit 7 à 24 ms, dont 6 à 18 ms de calcul. Le banc du Pixel
   ajoute « Geste → mot écrit » (cible : 95 % < 30 ms), le calcul seul, et la part des mots tracés
   changés ensuite. Réglages → Saisie gestuelle : geste, tracé, mot deviné, ⌫ qui enlève le mot.

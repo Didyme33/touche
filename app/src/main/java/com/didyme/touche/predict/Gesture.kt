@@ -133,10 +133,37 @@ class GestureDecoder(private val s: Suggest) {
         val keys = if (apos < 0) letters else letters + 1
         val kx = FloatArray(keys) { if (it == apos) p.aposX / p.keyWidth else s.cx(p, it) / p.keyWidth }
         val ky = FloatArray(keys) { if (it == apos) p.aposY / p.rowHeight else s.cy(p, it) / p.rowHeight }
+        // Un vrai doigt fait demi-tour avant la touche visée (au bord du clavier, jusqu'à 1,4 touche
+        // avant) et se lève un peu avant la dernière : en un virage, la lettre peut se trouver plus
+        // loin, dans le prolongement du mouvement. Pour chaque point, une « avancée » (ax, ay) : nulle
+        // en ligne droite, jusqu'à REACH touche dans un demi-tour, dans l'axe du virage.
+        val ex = FloatArray(n); val ey = FloatArray(n)
+        if (REACH > 0f && n >= 3) {
+            val k = TURN_POINTS
+            for (i in 0 until n) {
+                val a = max(0, i - k); val b = min(n - 1, i + k)
+                var inx = px[i] - px[a]; var iny = py[i] - py[a]
+                var outx = px[b] - px[i]; var outy = py[b] - py[i]
+                val li = sqrt(inx * inx + iny * iny); val lo = sqrt(outx * outx + outy * outy)
+                if (li < 1e-3f) continue   // le départ : le doigt s'est posé sur la touche
+                inx /= li; iny /= li
+                if (lo < 1e-3f) { outx = 0f; outy = 0f } else { outx /= lo; outy /= lo }
+                // Demi-somme de l'entrée et du contraire de la sortie : 0 en ligne droite, 1 en demi-tour
+                // (ou au lever du doigt, où il n'y a pas de sortie).
+                val ux = (inx - outx) / 2; val uy = (iny - outy) / 2
+                val turn = sqrt(ux * ux + uy * uy)
+                if (turn < TURN_MIN) continue
+                ex[i] = ux / turn * REACH * turn; ey[i] = uy / turn * REACH * turn
+            }
+        }
         val loc = Array(keys) { j ->
             FloatArray(n) { i ->
-                val d2 = sq(px[i] - kx[j]) + sq(py[i] - ky[j])
-                if (d2 > RADIUS * RADIUS) INF else LOC * d2
+                // Distance de la touche au segment [point, point + avancée] ; l'avancée utilisée coûte un peu.
+                var t = 0f
+                val l2 = ex[i] * ex[i] + ey[i] * ey[i]
+                if (l2 > 0f) t = (((kx[j] - px[i]) * ex[i] + (ky[j] - py[i]) * ey[i]) / l2).coerceIn(0f, 1f)
+                val d2 = sq(px[i] + t * ex[i] - kx[j]) + sq(py[i] + t * ey[i] - ky[j])
+                if (d2 > RADIUS * RADIUS) INF else LOC * d2 + REACH_COST * t * sqrt(l2)
             }
         }
         return Prepared(n, len, px.toFloatArray(), py.toFloatArray(), kx, ky, loc, p, apos)
@@ -212,7 +239,10 @@ class GestureDecoder(private val s: Suggest) {
         val last = g.n - 1
         for (i in last downTo max(0, last - END_POINTS)) best = min(best, a[i] + (last - i) * END_SKIP)
         // Un aller-retour court (« terre » / « te ») se voit surtout à la longueur du tracé.
-        val gap = kotlin.math.abs(g.length - ideal) - LENGTH_TOLERANCE
+        // Un tracé plus court que l'idéal est normal (virages coupés, demi-tours avant la touche) :
+        // toléré en proportion du mot ; plus long, il ne l'est pas.
+        val diff = g.length - ideal
+        val gap = if (diff >= 0) diff - LENGTH_TOLERANCE else -diff - LENGTH_TOLERANCE - SHORT_FRAC * ideal
         return if (gap > 0) best + LENGTH * gap else best
     }
 
@@ -357,6 +387,8 @@ class GestureDecoder(private val s: Suggest) {
         var START_POINTS = 5
         var LENGTH = 1.5f
         var LENGTH_TOLERANCE = 0.4f
+        /** Part du tracé idéal qu'un tracé peut perdre en coupant ses virages, sans coût. */
+        var SHORT_FRAC = 0.3f
         var END_SKIP = 1.2f
         var END_POINTS = 4
         /** Poids du contexte (mot d'avant, fréquence) face à la forme. */
@@ -367,6 +399,14 @@ class GestureDecoder(private val s: Suggest) {
         var KEEP = 6
         var DECODE = 16
         var MAX_DEPTH = 30
+        /** Virage : la lettre peut être jusqu'à tant de touches plus loin que le point du demi-tour. */
+        var REACH = 1f
+        /** Coût par touche d'avancée utilisée. */
+        var REACH_COST = 1f
+        /** Points (de STEP) de part et d'autre pour mesurer un virage. */
+        var TURN_POINTS = 2
+        /** En deçà de ce virage (0 : ligne droite, 1 : demi-tour), pas d'avancée. */
+        var TURN_MIN = 0.6f
         /** Passage par la touche apostrophe : après au plus tant de lettres (« aujourd' » : 7). */
         var APOS_DEPTH = 10
     }

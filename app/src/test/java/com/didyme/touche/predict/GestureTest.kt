@@ -26,7 +26,7 @@ class GestureTest {
         }
 
         /** Tracé de [word] : centres des touches décalés au hasard, virages arrondis, tremblement. */
-        fun trace(word: String, rnd: Random, aim: Float = 0.22f, jitter: Float = 0.03f, cut: Float = 0.4f, apos: Boolean = false): GesturePath {
+        fun trace(word: String, rnd: Random, aim: Float = 0.22f, jitter: Float = 0.03f, cut: Float = 0.4f, apos: Boolean = false, short: Float = 0f): GesturePath {
             // [apos] : le doigt passe par la touche apostrophe (« d » → ' → « appoint »).
             val key = if (apos) Dictionary.keyOf(word.replace('\'', '\u0001')).replace('\u0001', '\'') else Dictionary.keyOf(word)
             val tx = ArrayList<Float>(); val ty = ArrayList<Float>()
@@ -41,6 +41,15 @@ class GestureTest {
                 ty += y / prox.rowHeight + (rnd.nextGaussian() * aim).toFloat()
             }
             if (tx.size == 1) { tx += tx[0] + 0.6f; ty += ty[0] }
+            // Un vrai doigt fait demi-tour avant la touche (vu sur le Pixel : jusqu'à 1,4 touche au
+            // bord du clavier) : chaque virage recule vers le point d'avant, de 0 à [short] touche.
+            if (short > 0f) for (i in 1 until tx.size - 1) {
+                val dx = tx[i] - tx[i - 1]; val dy = ty[i] - ty[i - 1]
+                val l = sqrt(dx * dx + dy * dy)
+                if (l < 1e-3f) continue
+                val back = minOf(short * rnd.nextFloat(), l * 0.5f)
+                tx[i] -= dx / l * back; ty[i] -= dy / l * back
+            }
             // Virages arrondis sur une distance bornée (un doigt coupe un peu, jamais d'une touche entière).
             val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
             xs += tx[0]; ys += ty[0]
@@ -187,6 +196,15 @@ class GestureTest {
         for (v in listOf(0.25f)) { val o = D.TOLERANCE; D.TOLERANCE = v; println("TUNE TOL=$v " + score()); D.TOLERANCE = o }
     }
 
+    /** De vrais tracés du Pixel (rapport 0.7.8), avec sa géométrie : le doigt tourne avant les touches. */
+    @Test fun realTraces() {
+        engine.proximity = proxFromReport(PIXEL_GEOMETRY)
+        try {
+            // « clavier » : le demi-tour vers le a se fait à 1,4 touche du centre (donnait « fléchie »).
+            assertEquals("clavier", decoder.decode(GesturePath.decode(CLAVIER), Context(null, false)).first().text)
+        } finally { engine.proximity = prox }
+    }
+
     /**
      * Rejoue les tracés d'un rapport du banc (lignes « · mot → choisi : x,y x,y… », collées dans
      * build/gesture-replay.txt) avec la géométrie du Pixel : ce que le décodeur en tire, et pourquoi.
@@ -194,13 +212,36 @@ class GestureTest {
     @Test fun replay() {
         val f = java.io.File("build/gesture-replay.txt")
         if (!f.exists()) return
-        for (line in f.readLines()) {
+        val lines = f.readLines()
+        // La géométrie du téléphone, lue dans le rapport (« touche 99×137 px ; centres a=56,76 q=… w=… »).
+        lines.firstOrNull { "centres" in it }?.let { g -> engine.proximity = proxFromReport(g) }
+        for (line in lines) {
             val i = line.indexOf(" : ")
             if (i < 0 || !line.substring(i + 3).trim().first().isDigit()) continue
             val label = line.substring(0, i).trim().removePrefix("·").trim()
             val path = GesturePath.decode(line.substring(i + 3))
             val c = decoder.decode(path, Context(null, false), 6)
             println("REJOUÉ $label (${path.size} points) : " + c.joinToString { "%s %.1f (forme %.1f)".format(it.text, it.total, it.match) })
+        }
+        engine.proximity = prox
+    }
+
+    private val PIXEL_GEOMETRY = "touche 99×137 px ; centres a=56,76 q=56,213 w=205,351 p=951,76 m=951,213 '=802,351"
+    private val CLAVIER = "384,372 474,325 502,313 535,299 569,286 603,274 636,263 671,255 705,248 731,243 761,238 786,232 815,227 841,227 865,234 841,243 810,238 777,231 746,222 709,212 672,203 639,194 607,186 575,181 544,175 515,171 489,168 454,163 428,159 401,155 372,150 344,145 319,140 292,135 267,128 245,115 224,101 199,93 211,119 223,146 235,172 248,196 262,217 280,242 302,266 325,287 348,307 368,324 389,339 412,357 432,372 458,388 486,396 513,394 539,387 561,373 577,352 591,328 610,302 631,276 647,258 664,239 682,219 699,199 716,179 728,155 734,128 724,102 697,86 673,78 642,71 617,66 591,62 563,59 536,57 509,55 482,55 452,57 419,61 383,64 351,68 325,73 299,81 275,89 251,100 263,72 291,59 314,51 338,43 363,36 386,40"
+
+    /** Les touches AZERTY d'après les centres du rapport (rangées régulières). */
+    private fun proxFromReport(line: String): Proximity {
+        val m = Regex("touche (\\d+)×(\\d+)").find(line)!!
+        val kw = m.groupValues[1].toFloat(); val rh = m.groupValues[2].toFloat()
+        fun at(c: String) = Regex(" ${Regex.escape(c)}=(\\d+),(\\d+)").find(line)!!.groupValues.let { it[1].toFloat() to it[2].toFloat() }
+        val a = at("a"); val q = at("q"); val w = at("w"); val p = at("p")
+        val step = (p.first - a.first) / 9
+        val chars = ArrayList<Char>(); val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+        "azertyuiop".forEachIndexed { i, c -> chars += c; xs += a.first + i * step; ys += a.second }
+        "qsdfghjklm".forEachIndexed { i, c -> chars += c; xs += q.first + i * step; ys += q.second }
+        "wxcvbn".forEachIndexed { i, c -> chars += c; xs += w.first + i * step; ys += w.second }
+        return Proximity(chars.toCharArray(), xs.toFloatArray(), ys.toFloatArray(), kw, rh).apply {
+            if ("'=" in line) at("'").let { aposX = it.first; aposY = it.second }
         }
     }
 
