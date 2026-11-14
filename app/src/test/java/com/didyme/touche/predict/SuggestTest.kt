@@ -39,6 +39,9 @@ class SuggestTest {
                 keys[0].width + 21f,
                 182f + 31f,
             )
+            g.keys.firstOrNull { it.spec.type == KeyType.CHAR && it.spec.text == "'" }?.let {
+                prox.aposX = it.centerX; prox.aposY = (it.top + it.bottom) / 2
+            }
             engine.proximity = prox
         }
     }

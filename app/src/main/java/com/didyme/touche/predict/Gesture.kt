@@ -39,7 +39,7 @@ class GestureDecoder(private val s: Suggest) {
     private class Raw(val dict: Int, val word: Int, val total: Float, val shape: Float)
 
     /** Le préparé d'un tracé : points rééchantillonnés et coût de chaque lettre en chaque point. */
-    private class Prepared(val n: Int, val length: Float, val px: FloatArray, val py: FloatArray, val kx: FloatArray, val ky: FloatArray, val loc: Array<FloatArray>, val prox: Proximity)
+    private class Prepared(val n: Int, val length: Float, val px: FloatArray, val py: FloatArray, val kx: FloatArray, val ky: FloatArray, val loc: Array<FloatArray>, val prox: Proximity, val apos: Int)
 
     /** Les [max] mots les plus probables ; [capitalize] : majuscule en début de phrase. */
     /** Mis à vrai au lever du doigt : l'aperçu en cours s'arrête aussitôt, le calcul final passe. */
@@ -105,16 +105,19 @@ class GestureDecoder(private val s: Suggest) {
         val lx = path.xs[path.size - 1] / p.keyWidth; val ly = path.ys[path.size - 1] / p.rowHeight
         if (carry > step * 0.3f || px.size == 1) { px += lx; py += ly } else { px[px.size - 1] = lx; py[py.size - 1] = ly }
         val n = px.size
-        val keys = p.chars.size
-        val kx = FloatArray(keys) { s.cx(p, it) / p.keyWidth }
-        val ky = FloatArray(keys) { s.cy(p, it) / p.rowHeight }
+        val letters = p.chars.size
+        // La touche apostrophe, s'il y en a une, vient après les lettres.
+        val apos = if (p.aposX.isNaN()) -1 else letters
+        val keys = if (apos < 0) letters else letters + 1
+        val kx = FloatArray(keys) { if (it == apos) p.aposX / p.keyWidth else s.cx(p, it) / p.keyWidth }
+        val ky = FloatArray(keys) { if (it == apos) p.aposY / p.rowHeight else s.cy(p, it) / p.rowHeight }
         val loc = Array(keys) { j ->
             FloatArray(n) { i ->
                 val d2 = sq(px[i] - kx[j]) + sq(py[i] - ky[j])
                 if (d2 > RADIUS * RADIUS) INF else LOC * d2
             }
         }
-        return Prepared(n, len, px.toFloatArray(), py.toFloatArray(), kx, ky, loc, p)
+        return Prepared(n, len, px.toFloatArray(), py.toFloatArray(), kx, ky, loc, p, apos)
     }
 
     private fun dist(path: GesturePath, a: Int, b: Int, p: Proximity) =
@@ -223,13 +226,16 @@ class GestureDecoder(private val s: Suggest) {
             return l[k]
         }
 
+        val aposNodes = d.apostropheNodes
         // Sans mot d'avant, le coût de langue est la fréquence seule : la borne est exacte.
         val lmSlack = if (prevWord < 0) 0f else LM_SLACK
 
-        fun emit(node: Int, shape: Float) {
+        /** [apos] : le tracé est passé par la touche apostrophe après tant de lettres (-1 : non). */
+        fun emit(node: Int, shape: Float, apos: Int) {
             val s0 = d.listStart(node)
             for (q in s0 until s0 + d.listCount(node)) {
                 val w = d.listWord(q)
+                if (apos >= 0 && !hasApostrophe(d.word(w), apos)) continue
                 val total = shape + LM_WEIGHT * s.lm(d, prevWord, w) + langCost + if (d.isOffensive(w)) OFFENSIVE else 0f
                 if (total > threshold.value + SLACK) continue
                 threshold.offer(total)
@@ -237,10 +243,10 @@ class GestureDecoder(private val s: Suggest) {
             }
         }
 
-        fun go(node: Int, a: FloatArray?, j0: Int, depth: Int, ideal: Float, from: Int, until: Int) {
+        fun go(node: Int, a: FloatArray?, j0: Int, depth: Int, ideal: Float, from: Int, until: Int, apos: Int) {
             if (a != null && d.listCount(node) > 0) {
                 val e = end(g, a, ideal)
-                if (e < INF) emit(node, e)
+                if (e < INF) emit(node, e, apos)
             }
             if (depth >= MAX_DEPTH || preview && stopPreview) return
             val cs = d.childStart(node)
@@ -272,10 +278,30 @@ class GestureDecoder(private val s: Suggest) {
                 val k = order[x]
                 val ci = cs + k
                 val j = g.prox.index(d.letter(ci))
-                go(ci, buf(depth, k), j, depth + 1, ideal + hop(g, j0, j), firsts[k], lasts[k])
+                go(ci, buf(depth, k), j, depth + 1, ideal + hop(g, j0, j), firsts[k], lasts[k], apos)
+            }
+            // Un détour par la touche apostrophe (« d » → ' → « appoint ») : on reprend les mêmes
+            // enfants depuis cette touche, et seuls les mots qui ont une apostrophe ici restent.
+            if (apos < 0 && g.apos >= 0 && a != null && depth <= APOS_DEPTH && aposNodes[node]) {
+                val lmBound = LM_WEIGHT * max(0f, d.best(node) - lmSlack) + langCost
+                val b = buf(depth, cc)
+                val lo = step(g, a, j0, g.apos, b, from, until, threshold.value + SLACK - lmBound)
+                if (lo < INF && lo + lmBound <= threshold.value + SLACK)
+                    go(node, b, g.apos, depth, ideal + hop(g, j0, g.apos), first, last, depth)
             }
         }
-        go(0, null, -1, 0, 0f, 0, g.n - 1)
+        go(0, null, -1, 0, 0f, 0, g.n - 1, -1)
+    }
+
+    /** [word] a-t-il une apostrophe après ses [letters] premières lettres (« d'appoint », 1) ? */
+    private fun hasApostrophe(word: String, letters: Int): Boolean {
+        var n = 0
+        for (c in word) {
+            if (c == '\'' || c == '’') return n == letters
+            if (c != '-') n++
+            if (n > letters) return false
+        }
+        return false
     }
 
     /** Les [k] meilleurs scores vus, pour abandonner les branches sans espoir. */
@@ -319,5 +345,7 @@ class GestureDecoder(private val s: Suggest) {
         var KEEP = 6
         var DECODE = 16
         var MAX_DEPTH = 30
+        /** Passage par la touche apostrophe : après au plus tant de lettres (« aujourd' » : 7). */
+        var APOS_DEPTH = 10
     }
 }

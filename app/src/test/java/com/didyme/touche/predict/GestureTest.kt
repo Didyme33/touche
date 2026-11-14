@@ -26,16 +26,19 @@ class GestureTest {
         }
 
         /** Tracé de [word] : centres des touches décalés au hasard, virages arrondis, tremblement. */
-        fun trace(word: String, rnd: Random, aim: Float = 0.22f, jitter: Float = 0.03f, cut: Float = 0.4f): GesturePath {
-            val key = Dictionary.keyOf(word)
+        fun trace(word: String, rnd: Random, aim: Float = 0.22f, jitter: Float = 0.03f, cut: Float = 0.4f, apos: Boolean = false): GesturePath {
+            // [apos] : le doigt passe par la touche apostrophe (« d » → ' → « appoint »).
+            val key = if (apos) Dictionary.keyOf(word.replace('\'', '\u0001')).replace('\u0001', '\'') else Dictionary.keyOf(word)
             val tx = ArrayList<Float>(); val ty = ArrayList<Float>()
             var last = ' '
             for (c in key) {
                 if (c == last) continue
                 last = c
                 val j = prox.index(c)
-                tx += prox.xs[j] / prox.keyWidth + (rnd.nextGaussian() * aim).toFloat()
-                ty += prox.ys[j] / prox.rowHeight + (rnd.nextGaussian() * aim).toFloat()
+                val x = if (c == '\'') prox.aposX else prox.xs[j]
+                val y = if (c == '\'') prox.aposY else prox.ys[j]
+                tx += x / prox.keyWidth + (rnd.nextGaussian() * aim).toFloat()
+                ty += y / prox.rowHeight + (rnd.nextGaussian() * aim).toFloat()
             }
             if (tx.size == 1) { tx += tx[0] + 0.6f; ty += ty[0] }
             // Virages arrondis sur une distance bornée (un doigt coupe un peu, jamais d'une touche entière).
@@ -84,8 +87,8 @@ class GestureTest {
         }
     }
 
-    private fun first(word: String, prev: String? = null, seed: Long = 1) =
-        decoder.decode(trace(word, Random(seed)), Context(prev, false)).firstOrNull()?.text
+    private fun first(word: String, prev: String? = null, seed: Long = 1, apos: Boolean = false) =
+        decoder.decode(trace(word, Random(seed), apos = apos), Context(prev, false)).firstOrNull()?.text
 
     @Test fun show() {
         for (w in listOf("que", "bonjour", "deja", "and", "dans", "bien")) {
@@ -105,6 +108,30 @@ class GestureTest {
         assertEquals("j'ai", first("jai"))
         assertEquals("aujourd'hui", first("aujourdhui"))
         assertEquals("belle", first("belle"))
+    }
+
+    @Test fun throughApostropheKey() {
+        assertEquals("d'appoint", first("d'appoint", apos = true))
+        assertEquals("l'école", first("l'école", apos = true))
+        assertEquals("aujourd'hui", first("aujourd'hui", apos = true))
+        assertEquals("qu'il", first("qu'il", apos = true))
+        // Sans passer par la touche, rien ne change.
+        assertEquals("d'appoint", first("d'appoint"))
+    }
+
+    /** Les mots à apostrophe, tracés en passant par la touche ' ou non. */
+    private fun rateApostrophes(aim: Float, apos: Boolean) {
+        val words = common("fr", 5000).filter { '\'' in it }
+        val rnd = Random(42); var ok = 0; var ok3 = 0; val misses = ArrayList<String>()
+        for (w in words) {
+            val c = decoder.decode(trace(w, rnd, aim, apos = apos), Context(null, false), 3)
+            val k = Dictionary.keyOf(w)
+            if (c.firstOrNull()?.let { Dictionary.keyOf(it.text) } == k) ok++ else if (misses.size < 30) misses += "$w→${c.firstOrNull()?.text}"
+            if (c.any { Dictionary.keyOf(it.text) == k }) ok3++
+        }
+        println("GESTE apostrophes n=${words.size} visée ±$aim${if (apos) " par la touche '" else ""} : 1er %.1f %% · 3 premiers %.1f %%".format(
+            100f * ok / words.size, 100f * ok3 / words.size))
+        println("  ratés : " + misses.joinToString(" "))
     }
 
     /** Taux de réussite : premier choix (même clé), et parmi les trois premiers. Rendu pour le README. */
@@ -196,6 +223,7 @@ class GestureTest {
         val fr = rate("fr", n)
         val en = rate("en", n)
         rate("fr", n, aim = 0.35f)
+        for (aim in listOf(0.22f, 0.35f)) for (apos in listOf(false, true)) rateApostrophes(aim, apos)
         sentences()
         assertTrue(fr.first > 0.7f && en.first > 0.7f)
     }

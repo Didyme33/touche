@@ -19,6 +19,10 @@ class Proximity(val chars: CharArray, val xs: FloatArray, val ys: FloatArray, va
     }
 
     fun index(c: Char) = if (c.code < 128) idx[c.code] else -1
+
+    /** Centre de la touche apostrophe (NaN : pas de touche) : le geste peut y passer (« d'appoint »). */
+    var aposX = Float.NaN
+    var aposY = Float.NaN
 }
 
 /** Le mot en cours de frappe : ses caractères et, pour chacun, l'endroit touché (NaN si inconnu). */

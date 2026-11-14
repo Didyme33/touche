@@ -1041,7 +1041,11 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             FloatArray(keys.size) { (keys[it].top + keys[it].bottom) / 2 },
             keys.first().width + g.m.gapH,
             g.m.keyHeight + g.m.gapV,
-        )
+        ).apply {
+            g.keys.firstOrNull { it.spec.type == KeyType.CHAR && (it.spec.text == "'" || it.spec.text == "’") }?.let {
+                aposX = it.centerX; aposY = (it.top + it.bottom) / 2
+            }
+        }
     }
 
     private fun onLongPress() {

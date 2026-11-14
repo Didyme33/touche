@@ -32,8 +32,11 @@ object Engine {
         io.execute {
             store = UserStore(app).also { it.load(user) }
             savedChanges = user.changes
-            suggest = Suggest(LANGS.map { open(app, it) }, user)
+            val s = Suggest(LANGS.map { open(app, it) }, user)
+            suggest = s
             onReady?.invoke()
+            // Pour le geste : les mots à apostrophe, repérés d'avance (20 à 30 ms par langue).
+            s.dicts.forEach { it.apostropheNodes }
         }
     }
 

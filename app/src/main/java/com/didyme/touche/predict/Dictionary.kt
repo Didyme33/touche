@@ -136,6 +136,34 @@ class Dictionary(buffer: ByteBuffer, val lang: String) {
     }
 
     /** Nœud de la clé, ou -1. */
+    /**
+     * Les nœuds de l'arbre après lesquels un mot a une apostrophe (« d » pour « d'appoint »,
+     * « don » pour « don't ») : le geste n'essaie le détour par la touche ' que là. Un parcours
+     * des octets des mots, une fois.
+     */
+    val apostropheNodes: java.util.BitSet by lazy {
+        val set = java.util.BitSet(nodeCount)
+        val blob = oBlob
+        val prefix = StringBuilder()
+        for (i in 0 until wordCount) {
+            val s = b.getInt(oStarts + 4 * i)
+            val e = b.getInt(oStarts + 4 * (i + 1))
+            var ap = -1
+            for (k in s until e) {
+                val c = b.get(blob + k).toInt()
+                // ' (0x27) ou ’ (E2 80 99).
+                if (c == 0x27 || c == 0xE2.toByte().toInt() && k + 2 < e && b.get(blob + k + 1).toInt() == 0x80.toByte().toInt() && b.get(blob + k + 2).toInt() == 0x99.toByte().toInt()) { ap = k; break }
+            }
+            if (ap <= s) continue
+            val bytes = ByteArray(ap - s)
+            for (k in s until ap) bytes[k - s] = b.get(blob + k)
+            prefix.setLength(0); prefix.append(String(bytes, Charsets.UTF_8))
+            val node = nodeOf(keyOf(prefix))
+            if (node > 0) set.set(node)
+        }
+        set
+    }
+
     fun nodeOf(key: CharSequence): Int {
         var node = 0
         for (c in key) {

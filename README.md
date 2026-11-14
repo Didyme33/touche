@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.1 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
+> État : **v0.7.2 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
 > du Pixel, puis les 11 langues de Verbatim.
 
 ## Confidentialité
@@ -42,10 +42,13 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   ⇧⇧ en capitales. **L'espace vient devant le mot tracé suivant** (ou devant un mot tapé ensuite) :
   une ponctuation tapée reste collée. La barre montre les autres choix : un toucher remplace le mot.
   **⌫** juste après enlève tout le mot tracé (et l'espace mise devant) ; la barre garde les choix.
-- **Élisions** : « d'appoint » se trace d'un geste (d-a-p-p-o-i-n-t, sans passer par la touche '), ou
-  bien on tape « d' » puis on trace « appoint », qui s'y colle sans espace (de même après « qu' »,
-  « jusqu' », « est- »). Mesuré sur les 430 mots à apostrophe des 5 000 plus courants : 94,7 % du
-  premier coup, 99,5 % parmi les trois choix.
+- **Élisions** : « d'appoint » se trace d'un geste, **en passant par la touche '** ou non
+  (d-'-a-p-o-i-n-t ou d-a-p-o-i-n-t) ; ou bien on tape « d' » puis on trace « appoint », qui s'y colle
+  sans espace (de même après « qu' », « jusqu' », « est- »). Le détour par ' n'est essayé qu'après
+  les débuts de mot suivis d'une apostrophe dans le dictionnaire (« d », « qu », « aujourd », « don »
+  pour *don't* : repérés au chargement, 20 à 30 ms par langue) : +1,5 ms au p95 du calcul. Mesuré sur
+  les 430 mots à apostrophe des 5 000 plus courants : par la touche ', **97,2 %** du premier coup et
+  100 % parmi les trois choix (visée large : 85,3 % et 94,4 %) ; sans la touche, 94,7 % et 99,8 %.
 - **Décodeur** (`predict/Gesture.kt`, code maison : la bibliothèque de geste de HeliBoard est celle,
   fermée, de Google) : le tracé est rééchantillonné tous les 0,25 touche ; on parcourt l'arbre des
   dictionnaires en alignant chaque lettre sur un point du tracé (programmation dynamique façon DTW).
