@@ -366,6 +366,8 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
 5. v0.6 scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1)
 6. **v0.7** saisie gestuelle ← *ici*
+7. v0.8 interroger Gemma depuis le clavier, hors reformulation (question libre, avec ou sans le
+   texte du champ ; maquette à valider)
 
 ## Licences et sources
 
