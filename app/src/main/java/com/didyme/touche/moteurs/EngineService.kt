@@ -84,7 +84,8 @@ class EngineService : Service() {
                 fun send(what: Int, text: String) = try { c?.send(Message.obtain(null, what).apply { data = Bundle().apply { putString("text", text) } }) } catch (_: Exception) {}
                 // Parakeet (le plus long) se charge à part ; Kroko suffit pour commencer à écrire.
                 val t0 = System.nanoTime()
-                dictation = Dictation(this, recognizers, lang, { send(Msg.PARTIAL, it) }, { send(Msg.FINAL, it) })
+                fun diag(key: String, text: String) = try { c?.send(Message.obtain(null, Msg.DIAG).apply { data = Bundle().apply { putString("key", key); putString("text", text) } }) } catch (_: Exception) {}
+                dictation = Dictation(this, recognizers, lang, { send(Msg.PARTIAL, it) }, { send(Msg.FINAL, it) }, ::diag)
                 recognizers.preloadParakeet()
                 Log.i("Touche", "dictée : prête (Kroko ${if (dictation!!.hasLive) "chargé" else "absent"}) en ${(System.nanoTime() - t0) / 1_000_000} ms")
                 reply(msg, Msg.READY, Bundle().apply { putBoolean("live", dictation!!.hasLive) })
@@ -178,4 +179,5 @@ object Msg {
     const val REWRITE_PARTIAL = 18
     const val REWRITE_DONE = 19
     const val REWRITE_ERROR = 20
+    const val DIAG = 21
 }

@@ -65,6 +65,7 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.gifColon, prefs.gifColonOnly) { prefs.gifColonOnly = it }
         bindSwitch(R.id.micInStrip, prefs.micInStrip) { prefs.micInStrip = it }
         bindSwitch(R.id.dictationReady, prefs.dictationReady) { prefs.dictationReady = it }
+        bindSwitch(R.id.dictationDiag, prefs.dictationDiag) { prefs.dictationDiag = it }
         bindSwitch(R.id.rewriteGpu, prefs.rewriteGpu) { prefs.rewriteGpu = it }
         findViewById<TextView>(R.id.rewriteClearCache).setOnClickListener {
             java.io.File(noBackupFilesDir, "litertlm-cache").deleteRecursively()

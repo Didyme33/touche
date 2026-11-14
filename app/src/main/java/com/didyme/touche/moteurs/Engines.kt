@@ -23,6 +23,8 @@ class Engines(private val ctx: Context) {
         fun onReady(live: Boolean) {}
         fun onPartial(text: String) {}
         fun onFinal(text: String) {}
+        /** Dictée : ce que fait chaque moteur ([key] : « direct », « parole », « relecture »). */
+        fun onDiag(key: String, text: String) {}
         fun onDone() {}
         fun onRewriteReady() {}
         fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {}
@@ -49,6 +51,7 @@ class Engines(private val ctx: Context) {
                 Msg.READY -> l.onReady(d.getBoolean("live"))
                 Msg.PARTIAL -> l.onPartial(d.getString("text") ?: "")
                 Msg.FINAL -> l.onFinal(d.getString("text") ?: "")
+                Msg.DIAG -> l.onDiag(d.getString("key") ?: "", d.getString("text") ?: "")
                 Msg.DONE -> l.onDone()
                 Msg.REWRITE_READY -> l.onRewriteReady()
                 Msg.REWRITE_PARTIAL -> l.onRewrite(msg.arg1, d.getString("text") ?: "", false, 0)

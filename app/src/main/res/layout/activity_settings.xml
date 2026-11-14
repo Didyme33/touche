@@ -216,6 +216,10 @@
                 android:id="@+id/dictationReady"
                 style="@style/Touche.Switch"
                 android:text="Dictée toujours prête" />
+            <Switch
+                android:id="@+id/dictationDiag"
+                style="@style/Touche.Switch"
+                android:text="Diagnostic : moteurs en direct pendant la dictée (Kroko, Silero, Parakeet)" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"

@@ -98,6 +98,11 @@ class Prefs(context: Context) {
      * Dictée toujours prête : Kroko (le direct) reste en mémoire tant que le clavier est actif
      * (≈ 120 Mo), au lieu de 2 à 5 s de chargement quand on touche le micro.
      */
+    /** Diagnostic de la dictée : les moteurs en direct sous le micro. */
+    var dictationDiag: Boolean
+        get() = sp.getBoolean(KEY_DICTATION_DIAG, false)
+        set(v) = sp.edit().putBoolean(KEY_DICTATION_DIAG, v).apply()
+
     var dictationReady: Boolean
         get() = sp.getBoolean(KEY_DICTATION_READY, true)
         set(v) = sp.edit().putBoolean(KEY_DICTATION_READY, v).apply()
@@ -155,6 +160,7 @@ class Prefs(context: Context) {
         const val KEY_EMOJI_RECENTS = "emoji_recents"
         const val KEY_EMOJI_TONES = "emoji_tones"
         const val KEY_DICTATION_READY = "dictation_ready"
+        const val KEY_DICTATION_DIAG = "dictation_diag"
         const val KEY_HEIGHT_MIN = 44
         const val KEY_HEIGHT_MAX = 64
         const val THEME_SYSTEM = "system"

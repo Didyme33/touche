@@ -27,6 +27,8 @@ const val SAMPLE_RATE = 16000
  */
 class Recognizers(private val ctx: Context) : Closeable {
     private var parakeet: OfflineRecognizer? = null
+    /** Parakeet est en mémoire (pour le diagnostic : sinon, la relecture attend son chargement). */
+    val parakeetReady get() = parakeet != null
     private val kroko = HashMap<String, OnlineRecognizer>()
     /** Chargement de Parakeet en cours, sur un fil à part (plusieurs secondes : 670 Mo). */
     private var loading: java.util.concurrent.Future<OfflineRecognizer>? = null
@@ -98,7 +100,12 @@ class Recognizers(private val ctx: Context) : Closeable {
  * continue pendant ce temps : le texte « en cours » envoyé au clavier comprend alors les phrases
  * qui attendent leur relecture, suivies du direct.
  */
-class Dictation(ctx: Context, private val engines: Recognizers, lang: String, private val onPartial: (String) -> Unit, private val onFinal: (String) -> Unit) : Closeable {
+class Dictation(
+    ctx: Context, private val engines: Recognizers, lang: String,
+    private val onPartial: (String) -> Unit, private val onFinal: (String) -> Unit,
+    /** Diagnostic (« direct », « parole », « relecture » → ce que fait chaque moteur) ; appelé depuis deux fils. */
+    private val onDiag: (String, String) -> Unit = { _, _ -> },
+) : Closeable {
     private val vad = Vad(ctx.assets, VadModelConfig(
         sileroVadModelConfig = SileroVadModelConfig(
             model = "silero_vad.onnx", threshold = 0.5f, minSilenceDuration = 0.6f, minSpeechDuration = 0.25f,
@@ -125,6 +132,16 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
     private var heard = false
 
     val hasLive get() = live != null
+    private val liveName = "Kroko ${lang.uppercase()}"
+    private var speaking = false
+
+    init {
+        onDiag("direct", if (live != null) "$liveName · prêt" else "aucun (pas de Kroko en ${lang.uppercase()}) : texte à chaque pause")
+        onDiag("parole", "Silero VAD · silence")
+        onDiag("relecture", "$PARAKEET_NAME · " + if (engines.parakeetReady) "prêt" else "chargement…")
+    }
+
+    private fun words(t: String) = t.split(' ').count { w -> w.any { it.isLetterOrDigit() } }
 
     fun accept(input: FloatArray) {
         heardSamples += input.size
@@ -138,7 +155,10 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
             while (r.isReady(s)) r.decode(s)
             val text = clean(r.getResult(s).text)
             heard = text.isNotEmpty()
-            if (text != partial) { partial = text; sendPartial() }
+            if (text != partial) {
+                partial = text; sendPartial()
+                onDiag("direct", "$liveName · " + if (text.isEmpty()) "écoute" else "${words(text)} mots en direct")
+            }
         }
         var i = 0
         while (i < x.size) {
@@ -148,6 +168,8 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
             if (filled == WINDOW) { vad.acceptWaveform(window); filled = 0 }
         }
         if (stream == null && vad.isSpeechDetected() && partial.isEmpty()) { partial = "…"; sendPartial() }
+        val sp = vad.isSpeechDetected()
+        if (sp != speaking) { speaking = sp; onDiag("parole", "Silero VAD · " + if (sp) "parole" else "silence") }
         drain()
         deliver(wait = false)
         // Long silence sans parole (ni Silero ni Kroko n'entendent rien) : on garde les 5 dernières
@@ -208,12 +230,18 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
         stream?.let { it.release(); stream = live!!.createStream() }
         partial = ""
         heard = false
+        val sec = String.format(java.util.Locale.FRANCE, "%.1f", audio.size / SAMPLE_RATE.toFloat())
+        if (live != null) onDiag("direct", "$liveName · écoute")
+        onDiag("relecture", "$PARAKEET_NAME · relit $sec s" + if (engines.parakeetReady) "…" else " (attend son chargement)…")
         // Une « phrase » sans lettre (« . » sur un silence) n'est pas écrite.
         reading.addLast(reader.submit<String> {
             val t0 = System.nanoTime()
             val relu = transcribe(audio)
+            val ms = (System.nanoTime() - t0) / 1_000_000
             choose(relu, direct).also { text ->
-                android.util.Log.i("Touche", "dictée : ${audio.size / SAMPLE_RATE.toFloat()} s relues → « $relu » en ${(System.nanoTime() - t0) / 1_000_000} ms" + if (text != relu) " ; direct gardé" else "")
+                android.util.Log.i("Touche", "dictée : $sec s relues → « $relu » en $ms ms" + if (text != relu) " ; direct gardé" else "")
+                onDiag("relecture", if (text == relu) "$PARAKEET_NAME · $sec s relues en $ms ms"
+                    else "$liveName gardé : $PARAKEET_NAME n'a rendu que ${words(relu)} mots sur ${words(direct)} ($ms ms)")
             }
         } to direct.takeIf { it != "…" }.orEmpty())
         sendPartial()
@@ -225,7 +253,6 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
      * avec une majuscule et un point.
      */
     private fun choose(relu: String, direct: String): String {
-        fun words(t: String) = t.split(' ').count { w -> w.any { it.isLetterOrDigit() } }
         if (live == null || direct.isBlank() || words(relu) * 4 >= words(direct) * 3) return relu
         val d = direct.trim().replaceFirstChar { it.uppercase() }
         return if (d.last() in ".!?…") d else "$d."
@@ -254,7 +281,10 @@ class Dictation(ctx: Context, private val engines: Recognizers, lang: String, pr
         stream?.release(); stream = null; vad.release()
     }
 
-    companion object { const val WINDOW = 512 }
+    companion object {
+        const val WINDOW = 512
+        const val PARAKEET_NAME = "Parakeet v3"
+    }
 }
 
 /**

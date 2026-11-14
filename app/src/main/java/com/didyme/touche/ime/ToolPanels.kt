@@ -77,6 +77,29 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
     private val state = label("", 13f).apply { setTextColor(theme.legendMuted) }
     private val mic = MicButton(context, theme)
     private val lang = barKey("FR ▾", 1.3f) { d.dictationLanguages() }
+    /** Diagnostic : une ligne par rôle (direct, parole, relecture), le moteur et ce qu'il fait. */
+    private val diagView = label("", 10.5f).apply {
+        setTextColor(theme.legendMuted); typeface = android.graphics.Typeface.MONOSPACE; gravity = Gravity.START
+        setPadding(dp(16f), 0, dp(16f), 0); visibility = GONE
+    }
+    private val diagLines = linkedMapOf("direct" to "", "parole" to "", "relecture" to "")
+
+    /** Le diagnostic s'affiche (réglage) : l'onde se fait plus basse pour lui laisser la place. */
+    private var diagOn = false
+    fun showDiagnostic(on: Boolean) {
+        diagOn = on
+        diagView.visibility = if (on) VISIBLE else GONE
+        wave.layoutParams?.let { it.height = dp(if (on) 22f else 56f); wave.layoutParams = it }
+        mic.layoutParams?.let { val s = dp(if (on) 52f else 64f); it.width = s; it.height = s; mic.layoutParams = it }
+    }
+
+    fun diag(key: String, text: String) {
+        if (key !in diagLines) return
+        diagLines[key] = text
+        diagView.text = diagLines.entries.filter { it.value.isNotEmpty() }.joinToString("\n") { (k, v) ->
+            (when (k) { "direct" -> "direct    "; "parole" -> "parole    "; else -> "relecture " }) + v
+        }
+    }
 
     init {
         addView(LinearLayout(context).apply {
@@ -109,9 +132,13 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
             middle.addView(LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
-                addView(wave, LayoutParams(LayoutParams.MATCH_PARENT, dp(56f)))
-                addView(mic, LayoutParams(dp(64f), dp(64f)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(2f) })
-                addView(state, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6f) })
+                // Avec le diagnostic (trois lignes de plus), l'onde et le micro rapetissent.
+                addView(wave, LayoutParams(LayoutParams.MATCH_PARENT, dp(if (diagOn) 22f else 56f)))
+                val m = dp(if (diagOn) 52f else 64f)
+                addView(mic, LayoutParams(m, m).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(2f) })
+                addView(state, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (diagOn) 3f else 6f) })
+                (diagView.parent as? android.view.ViewGroup)?.removeView(diagView)
+                addView(diagView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4f) })
             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         mic.listening = listening

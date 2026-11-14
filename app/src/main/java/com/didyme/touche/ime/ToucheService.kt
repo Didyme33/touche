@@ -1435,6 +1435,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun dictationPanel(): View {
         val theme = KeyboardTheme.resolve(this, prefs.theme)
         val p = DictationPanel(this, theme, this, dictationHost)
+        p.showDiagnostic(prefs.dictationDiag)
         dictPanel = p
         val lang = prefs.dictationLang
         p.setLanguage(lang, langName(lang), "kroko-$lang" in catalog())
@@ -1600,6 +1601,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
         override fun onPartial(text: String) { if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }
         override fun onFinal(text: String) = dictationText(text, true)
+        override fun onDiag(key: String, text: String) { if (prefs.dictationDiag) dictPanel?.diag(key, text) }
         override fun onDone() { if (dictPartial.isNotEmpty()) dictationText("", true) }
         override fun onRewriteReady() {
             rwReady = true
