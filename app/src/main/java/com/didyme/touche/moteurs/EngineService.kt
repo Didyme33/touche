@@ -119,6 +119,22 @@ class EngineService : Service() {
                 reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
             }
             Msg.REWRITE_STOP -> rewriter.cancel()
+            Msg.ASK -> onGemma(msg) { m ->
+                val t0 = System.nanoTime()
+                val data = m.data
+                rewriter.prepare(data.getBoolean("gpu"))
+                var last = 0L
+                val out = rewriter.ask(data.getString("question")!!, data.getString("attached"), data.getString("attachedName") ?: "",
+                    data.getBoolean("fresh"), data.getBoolean("brief"), data.getString("date")) { partial ->
+                    val now = System.nanoTime()
+                    if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial) }) }
+                }
+                // Seulement des durées dans le journal : ni la question, ni la réponse.
+                Log.i("Touche", "question : réponse en ${(System.nanoTime() - t0) / 1_000_000} ms (${out.length} caractères)")
+                reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
+            }
+            // Sur le fil de Gemma, après une éventuelle réponse en cours (déjà interrompue par REWRITE_STOP).
+            Msg.ASK_END -> gemma.post { rewriter.endAsk() }
             Msg.PREWARM -> {
                 // Sans langue : fin de « toujours prête ».
                 val lang = d.getString("lang") ?: run { keepLang = null; return }
@@ -182,4 +198,8 @@ object Msg {
     const val REWRITE_DONE = 19
     const val REWRITE_ERROR = 20
     const val DIAG = 21
+    /** Une question à Gemma ; la réponse revient comme une reformulation (PARTIAL, DONE, ERROR). */
+    const val ASK = 22
+    /** Le panneau Demander est fermé : la conversation est oubliée. */
+    const val ASK_END = 23
 }

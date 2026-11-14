@@ -112,6 +112,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("rewrite_gpu", false)
         set(v) = sp.edit().putBoolean("rewrite_gpu", v).apply()
 
+    /** Demander à Gemma : réponses détaillées (sinon brèves, par défaut). */
+    var askDetailed: Boolean
+        get() = sp.getBoolean("ask_detailed", false)
+        set(v) = sp.edit().putBoolean("ask_detailed", v).apply()
+
+    /** Demander à Gemma : la date du jour lui est donnée (rien d'autre). */
+    var askDate: Boolean
+        get() = sp.getBoolean("ask_date", true)
+        set(v) = sp.edit().putBoolean("ask_date", v).apply()
+
     /** Les 5 dernières consignes libres de la reformulation, la plus récente d'abord. */
     var rewriteRecent: List<String>
         get() = sp.getString("rewrite_recent", "")!!.split('\n').filter { it.isNotBlank() }

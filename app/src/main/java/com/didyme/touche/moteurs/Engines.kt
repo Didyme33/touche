@@ -110,6 +110,15 @@ class Engines(private val ctx: Context) {
         putString("text", text); putString("instruction", instruction); putInt("variant", variant); putBoolean("gpu", gpu)
     }, seq)
 
+    /** Une question ; [attached] seulement avec la première ([fresh]). Réponse par [Listener.onRewrite]. */
+    fun ask(seq: Int, question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, gpu: Boolean) =
+        send(Msg.ASK, Bundle().apply {
+            putString("question", question); putString("attached", attached); putString("attachedName", attachedName)
+            putBoolean("fresh", fresh); putBoolean("brief", brief); putString("date", date); putBoolean("gpu", gpu)
+        }, seq)
+
+    fun askEnd() { if (service != null) send(Msg.ASK_END, Bundle()) }
+
     fun rewriteStop() { if (service != null) send(Msg.REWRITE_STOP, Bundle()) }
 
     /** Réserve a changé : les moteurs empruntent à nouveau. */

@@ -398,3 +398,127 @@ class RewritePanel(
         init { setStroke(2, color); cornerRadius = radius }
     }
 }
+
+/** Ce que le panneau Demander demande au clavier. */
+interface AskHost {
+    fun askInsert()
+    fun askCopy()
+    fun askFollowUp()
+    fun askBack()
+}
+
+/**
+ * Demander : l'échange avec Gemma (questions à droite, réponses à gauche, la dernière au fil de
+ * l'eau), puis Insérer, Copier ou une question de suite. Rien n'est gardé à la fermeture.
+ */
+@SuppressLint("ViewConstructor")
+class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private val a: AskHost) : Panel(context, theme, host) {
+    private val meta = label("", 10.5f).apply { setTextColor(theme.legendMuted) }
+    private val middle = FrameLayout(context)
+    private val thread = LinearLayout(context).apply { orientation = VERTICAL }
+    private val scroll = android.widget.ScrollView(context).apply { addView(thread) }
+    private val foot = label("", 10.5f).apply { setTextColor(theme.legendMuted) }
+    private val actions = listOf(
+        barKey("Copier", 1.2f) { a.askCopy() },
+        barKey("Suite…", 1.2f) { a.askFollowUp() },
+        barKey("Insérer", 1.5f, accent = true) { a.askInsert() },
+    )
+    private var last: TextView? = null
+
+    init {
+        addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14f), 0, dp(14f), 0)
+            addView(label("Demander", 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(meta)
+        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(30f)))
+        middle.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        addView(middle, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { setMargins(dp(10f), dp(2f), dp(10f), 0) })
+        addView(foot, LayoutParams(LayoutParams.MATCH_PARENT, dp(24f)))
+        addView(bottomBar(barKey("ABC", 1f) { a.askBack() }, *actions.toTypedArray()))
+        enableActions(false)
+    }
+
+    fun setMeta(text: String) { meta.text = text.uppercase() }
+
+    private fun enableActions(on: Boolean) = actions.forEach { it.isEnabled = on; it.alpha = if (on) 1f else 0.4f }
+
+    /** Le texte joint, rappelé en tête (null : aucun). */
+    fun setAttached(name: String?, text: String?) {
+        if (name == null || text == null) return
+        thread.addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = rounded(theme.key, 10f)
+            setPadding(dp(11f), dp(7f), dp(11f), dp(7f))
+            addView(label("TEXTE JOINT · ${name.uppercase()}", 9.5f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); letterSpacing = 0.06f })
+            addView(label(text, 12.5f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6f) })
+    }
+
+    /** Une question (à droite), et la place de sa réponse. */
+    fun addQuestion(q: String) {
+        last?.setTextColor(theme.legendMuted)
+        thread.addView(label(q, 13f).apply {
+            gravity = Gravity.START
+            background = rounded(theme.accentSoft, 10f)
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.END; bottomMargin = dp(5f); marginStart = dp(40f) })
+        val r = label("", 14.5f).apply {
+            gravity = Gravity.START
+            background = rounded(theme.key, 10f)
+            setPadding(dp(11f), dp(8f), dp(11f), dp(8f))
+        }
+        thread.addView(r, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6f) })
+        last = r
+        enableActions(false)
+        bottom()
+    }
+
+    fun showWaiting(text: String) {
+        last?.apply { this.text = text; setTextColor(theme.legendMuted) }
+        enableActions(false)
+    }
+
+    /** La réponse, partielle puis complète ([footText] : unité et durée). */
+    fun showAnswer(text: String, done: Boolean, footText: String) {
+        last?.apply { this.text = if (done) text else "$text ▍"; setTextColor(theme.legend) }
+        foot.text = footText
+        enableActions(done && text.isNotBlank())
+        bottom()
+    }
+
+    fun showError(text: String) {
+        val v = last ?: label("", 13f).also { thread.addView(it); last = it }
+        v.text = text; v.setTextColor(theme.legend)
+        enableActions(false)
+        actions[1].isEnabled = true; actions[1].alpha = 1f
+    }
+
+    private fun bottom() = scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+
+    /** Il manque Gemma : explication et bouton. */
+    fun showNeed(title: String, body: String, sizes: String, action: String, onAction: () -> Unit) {
+        middle.removeAllViews()
+        enableActions(false)
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            background = rounded(theme.key, 12f)
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            addView(label(title, 14.5f, true).apply { gravity = Gravity.START })
+            addView(label(body, 13f).apply { gravity = Gravity.START; setPadding(0, dp(4f), 0, 0) })
+            addView(label(sizes, 11f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); setPadding(0, dp(4f), 0, 0) })
+        }
+        val btn = label(action, 14.5f, true).apply {
+            background = rounded(theme.accent, 10f)
+            setTextColor(theme.accentInk)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            setOnClickListener { onAction() }
+        }
+        middle.addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(card)
+            addView(btn, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8f) })
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+    }
+}

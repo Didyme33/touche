@@ -3,8 +3,8 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.7.11 (phase 6 : saisie gestuelle)**, dernière phase du plan. Ensuite : les retours
-> du Pixel, puis les 11 langues de Verbatim.
+> État : **v0.8.0 (phase 7 : demander à Gemma)**. Ensuite : les retours du Pixel, puis les
+> 11 langues de Verbatim.
 
 ## Confidentialité
 
@@ -107,6 +107,27 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 - Code : `scan/` (Paddle, ScanActivity, ScanView ; Geometry, TextLayout, Blocks, DbPostprocess, Ctc
   repris tels quels de Glyphe). Mesuré sur l'émulateur (CPU de PC, sans accélération) : 31 mots en
   2,4 s sur une image de 900 × 1200.
+
+## Demander à Gemma (v0.8)
+
+Maquette validée : https://claude.ai/artifact/BrzSZ5C36NZRAvM9dSSU1Z
+
+- **Demander**, juste après Reformuler dans la barre ◆ (pas dans un mot de passe ni un champ de
+  chiffres) : une question libre, écrite dans le bandeau avec suggestions et correction ; ↵
+  l'envoie. Gemma se charge pendant qu'on l'écrit.
+- **Avec : Rien · Sélection · Champ · Copie**, en bas du bandeau : ce que Gemma lit en plus de la
+  question. Par défaut la sélection s'il y en a une, sinon rien ; le texte joint est rappelé dans
+  le bandeau puis en tête du panneau (2 400 caractères au plus, comme la reformulation).
+- La réponse s'écrit au fil de l'eau, **brève** par défaut (« réponses détaillées » dans les
+  Réglages). **Insérer** l'écrit au curseur de l'app (après la sélection, sans la remplacer ;
+  « ↶ Annuler » ensuite), **Copier**, ou **Suite…** pour une question de suite : la conversation
+  LiteRT-LM reste dans `:moteurs` tant que le panneau est ouvert, puis elle est oubliée. Si
+  l'échange dépasse le contexte (2 048 jetons), Touche repart d'une nouvelle question.
+- **Rien n'est gardé** : ni les questions, ni les réponses ; le journal ne note que des durées. La
+  date du jour est donnée à Gemma (réglage), rien d'autre. En bas du panneau : « hors ligne, peut
+  se tromper ». Le gras et les titres Markdown que Gemma ajoute malgré la consigne sont retirés.
+- Émulateur (CPU x86) : « combien de temps pour un œuf mollet » en 11,0 s (Gemma déjà préparé
+  pendant la frappe), la question de suite en 7,3 s, « résumé en cinq mots » du champ en 5,2 s.
 
 ## Reformulation (v0.5)
 
@@ -312,7 +333,7 @@ app/src/main/
     ├── clip/      Clips (historique, expiration, épingles) + SecureFile (chiffrement)
     ├── gif/       MyGifs (fichiers et mots clés), Media (vignettes, partage), GifProvider
     ├── moteurs/   processus :moteurs : EngineService, Translator (Bergamot), Dictation
-    │              (Kroko + Parakeet + Silero), Rewriter (Gemma, LiteRT-LM), Lend (emprunt à
+    │              (Kroko + Parakeet + Silero), Rewriter (Gemma : reformuler, demander), Lend (emprunt à
     │              Réserve), Engines (côté clavier)
     ├── scan/      Scanner : Paddle (PaddleOCR, LiteRT), ScanActivity (CameraX, galerie),
     │              ScanView (choix des mots), mise en page du texte reprise de Glyphe
@@ -365,9 +386,9 @@ Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 3. v0.4 Réserve (modèles partagés avec Verbatim), puis traduction et dictée
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
 5. v0.6 scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1)
-6. **v0.7** saisie gestuelle ← *ici*
-7. v0.8 interroger Gemma depuis le clavier, hors reformulation (question libre, avec ou sans le
-   texte du champ ; maquette à valider)
+6. v0.7 saisie gestuelle
+7. **v0.8** demander à Gemma, hors reformulation (question libre, avec ou sans texte joint) ←
+   *ici*
 
 ## Licences et sources
 

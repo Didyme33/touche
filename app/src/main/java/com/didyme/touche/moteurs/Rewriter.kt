@@ -96,9 +96,52 @@ class Rewriter(private val ctx: Context) {
         }
     }
 
+    /**
+     * Les questions : une conversation gardée tant que le panneau Demander est ouvert, pour que la
+     * suite ne relise pas tout. Rien n'en est écrit nulle part.
+     */
+    private var asking: Conversation? = null
+
+    /**
+     * Répond à [question] ; [attached] (le texte joint) n'accompagne que la première question.
+     * [fresh] : nouvelle conversation. [date] : la date du jour, en toutes lettres, ou null.
+     */
+    fun ask(question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, onText: (String) -> Unit): String {
+        val e = engine ?: error("Gemma n'est pas chargé")
+        if (fresh || asking == null) {
+            endAsk()
+            asking = e.createConversation(ConversationConfig(
+                systemInstruction = Contents.of(askSystem(brief, date)),
+                samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.5, seed = 4321),
+                maxOutputToken = if (brief) BRIEF_TOKENS else DETAILED_TOKENS,
+            ))
+        }
+        val conv = asking!!
+        val prompt = if (attached != null) "Texte joint ($attachedName) :\n«\n$attached\n»\n\nQuestion : $question" else question
+        current = conv
+        val out = StringBuilder()
+        val done = CountDownLatch(1)
+        var failure: Throwable? = null
+        conv.sendMessageAsync(prompt, object : MessageCallback {
+            override fun onMessage(message: Message) {
+                out.append(message.toString())
+                try { onText(plain(clean(out.toString()))) } catch (t: Throwable) { failure = t; conv.cancelProcess() }
+            }
+            override fun onDone() { done.countDown() }
+            override fun onError(throwable: Throwable) { if (failure == null) failure = throwable; done.countDown() }
+        })
+        done.await()
+        current = null
+        // Interrompue, la conversation n'est plus sûre : la question suivante en ouvre une autre.
+        failure?.let { endAsk(); throw it }
+        return plain(clean(out.toString()))
+    }
+
+    fun endAsk() { asking?.close(); asking = null }
+
     fun cancel() { current?.cancelProcess() }
 
-    fun close() { engine?.close(); engine = null }
+    fun close() { endAsk(); engine?.close(); engine = null }
 
     companion object {
         const val MODEL = "gemma-4-e2b-litert"
@@ -115,6 +158,26 @@ class Rewriter(private val ctx: Context) {
             Garde le sens : une question reste une question, une demande reste une demande.
             Garde les noms, les chiffres, les dates et les liens exacts.
         """.trimIndent()
+
+        const val BRIEF_TOKENS = 320
+        const val DETAILED_TOKENS = 800
+
+        private fun askSystem(brief: Boolean, date: String?) = buildString {
+            append("Tu es un assistant intégré au clavier d'un téléphone. Tu fonctionnes sans Internet.\n")
+            append("Réponds dans la langue de la question, directement, sans préambule ni formule de politesse.\n")
+            append(if (brief) "Réponds brièvement : quelques phrases, moins de 100 mots, sauf si on te demande de rédiger un texte.\n"
+                else "Réponds de façon complète mais claire, en moins de 350 mots.\n")
+            append("Écris du texte simple, sans Markdown : ni astérisques, ni titres ; des tirets pour une liste.\n")
+            append("Si on te demande de rédiger un message, réponds uniquement par ce message.\n")
+            append("Si tu ne sais pas, ou si la question porte sur l'actualité, dis-le simplement : n'invente pas.")
+            if (date != null) append("\nNous sommes le $date.")
+        }
+
+        /** Sans Markdown : Gemma met volontiers du gras et des titres malgré la consigne. */
+        fun plain(s: String) = s
+            .replace(Regex("\\*\\*(.+?)\\*\\*"), "$1")
+            .replace(Regex("(?m)^#{1,6}\\s+"), "")
+            .replace(Regex("(?m)^(\\s*)[*•]\\s+"), "$1- ")
 
         /** Les styles du panneau, et leur consigne. */
         val STYLES = linkedMapOf(

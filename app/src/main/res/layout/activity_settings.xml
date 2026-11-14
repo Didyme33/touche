@@ -238,13 +238,13 @@
                 android:text="Ouvrir Réserve" />
         </LinearLayout>
 
-        <!-- Reformulation -->
+        <!-- Reformulation et questions -->
         <LinearLayout style="@style/Touche.Card">
             <TextView
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Reformulation" />
+                android:text="Reformulation et questions" />
             <Switch
                 android:id="@+id/rewriteGpu"
                 style="@style/Touche.Switch"
@@ -254,6 +254,24 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Le CPU suffit pour des messages. Le GPU lit plus vite les longs textes, mais sa toute première préparation prend environ 30 s." />
+            <Switch
+                android:id="@+id/askDetailed"
+                style="@style/Touche.Switch"
+                android:text="Demander : réponses détaillées" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Sinon brèves : quelques phrases, plus rapides." />
+            <Switch
+                android:id="@+id/askDate"
+                style="@style/Touche.Switch"
+                android:text="Donner la date du jour à Gemma" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Pour « quel jour tombe le 25 ? ». Rien d'autre sur vous. Les questions et les réponses ne sont jamais gardées." />
             <TextView
                 android:id="@+id/rewriteStatus"
                 style="@style/Touche.Muted"

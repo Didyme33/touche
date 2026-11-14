@@ -67,6 +67,8 @@ class SettingsActivity : Activity() {
         bindSwitch(R.id.dictationReady, prefs.dictationReady) { prefs.dictationReady = it }
         bindSwitch(R.id.dictationDiag, prefs.dictationDiag) { prefs.dictationDiag = it }
         bindSwitch(R.id.rewriteGpu, prefs.rewriteGpu) { prefs.rewriteGpu = it }
+        bindSwitch(R.id.askDetailed, prefs.askDetailed) { prefs.askDetailed = it }
+        bindSwitch(R.id.askDate, prefs.askDate) { prefs.askDate = it }
         findViewById<TextView>(R.id.rewriteClearCache).setOnClickListener {
             java.io.File(noBackupFilesDir, "litertlm-cache").deleteRecursively()
             updateRewrite()

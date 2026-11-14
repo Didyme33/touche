@@ -46,6 +46,10 @@ import kotlin.math.abs
 private const val GIF_PREFIX = "\u0001gif:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
+/** Les réponses de Gemma aux questions ont leurs propres numéros (ceux de la reformulation restent petits). */
+private const val ASK_SEQ = 1_000_000
+/** Le texte joint à une question : comme pour la reformulation. */
+private const val ASK_MAX_ATTACHED = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
 private const val GESTURE_PREFIX = "\u0001geste:"
 /** Une copie de moins de 2 minutes est proposée dans la barre. */
 private const val CLIP_OFFER_MS = 120_000L
@@ -128,7 +132,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Panneaux, outils, médias -------------------------------------------------------------
 
-    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, KLIPY, LANGS, DICTATION, REWRITE }
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, KLIPY, LANGS, DICTATION, REWRITE, ASK }
     /** Le champ accepte la dictée (texte, pas un mot de passe). */
     private var fieldMic = false
     private var panel = Panel.NONE
@@ -284,6 +288,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         } else if (resumeRewrite) {
             resumeRewrite = false
             afterFrame { openRewrite() }
+        } else if (resumeAsk) {
+            resumeAsk = false
+            afterFrame { openAsk() }
         }
         if (!restarting) rwUndo = null
         // Retour du scanner : le texte choisi s'écrit au curseur.
@@ -867,6 +874,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         bandEditor = null
         bandShown = ""
         cardText = null
+        consigne = false; klipyBand = false; askBand = false
         e.clear()
         view?.band = null
         resetComposing()
@@ -927,6 +935,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun renderBand() {
         val e = bandEditor ?: return
+        if (askBand) { renderAskBand(e); return }
         if (consigne) {
             view?.band = if (klipyBand) KeyboardView.Band("Klipy", "Search KLIPY", e.content, e.cursor, e.composingStart, e.composingEnd,
                 "↵ cherche · ✕ revient", null, null, languages = false)
@@ -1207,6 +1216,215 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         showSuggestions()
     }
 
+    // --- Demander à Gemma -------------------------------------------------------------------------
+    //
+    // Une question libre, écrite dans le bandeau, avec ou sans texte joint (la sélection, le champ,
+    // la dernière copie). La conversation vit dans `:moteurs` tant que le panneau est ouvert ; rien
+    // n'est gardé ensuite, ni ici ni là-bas.
+
+    private enum class AskWith(val chip: String, val label: String) {
+        NONE("Rien", ""), SELECTION("Sélection", "la sélection"), FIELD("Champ", "le champ"), COPY("Copie", "la dernière copie"),
+    }
+
+    private var askPanel: AskPanel? = null
+    /** Le bandeau sert à écrire une question. */
+    private var askBand = false
+    /** Les textes que l'on peut joindre, lus à l'ouverture (le bandeau a ensuite son propre curseur). */
+    private val askTexts = HashMap<AskWith, String>()
+    private var askWith = AskWith.NONE
+    /** Le texte joint à la conversation en cours (fixé à la première question). */
+    private var askSentWith = AskWith.NONE
+    /** Questions et réponses (null : en cours). */
+    private val askTurns = ArrayList<Pair<String, String?>>()
+    private var askSeq = 0
+    private var askCount = 0
+    private var askPending: String? = null
+    /** La conversation de `:moteurs` est perdue (erreur) : la question suivante en ouvre une autre. */
+    private var askLost = false
+    /** Le panneau se ferme pour une question de suite : la conversation reste. */
+    private var askFollowing = false
+    private var resumeAsk = false
+
+    private fun openAsk() {
+        askEnd()
+        askTexts.clear()
+        val ic = currentInputConnection
+        if (typed.isNotEmpty()) { ic?.finishComposingText(); resetComposing() }
+        ic?.getSelectedText(0)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { askTexts[AskWith.SELECTION] = it }
+        ic?.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0)
+            ?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { askTexts[AskWith.FIELD] = it }
+        Media.clips.recent(System.currentTimeMillis(), Long.MAX_VALUE)?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { askTexts[AskWith.COPY] = it }
+        val sel = askTexts[AskWith.SELECTION]
+        askWith = if (sel != null && sel.length <= ASK_MAX_ATTACHED) AskWith.SELECTION else AskWith.NONE
+        if (rewriteMissing()) { openPanel(Panel.ASK); return }
+        // Gemma se charge pendant que l'on écrit la question.
+        engines.rewritePrepare(prefs.rewriteGpu)
+        openAskBand()
+    }
+
+    private fun openAskBand() {
+        val v = view ?: return
+        if (bandEditor != null) return
+        askBand = true
+        consigne = true
+        bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
+        fieldSuggests = prefs.suggestions; fieldCorrects = fieldSuggests && prefs.autoCorrect; fieldLearns = fieldSuggests && prefs.learn
+        fieldCapsSentences = false
+        selStart = 0; selEnd = 0; pendingEdits = 0
+        resetComposing(); sentenceStart = false; prevWord = null
+        renderBand(); updateAutoCaps(); showSuggestions()
+    }
+
+    private fun renderAskBand(e: BandEditor) {
+        val first = askTurns.isEmpty() || askLost
+        val att = if (first) askTexts[askWith] else null
+        view?.band = KeyboardView.Band(
+            "Demander à Gemma", if (first) "Votre question…" else "Votre question de suite…", e.content, e.cursor, e.composingStart, e.composingEnd,
+            if (first) null else "suite de l'échange", att, att?.let { "Texte joint · ${askWith.label} · ${words(it)}" }, languages = false,
+            chips = if (first) AskWith.entries.map { it.chip } else null, chipOn = askWith.ordinal,
+            chipsOff = AskWith.entries.filter { it != AskWith.NONE && it !in askTexts }.map { it.ordinal }.toSet(),
+        )
+    }
+
+    private fun words(t: String): String { val n = t.split(Regex("\\s+")).count { it.isNotEmpty() }; return "$n mot${if (n > 1) "s" else ""}" }
+
+    override fun bandChip(index: Int) {
+        if (!askBand) return
+        val w = AskWith.entries.getOrNull(index) ?: return
+        val t = askTexts[w]
+        if (t != null && t.length > ASK_MAX_ATTACHED) { flash("Trop long pour Gemma : ${t.length} caractères, $ASK_MAX_ATTACHED au plus"); return }
+        askWith = w
+        renderBand()
+    }
+
+    /** ↵ ([question]) ou ✕ (null) dans le bandeau. */
+    private fun askBandClosed(question: String?) {
+        if (question == null) {
+            // ✕ : retour au panneau s'il y a déjà un échange, sinon au clavier.
+            if (askTurns.isNotEmpty()) openPanel(Panel.ASK) else { askEnd(); showSuggestions() }
+            return
+        }
+        askPending = question
+        openPanel(Panel.ASK)
+    }
+
+    private fun askPanelView(): View {
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        val p = AskPanel(this, theme, this, askHost)
+        askPanel = p
+        if (rewriteMissing()) { showAskMissing(p); return p }
+        // Une question de suite trop longue pour le contexte : on repart d'une nouvelle conversation.
+        val q = askPending
+        if (q != null && askTurns.isNotEmpty() && askLength() + q.length > askBudget()) {
+            flash("Échange trop long pour Gemma : nouvelle question")
+            askEnd()
+        }
+        if (askTurns.isEmpty() || askLost) askSentWith = askWith.takeIf { it in askTexts } ?: AskWith.NONE
+        val att = askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE }
+        p.setAttached(askSentWith.label.takeIf { att != null }, att)
+        askTurns.forEach { (q0, a) -> p.addQuestion(q0); if (a != null) p.showAnswer(a, true, askFoot(null)) }
+        askMeta()
+        askPending = null
+        if (q != null) main.post { runAsk(q) }
+        return p
+    }
+
+    private fun askMeta() {
+        val att = askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE }
+        val n = askTurns.size + (if (askPending != null) 1 else 0)
+        askPanel?.setMeta((if (att != null) "Avec ${askSentWith.label} · ${words(att)}" else "Sans texte") +
+            if (n > 1) " · $n échanges" else "")
+    }
+
+    private fun askFoot(ms: Long?) = unitLabel() + (if (ms != null) " · ${"%.1f".format(java.util.Locale.FRANCE, ms / 1000f)} s" else "") + " · HORS LIGNE, PEUT SE TROMPER"
+
+    /** Ce que la conversation occupe déjà (caractères). */
+    private fun askLength() = (askTexts[askSentWith]?.takeIf { askSentWith != AskWith.NONE }?.length ?: 0) + askTurns.sumOf { it.first.length + (it.second?.length ?: 0) }
+
+    /** Le contexte de 2 048 jetons, moins la réponse et la consigne, à ≈ 3 caractères par jeton. */
+    private fun askBudget() = (com.didyme.touche.moteurs.Rewriter.CONTEXT - 250 -
+        (if (prefs.askDetailed) com.didyme.touche.moteurs.Rewriter.DETAILED_TOKENS else com.didyme.touche.moteurs.Rewriter.BRIEF_TOKENS)) * 3
+
+    private fun runAsk(question: String) {
+        val p = askPanel ?: return
+        if (rewriteMissing()) return
+        val fresh = askTurns.isEmpty() || askLost
+        if (askLost) askLost = false
+        askSeq = ASK_SEQ + ++askCount
+        askTurns += question to null
+        askMeta()
+        p.addQuestion(question)
+        p.showWaiting(if (rwReady) "Gemma écrit…" else "Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).")
+        val att = if (fresh) askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE } else null
+        val date = if (prefs.askDate) java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", java.util.Locale.FRANCE)) else null
+        engines.ask(askSeq, question, att, askSentWith.label, fresh, !prefs.askDetailed, date, prefs.rewriteGpu)
+    }
+
+    private fun onAnswer(text: String, done: Boolean, ms: Long) {
+        val p = askPanel ?: return
+        rwReady = true
+        if (done && askTurns.isNotEmpty()) askTurns[askTurns.size - 1] = askTurns.last().first to text
+        p.showAnswer(text, done, askFoot(if (done) ms else null))
+    }
+
+    private fun onAskError(error: String) {
+        askLost = true
+        if (askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askTurns.removeAt(askTurns.size - 1)
+        askPanel?.showError("Gemma n'a pas pu répondre : ${error.take(160)}")
+    }
+
+    /** Fin de l'échange : `:moteurs` oublie la conversation. */
+    private fun askEnd() {
+        if (askTurns.isNotEmpty() || askLost) engines.askEnd()
+        askTurns.clear(); askLost = false; askSentWith = AskWith.NONE
+    }
+
+    private fun showAskMissing(p: AskPanel) {
+        val id = com.didyme.touche.moteurs.Rewriter.MODEL
+        val reserve = com.didyme.reserve.client.Reserve.available(this)
+        p.showNeed(
+            "Gemma 4 E2B s'installe dans Réserve",
+            "Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
+            "Gemma 4 E2B ${mo(sizeOf(listOf(id)))}",
+            if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
+        ) { if (reserve && requestModels(listOf(id), "Pour poser vos questions à Gemma")) resumeAsk = true }
+    }
+
+    /** Écrit la réponse au curseur de l'app (après la sélection, sans la remplacer). */
+    private fun insertAnswer(text: String) {
+        val ic = currentInputConnection ?: return
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        val at = if (et != null) et.startOffset + maxOf(et.selectionStart, et.selectionEnd) else maxOf(selStart, selEnd)
+        if (at < 0) return
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.finishComposingText()
+        ic.setSelection(at, at)
+        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
+        val out = (if (before.isNotEmpty() && !before.last().isWhitespace()) (if ('\n' in text) "\n\n" else " ") else "") + text
+        ic.commitText(out, 1)
+        ic.endBatchEdit()
+        rwUndo = RwUndo(at, out, "")
+        flash("Réponse insérée")
+    }
+
+    private val askHost = object : AskHost {
+        override fun askInsert() { askTurns.lastOrNull()?.second?.takeIf { it.isNotBlank() }?.let { insertAnswer(it) } }
+        override fun askCopy() {
+            val out = askTurns.lastOrNull()?.second ?: return
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Touche", out))
+            flash("Réponse copiée")
+        }
+        override fun askFollowUp() {
+            askFollowing = true
+            closePanel()
+            askFollowing = false
+            openAskBand()
+        }
+        override fun askBack() = panelBack()
+    }
+
     // --- Klipy ----------------------------------------------------------------------------------
     //
     // L'onglet Klipy du panneau GIF. Tout passe par l'app Touche GIF (le clavier n'a pas le
@@ -1382,6 +1600,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.band = null
         resetComposing()
         currentInputEditorInfo?.let { readField(it) }
+        if (askBand) { askBand = false; askBandClosed(text); return }
         if (klipyBand) {
             klipyBand = false
             if (text != null && text != klipyQuery) { klipyQuery = text; klipyItems = emptyList() }
@@ -1582,6 +1801,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
         override fun onMissing(ids: List<String>) {
             rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it); return } }
+            askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it); return } }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }
@@ -1605,9 +1825,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         override fun onDone() { if (dictPartial.isNotEmpty()) dictationText("", true) }
         override fun onRewriteReady() {
             rwReady = true
+            if (askPanel != null && askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askPanel?.showWaiting("Gemma écrit…")
             if (rwKey != null && rwResult == null) rwPanel?.showWaiting("Gemma écrit…")
         }
         override fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {
+            if (seq == askSeq) { onAnswer(text, done, ms); return }
             if (seq != rwSeq) return
             val p = rwPanel ?: return
             rwReady = true
@@ -1616,6 +1838,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             p.showResult(fitted, done, unitLabel() + if (done) " · ${"%.1f".format(java.util.Locale.FRANCE, ms / 1000f)} s" else " · sur le téléphone")
         }
         override fun onRewriteError(seq: Int, error: String) {
+            if (seq == askSeq || (seq == 0 && panel == Panel.ASK)) { onAskError(error); return }
             if (seq != 0 && seq != rwSeq) return
             rwPanel?.showError("Gemma n'a pas pu répondre : ${error.take(160)}")
         }
@@ -1639,18 +1862,20 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
-        REWRITE(Icons.spark, "Reformuler", false),
-        CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "GIF", true),
+        REWRITE(Icons.spark, "Reformuler", false), ASK(Icons.ask, "Demander", true),
+        CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "GIF", false),
         TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false),
         SCAN(Icons.scan, "Scanner", false), SETTINGS(Icons.settings, "Réglages", false),
     }
-    private val TOOLS = Tool.entries
+    /** Pas de Gemma dans un mot de passe ni un champ de chiffres. */
+    private val TOOLS get() = Tool.entries.filter { fieldMic || bandEditor != null || (it != Tool.REWRITE && it != Tool.ASK) }
 
     override fun pickTool(index: Int) {
         val t = TOOLS.getOrNull(index) ?: return
         closeTools()
         when (t) {
             Tool.REWRITE -> openRewrite()
+            Tool.ASK -> openAsk()
             Tool.CLIPS -> openPanel(Panel.CLIPS)
             Tool.GIFS -> openPanel(if (klipyLast) Panel.KLIPY else Panel.GIFS)
             Tool.TRANSLATE -> openBand()
@@ -1684,6 +1909,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             Panel.LANGS -> langPanel()
             Panel.DICTATION -> dictationPanel()
             Panel.REWRITE -> rewritePanel()
+            Panel.ASK -> askPanelView()
             Panel.NONE -> { closePanel(); return }
         }
         box.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -1696,6 +1922,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun closePanel() {
         if (panel == Panel.DICTATION) stopDictation()
         if (panel == Panel.REWRITE) { engines.rewriteStop(); rwPanel = null }
+        if (panel == Panel.ASK) { engines.rewriteStop(); askPanel = null; if (!askFollowing) askEnd() }
         if (panel == Panel.KLIPY) { klipyPanelRef = null; com.didyme.touche.gif.KlipyClient.clearThumbnails() }
         panelBox?.removeAllViews()
         panel = Panel.NONE
