@@ -6,6 +6,13 @@ qu'un seul caractère tapé ne quitte le téléphone.
 > État : **v0.8.2 (phase 7 : demander à Gemma, un seul outil Gemma, la grille)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
+<p align="center">
+  <img src="docs/captures/clavier.png" width="270" alt="Le clavier AZERTY, avec trois suggestions au-dessus des touches">
+  <img src="docs/captures/outils.png" width="270" alt="La barre d'outils ouverte : Gemma, Copies, GIF, Traduire, Dictée, Scanner, Réglages">
+  <img src="docs/captures/emoji.png" width="270" alt="Le panneau des emoji">
+  <br><sub>Captures prises sur l'émulateur Android avec Touche 0.8.2.</sub>
+</p>
+
 ## Confidentialité
 
 - **Aucune permission Réseau.** `INTERNET` est retirée du manifeste fusionné (`tools:node="remove"`),
@@ -110,8 +117,11 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 
 ## Demander à Gemma (v0.8)
 
-Maquettes validées : https://claude.ai/artifact/BrzSZ5C36NZRAvM9dSSU1Z (Demander) et
-https://claude.ai/artifact/AEQEovSZwwsgqw5kwBHbzr (un seul outil, 0.8.1).
+<p align="center">
+  <img src="docs/captures/reformuler.png" width="270" alt="Gemma, onglet Reformuler : le message réécrit avec le style Chaleureux">
+  <img src="docs/captures/demander-question.png" width="270" alt="Gemma, onglet Demander : la question s'écrit dans le bandeau">
+  <img src="docs/captures/demander-reponse.png" width="270" alt="La réponse de Gemma, avec Insérer, Copier et Suite">
+</p>
 
 - **Un seul outil « Gemma »** dans la barre d'outils, sous la grille en haut à gauche (pas dans un mot de passe ni un champ de chiffres),
   avec deux onglets **Reformuler | Demander** en tête du panneau et du bandeau. Il s'ouvre sur
@@ -158,6 +168,10 @@ https://claude.ai/artifact/AEQEovSZwwsgqw5kwBHbzr (un seul outil, 0.8.1).
   5 mots en 4,5 s. APK ≈ 32 Mo (moteur LiteRT-LM) : servi sur le réseau local.
 
 ## Dictée et traduction (v0.4)
+
+<p align="center">
+  <img src="docs/captures/traduire.png" width="270" alt="Traduire : le français tapé dans le bandeau s'écrit en anglais dans le champ">
+</p>
 
 - **Barre d'outils** en pictogrammes : Copies, Mes GIF, **Traduire**, **Dictée**, Réglages. Le **micro**
   est aussi à droite de la barre de suggestions (désactivable ; jamais dans un mot de passe).
@@ -381,8 +395,6 @@ minSdk 29, cible 35, Kotlin 2.4, AGP 8.13. Le release est signé avec la clé de
 Verbatim et Glyphe : indispensable pour la permission « signature » de Réserve.
 
 ## Feuille de route
-
-Plan et maquettes : https://claude.ai/artifact/QCF4mens2UvfkwM53Cto9U
 
 0. v0.1 un clavier qui tape
 1. v0.2 prédiction et correction (FR + EN, puis les 11 langues de Verbatim)
