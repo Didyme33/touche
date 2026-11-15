@@ -118,9 +118,12 @@ object Icons {
         moveTo(20f, 16f); lineTo(5f, 16f); moveTo(9f, 12f); lineTo(5f, 16f); lineTo(9f, 20f)
     }
 
-    /** Le losange de la barre d'outils. */
-    val diamond = Path().apply {
-        moveTo(12f, 4f); lineTo(20f, 12f); lineTo(12f, 20f); lineTo(4f, 12f); close()
+    /** La grille de la barre d'outils : quatre touches. */
+    val tools = Path().apply {
+        addRoundRect(4.5f, 4.5f, 10.5f, 10.5f, 1.8f, 1.8f, Path.Direction.CW)
+        addRoundRect(13.5f, 4.5f, 19.5f, 10.5f, 1.8f, 1.8f, Path.Direction.CW)
+        addRoundRect(4.5f, 13.5f, 10.5f, 19.5f, 1.8f, 1.8f, Path.Direction.CW)
+        addRoundRect(13.5f, 13.5f, 19.5f, 19.5f, 1.8f, 1.8f, Path.Direction.CW)
     }
 
     val settings = Path().apply {

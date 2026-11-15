@@ -56,11 +56,11 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun pickInputMethod()
         fun openSettings()
         fun openEmoji()
-        /** ◆ : ouvre ou ferme la barre d'outils. */
+        /** La grille : ouvre ou ferme la barre d'outils. */
         fun toggleTools()
         fun exitSearch()
         fun pickSearchResult(index: Int)
-        /** Un outil de la barre ◆ (dans l'ordre de [tools]). */
+        /** Un outil de la barre d'outils (dans l'ordre de [tools]). */
         fun pickTool(index: Int)
         /** Le micro, à droite de la barre de suggestions. */
         fun openDictation()
@@ -145,7 +145,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val keysTop get() = headroom + bandH + stripH
     private val stripTop get() = headroom + bandH
 
-    /** Outils de la barre ◆ (pictogramme, nom, nouveauté) ; null : barre de suggestions. */
+    /** Outils de la barre d'outils (pictogramme, nom, nouveauté) ; null : barre de suggestions. */
     var tools: List<Triple<Path, String, Boolean>>? = null
         set(v) { field = v; invalidate() }
     /** Micro à droite des suggestions. */
@@ -170,7 +170,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private val stripImages = arrayOfNulls<android.graphics.Bitmap>(3)
     private var stripBold = -1
 
-    /** Barre d'outils ouverte (◆ en couleur). */
+    /** Barre d'outils ouverte (grille en couleur). */
     var toolsOpen = false
         set(v) { field = v; invalidate() }
     /** Un panneau (emoji, presse-papiers, GIF) recouvre les touches. */
@@ -430,7 +430,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         }
         val q = search
         if (q != null) { drawSearch(c, q, top, cy); return }
-        icon(c, Icons.diamond, dp(25f), cy, if (toolsOpen) theme.accent else theme.legendMuted, false)
+        icon(c, Icons.tools, dp(25f), cy, if (toolsOpen) theme.accent else theme.legendMuted, false)
         tools?.let { drawTools(c, it, top, cy); return }
         if (micW > 0f) {
             val mx = width - dp(4f) - micW / 2
@@ -483,7 +483,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         }
     }
 
-    /** La barre ◆ ouverte : un pictogramme et son nom par outil ; les nouveautés en couleur. */
+    /** La barre d'outils ouverte : un pictogramme et son nom par outil ; les nouveautés en couleur. */
     private fun drawTools(c: Canvas, t: List<Triple<Path, String, Boolean>>, top: Float, cy: Float) {
         val cell = (width - dp(52f)) / t.size
         stripText.textSize = 10.5f * scaled

@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.8.1 (phase 7 : demander à Gemma, un seul outil Gemma)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.8.2 (phase 7 : demander à Gemma, un seul outil Gemma, la grille)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 ## Confidentialité
@@ -92,7 +92,7 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 
 ## Scanner (v0.6)
 
-- **Scanner**, dans la barre ◆ après Dictée : un viseur plein écran (CameraX), ou une image de la
+- **Scanner**, dans la barre d'outils après Dictée : un viseur plein écran (CameraX), ou une image de la
   galerie. **PaddleOCR PP-OCRv5** (détection DBNet + reconnaissance latine, 32 langues), le moteur
   de [Glyphe](https://github.com/Didyme33/glyphe), lit le texte sur le CPU (LiteRT, XNNPack, 4
   cœurs). Les modèles (12 Mo) sont dans l'APK : Réserve ne télécharge que depuis Hugging Face, où
@@ -113,7 +113,7 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 Maquettes validées : https://claude.ai/artifact/BrzSZ5C36NZRAvM9dSSU1Z (Demander) et
 https://claude.ai/artifact/AEQEovSZwwsgqw5kwBHbzr (un seul outil, 0.8.1).
 
-- **Un seul outil « Gemma »** dans la barre ◆ (pas dans un mot de passe ni un champ de chiffres),
+- **Un seul outil « Gemma »** dans la barre d'outils, sous la grille en haut à gauche (pas dans un mot de passe ni un champ de chiffres),
   avec deux onglets **Reformuler | Demander** en tête du panneau et du bandeau. Il s'ouvre sur
   Reformuler s'il y a une sélection ou du texte dans le champ, sinon sur Demander (Reformuler y est
   grisé jusqu'à ce qu'une réponse soit insérée).
@@ -159,7 +159,7 @@ https://claude.ai/artifact/AEQEovSZwwsgqw5kwBHbzr (un seul outil, 0.8.1).
 
 ## Dictée et traduction (v0.4)
 
-- **Barre ◆** en pictogrammes : Copies, Mes GIF, **Traduire**, **Dictée**, Réglages. Le **micro**
+- **Barre d'outils** en pictogrammes : Copies, Mes GIF, **Traduire**, **Dictée**, Réglages. Le **micro**
   est aussi à droite de la barre de suggestions (désactivable ; jamais dans un mot de passe).
 - **Dictée** : Kroko écrit en direct (souligné) en français, anglais, allemand et espagnol ; à
   chaque pause, Parakeet v3 relit toute la phrase (ponctuation, majuscules) et la remplace. Si sa
@@ -210,7 +210,7 @@ https://claude.ai/artifact/AEQEovSZwwsgqw5kwBHbzr (un seul outil, 0.8.1).
   noms et mots clés CLDR), seulement ceux que la police du téléphone sait dessiner.
   **Couleur de peau** : un petit coin signale les emoji qui en ont ; appui long pour choisir,
   le choix est retenu pour cet emoji (grille, récents et recherche).
-- **Barre d'outils ◆** : Presse-papiers, Mes GIF, Réglages.
+- **Barre d'outils** : Presse-papiers, Mes GIF, Réglages.
 - **Presse-papiers** : les textes copiés restent une heure (épinglés : toujours), chiffrés
   (AES-GCM, Keystore). Jamais les mots de passe copiés depuis un gestionnaire (Android 13+ :
   `EXTRA_IS_SENSITIVE`). Une copie de moins de 2 minutes est proposée au centre de la barre.

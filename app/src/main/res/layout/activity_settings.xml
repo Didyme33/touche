@@ -363,7 +363,7 @@
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Toucher une suggestion : la valider, suivie d'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• ◆ : presse-papiers, Mes GIF, réglages\n• Touche 🙂 : emoji (recherche en français)" />
+                android:text="• Toucher une suggestion : la valider, suivie d'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• Grille (en haut à gauche) : outils (Gemma, Copies, GIF, Traduire, Dictée, Scanner, réglages)\n• Touche 🙂 : emoji (recherche en français)" />
         </LinearLayout>
 
         <!-- Confidentialité -->
