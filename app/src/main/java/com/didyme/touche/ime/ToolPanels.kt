@@ -231,6 +231,8 @@ interface RewriteHost {
     fun rewriteInsert()
     fun rewriteCopy()
     fun rewriteBack()
+    /** L'onglet Demander. */
+    fun rewriteToAsk()
 }
 
 /**
@@ -264,7 +266,8 @@ class RewritePanel(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14f), 0, dp(14f), 0)
-            addView(label("Reformuler", 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(gemmaTabs(ask = false, otherOff = false) { r.rewriteToAsk() })
+            addView(View(context), LayoutParams(0, 1, 1f))
             addView(meta)
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(30f)))
         styles.forEach { (k, instr) -> chip(k, k) { r.rewriteWith(k, instr) } }
@@ -405,6 +408,8 @@ interface AskHost {
     fun askCopy()
     fun askFollowUp()
     fun askBack()
+    /** L'onglet Reformuler. */
+    fun askToRewrite()
 }
 
 /**
@@ -412,7 +417,8 @@ interface AskHost {
  * l'eau), puis Insérer, Copier ou une question de suite. Rien n'est gardé à la fermeture.
  */
 @SuppressLint("ViewConstructor")
-class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private val a: AskHost) : Panel(context, theme, host) {
+class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private val a: AskHost, rewriteOff: Boolean) : Panel(context, theme, host) {
+    private val tabs = gemmaTabs(ask = true, otherOff = rewriteOff) { a.askToRewrite() }
     private val meta = label("", 10.5f).apply { setTextColor(theme.legendMuted) }
     private val middle = FrameLayout(context)
     private val thread = LinearLayout(context).apply { orientation = VERTICAL }
@@ -430,7 +436,8 @@ class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private 
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14f), 0, dp(14f), 0)
-            addView(label("Demander", 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(tabs)
+            addView(View(context), LayoutParams(0, 1, 1f))
             addView(meta)
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(30f)))
         middle.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -439,6 +446,9 @@ class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private 
         addView(bottomBar(barKey("ABC", 1f) { a.askBack() }, *actions.toTypedArray()))
         enableActions(false)
     }
+
+    /** Grisé tant qu'il n'y a rien à reformuler (le champ peut se remplir par « Insérer »). */
+    fun setRewriteOff(off: Boolean) { tabs.getChildAt(0).alpha = if (off) 0.4f else 1f }
 
     fun setMeta(text: String) { meta.text = text.uppercase() }
 

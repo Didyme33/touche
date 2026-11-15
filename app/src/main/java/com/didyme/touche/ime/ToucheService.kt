@@ -46,8 +46,10 @@ import kotlin.math.abs
 private const val GIF_PREFIX = "\u0001gif:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
+/** Les onglets du bandeau de question, comme ceux des panneaux de Gemma. */
+private val GEMMA_TABS = listOf("Reformuler", "Demander")
 /** Les réponses de Gemma aux questions ont leurs propres numéros (ceux de la reformulation restent petits). */
-private const val ASK_SEQ = 1_000_000
+const val ASK_SEQ = 1_000_000
 /** Le texte joint à une question : comme pour la reformulation. */
 private const val ASK_MAX_ATTACHED = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
 private const val GESTURE_PREFIX = "\u0001geste:"
@@ -287,7 +289,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             afterFrame { openBand() }
         } else if (resumeRewrite) {
             resumeRewrite = false
-            afterFrame { openRewrite() }
+            afterFrame { openGemma() }
         } else if (resumeAsk) {
             resumeAsk = false
             afterFrame { openAsk() }
@@ -1079,10 +1081,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** Le bandeau sert à écrire une consigne (et non à traduire). */
     private var consigne = false
 
-    private fun openRewrite() {
+    /** L'outil Gemma : Reformuler s'il y a du texte, sinon Demander. */
+    private fun openGemma() {
         rwSource = readSource()
-        if (rwSource == null) { flash("Rien à reformuler : écrivez ou sélectionnez un texte"); return }
-        openPanel(Panel.REWRITE)
+        if (rwSource != null) openPanel(Panel.REWRITE) else openAsk()
     }
 
     /** La sélection, sinon tout le champ (sans les blancs autour). */
@@ -1283,10 +1285,23 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             if (first) null else "suite de l'échange", att, att?.let { "Texte joint · ${askWith.label} · ${words(it)}" }, languages = false,
             chips = if (first) AskWith.entries.map { it.chip } else null, chipOn = askWith.ordinal,
             chipsOff = AskWith.entries.filter { it != AskWith.NONE && it !in askTexts }.map { it.ordinal }.toSet(),
+            tabs = GEMMA_TABS, tabOn = 1, tabsOff = if (askCanRewrite()) emptySet() else setOf(0),
         )
     }
 
     private fun words(t: String): String { val n = t.split(Regex("\\s+")).count { it.isNotEmpty() }; return "$n mot${if (n > 1) "s" else ""}" }
+
+    /** Du texte à reformuler : la sélection ou le champ, lus à l'ouverture. */
+    private fun askCanRewrite() = AskWith.SELECTION in askTexts || AskWith.FIELD in askTexts
+
+    /** L'onglet Reformuler du bandeau : la question en cours est abandonnée. */
+    override fun bandTab(index: Int) {
+        if (!askBand || index != 0 || !askCanRewrite()) return
+        askEnd()
+        askBand = false
+        rwSource = null
+        closeConsigne(null)
+    }
 
     override fun bandChip(index: Int) {
         if (!askBand) return
@@ -1310,7 +1325,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun askPanelView(): View {
         val theme = KeyboardTheme.resolve(this, prefs.theme)
-        val p = AskPanel(this, theme, this, askHost)
+        val p = AskPanel(this, theme, this, askHost, rewriteOff = !askCanRewrite())
         askPanel = p
         if (rewriteMissing()) { showAskMissing(p); return p }
         // Une question de suite trop longue pour le contexte : on repart d'une nouvelle conversation.
@@ -1405,6 +1420,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         ic.commitText(out, 1)
         ic.endBatchEdit()
         rwUndo = RwUndo(at, out, "")
+        askTexts[AskWith.FIELD] = out
+        askPanel?.setRewriteOff(false)
         flash("Réponse insérée")
     }
 
@@ -1423,6 +1440,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             openAskBand()
         }
         override fun askBack() = panelBack()
+        override fun askToRewrite() {
+            rwSource = readSource()
+            if (rwSource == null) { flash("Rien à reformuler : écrivez ou sélectionnez un texte"); return }
+            closePanel()
+            openPanel(Panel.REWRITE)
+        }
     }
 
     // --- Klipy ----------------------------------------------------------------------------------
@@ -1611,6 +1634,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             prefs.rewriteRecent = listOf(text) + prefs.rewriteRecent.filter { it != text }
             rwPending = text
         }
+        if (rwSource == null) rwSource = readSource()
         openPanel(Panel.REWRITE)
     }
 
@@ -1627,6 +1651,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             flash("Proposition copiée")
         }
         override fun rewriteBack() = panelBack()
+        override fun rewriteToAsk() { closePanel(); openAsk() }
     }
 
     // --- Dictée ----------------------------------------------------------------------------------
@@ -1862,20 +1887,19 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
-        REWRITE(Icons.spark, "Reformuler", false), ASK(Icons.ask, "Demander", true),
+        GEMMA(Icons.spark, "Gemma", false),
         CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "GIF", false),
         TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false),
         SCAN(Icons.scan, "Scanner", false), SETTINGS(Icons.settings, "Réglages", false),
     }
     /** Pas de Gemma dans un mot de passe ni un champ de chiffres. */
-    private val TOOLS get() = Tool.entries.filter { fieldMic || bandEditor != null || (it != Tool.REWRITE && it != Tool.ASK) }
+    private val TOOLS get() = Tool.entries.filter { fieldMic || bandEditor != null || it != Tool.GEMMA }
 
     override fun pickTool(index: Int) {
         val t = TOOLS.getOrNull(index) ?: return
         closeTools()
         when (t) {
-            Tool.REWRITE -> openRewrite()
-            Tool.ASK -> openAsk()
+            Tool.GEMMA -> openGemma()
             Tool.CLIPS -> openPanel(Panel.CLIPS)
             Tool.GIFS -> openPanel(if (klipyLast) Panel.KLIPY else Panel.GIFS)
             Tool.TRANSLATE -> openBand()

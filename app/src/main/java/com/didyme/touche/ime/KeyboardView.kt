@@ -70,6 +70,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         fun closeBand()
         /** Une pastille du bandeau ([Band.chips]). */
         fun bandChip(index: Int) {}
+        fun bandTab(index: Int) {}
         /** Saisie gestuelle possible ici (champ de texte qui n'est pas un mot de passe). */
         val gesturesAllowed: Boolean
         /** Un geste commence (le doigt a parcouru une touche). */
@@ -84,8 +85,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     /** Le bandeau de traduction : la paire (« FR → EN »), le texte tapé, et peut-être un texte copié traduit. */
     /** [languages] : la paire se choisit (▾) et s'inverse (⇄) ; faux pour une consigne ou une recherche. */
     /** [chips] : une rangée de pastilles en bas (Demander : ce que Gemma lit avec) ; [chipOn] en couleur, [chipsOff] grisées. */
+    /** [tabs] : des onglets à la place de [pair] (Reformuler | Demander), [tabOn] en couleur, [tabsOff] grisés. */
     class Band(val pair: String, val hint: String, val text: String, val cursor: Int, val compStart: Int, val compEnd: Int, val note: String?, val card: String?, val cardLabel: String?, val languages: Boolean = true,
-               val chips: List<String>? = null, val chipOn: Int = -1, val chipsOff: Set<Int> = emptySet())
+               val chips: List<String>? = null, val chipOn: Int = -1, val chipsOff: Set<Int> = emptySet(),
+               val tabs: List<String>? = null, val tabOn: Int = -1, val tabsOff: Set<Int> = emptySet())
 
     private enum class Mode { IDLE, PRESS, POPUP, CURSOR, DELETE_SELECT, GESTURE, DONE }
 
@@ -161,6 +164,8 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     /** Les pastilles du bandeau : bords gauche et droit, mesurés au dessin. */
     private val chipLeft = FloatArray(8)
     private val chipRight = FloatArray(8)
+    private val tabLeft = FloatArray(2)
+    private val tabRight = FloatArray(2)
     private val strip = arrayOfNulls<String>(3)
     private val stripImages = arrayOfNulls<android.graphics.Bitmap>(3)
     private var stripBold = -1
@@ -517,8 +522,32 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         // « ▾ » : la paire de langues se choisit ; pas pour une consigne.
         val canSwap = b.languages
         val pair = if (canSwap) b.pair + "  ▾" else b.pair
-        c.drawText(pair, dp(14f), baseline(stripBoldText, pairY), stripBoldText)
-        var noteX = dp(14f) + stripBoldText.measureText(pair) + dp(12f)
+        var noteX: Float
+        val tabs = b.tabs
+        if (tabs != null) {
+            val lp = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12f * scaled; typeface = stripText.typeface; textAlign = Paint.Align.CENTER }
+            val ws = tabs.map { lp.isFakeBoldText = true; lp.measureText(it) + dp(20f) }
+            var x = dp(10f)
+            keyPaint.color = theme.key
+            rect.set(x, pairY - dp(12f), x + ws.sum() + dp(4f), pairY + dp(12f))
+            c.drawRoundRect(rect, dp(12f), dp(12f), keyPaint)
+            x += dp(2f)
+            tabs.forEachIndexed { i, t ->
+                if (i >= tabLeft.size) return@forEachIndexed
+                val on = i == b.tabOn
+                tabLeft[i] = x; tabRight[i] = x + ws[i]
+                if (on) { keyPaint.color = theme.accent; rect.set(x, pairY - dp(10f), x + ws[i], pairY + dp(10f)); c.drawRoundRect(rect, dp(10f), dp(10f), keyPaint) }
+                lp.isFakeBoldText = on
+                lp.color = if (on) theme.accentInk else theme.legendMuted
+                lp.alpha = if (i in b.tabsOff) 90 else 255
+                c.drawText(t, x + ws[i] / 2, baseline(lp, pairY), lp)
+                x += ws[i]
+            }
+            noteX = x + dp(12f)
+        } else {
+            c.drawText(pair, dp(14f), baseline(stripBoldText, pairY), stripBoldText)
+            noteX = dp(14f) + stripBoldText.measureText(pair) + dp(12f)
+        }
         // ⇄ : inverser le sens, dans une pastille.
         if (canSwap) {
             swapLeft = noteX - dp(4f); swapRight = swapLeft + dp(40f)
@@ -880,8 +909,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             // Bandeau de traduction : la paire de langues ou ✕.
             if (y < -stripH && band != null && y >= -stripH - bandH && y < -stripH - bandH + dp(32f)) {
                 stripPtrId = id
+                val tab = band?.tabs?.indices?.firstOrNull { it < tabLeft.size && x >= tabLeft[it] - dp(4f) && x <= tabRight[it] + dp(4f) }
                 stripPressed = when {
                     x > width - dp(48f) -> BAND_CLOSE
+                    tab != null -> if (tab != band!!.tabOn && tab !in band!!.tabsOff) BAND_TAB + tab else -1
                     x >= swapLeft - dp(6f) && x <= swapRight + dp(6f) -> BAND_SWAP
                     x < swapLeft - dp(6f) || (swapLeft < 0f && x < width * 0.6f) -> BAND_PAIR
                     else -> -1
@@ -1023,6 +1054,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 s == BAND_PAIR -> host.bandLanguages()
                 s == BAND_CLOSE -> host.closeBand()
                 s == BAND_SWAP -> host.swapBand()
+                s >= BAND_TAB -> host.bandTab(s - BAND_TAB)
                 s >= BAND_CHIP -> host.bandChip(s - BAND_CHIP)
                 s >= 200 -> host.pickTool(s - 200)
                 s >= 100 -> host.pickSearchResult(s - 100)
@@ -1199,6 +1231,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         const val BAND_CLOSE = 6
         const val BAND_SWAP = 7
         const val BAND_CHIP = 300
+        const val BAND_TAB = 400
         /** Hauteur de la rangée de pastilles du bandeau (dp). */
         const val CHIPS_H = 30f
         const val CHIPS_LABEL = "Avec :"

@@ -76,14 +76,6 @@ object Icons {
         lineTo(19f, 22f); lineTo(18.2f, 19.8f); lineTo(16f, 19f); lineTo(18.2f, 18.2f); close()
     }
 
-    /** Demander : une bulle et un point d'interrogation. */
-    val ask = Path().apply {
-        moveTo(5.5f, 4f); lineTo(18.5f, 4f); quadTo(20f, 4f, 20f, 5.5f); lineTo(20f, 14.5f); quadTo(20f, 16f, 18.5f, 16f)
-        lineTo(9f, 16f); lineTo(4f, 20f); lineTo(4f, 5.5f); quadTo(4f, 4f, 5.5f, 4f); close()
-        moveTo(10f, 8.3f); cubicTo(10f, 5.9f, 14f, 5.9f, 14f, 8.3f); cubicTo(14f, 9.6f, 12f, 9.8f, 12f, 11.3f); lineTo(12f, 11.7f)
-        moveTo(12f, 13.6f); lineTo(12f, 13.7f)
-    }
-
     val mic = Path().apply {
         addRoundRect(9f, 3f, 15f, 14f, 3f, 3f, Path.Direction.CW)
         moveTo(5.5f, 11f); cubicTo(5.5f, 19.7f, 18.5f, 19.7f, 18.5f, 11f)

@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.8.0 (phase 7 : demander à Gemma)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.8.1 (phase 7 : demander à Gemma, un seul outil Gemma)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 ## Confidentialité
@@ -110,11 +110,15 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 
 ## Demander à Gemma (v0.8)
 
-Maquette validée : https://claude.ai/artifact/BrzSZ5C36NZRAvM9dSSU1Z
+Maquettes validées : https://claude.ai/artifact/BrzSZ5C36NZRAvM9dSSU1Z (Demander) et
+https://claude.ai/artifact/AEQEovSZwwsgqw5kwBHbzr (un seul outil, 0.8.1).
 
-- **Demander**, juste après Reformuler dans la barre ◆ (pas dans un mot de passe ni un champ de
-  chiffres) : une question libre, écrite dans le bandeau avec suggestions et correction ; ↵
-  l'envoie. Gemma se charge pendant qu'on l'écrit.
+- **Un seul outil « Gemma »** dans la barre ◆ (pas dans un mot de passe ni un champ de chiffres),
+  avec deux onglets **Reformuler | Demander** en tête du panneau et du bandeau. Il s'ouvre sur
+  Reformuler s'il y a une sélection ou du texte dans le champ, sinon sur Demander (Reformuler y est
+  grisé jusqu'à ce qu'une réponse soit insérée).
+- **Demander** : une question libre, écrite dans le bandeau avec suggestions et correction ; ↵
+  l'envoie. Gemma se charge pendant qu'on l'écrit. Passer à l'onglet Reformuler oublie l'échange.
 - **Avec : Rien · Sélection · Champ · Copie**, en bas du bandeau : ce que Gemma lit en plus de la
   question. Par défaut la sélection s'il y en a une, sinon rien ; le texte joint est rappelé dans
   le bandeau puis en tête du panneau (2 400 caractères au plus, comme la reformulation).
@@ -131,7 +135,7 @@ Maquette validée : https://claude.ai/artifact/BrzSZ5C36NZRAvM9dSSU1Z
 
 ## Reformulation (v0.5)
 
-- **Reformuler**, en tête de la barre ◆ : Gemma 4 E2B réécrit la **sélection**, ou **tout le
+- **Reformuler** (outil Gemma, premier onglet) : Gemma 4 E2B réécrit la **sélection**, ou **tout le
   champ** s'il n'y a rien de sélectionné (2 400 caractères au plus, contexte de 2 048 jetons).
   Styles : Corriger, Plus pro, Plus court, Chaleureux, Résumer, et une **consigne libre** écrite
   dans le bandeau (avec suggestions et correction) ; les 5 dernières consignes sont proposées.

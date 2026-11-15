@@ -97,6 +97,22 @@ abstract class Panel(context: Context, protected val theme: KeyboardTheme, prote
         layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
     }
 
+    /** Les onglets « Reformuler | Demander » en tête des deux panneaux de Gemma ; [onOther] : l'onglet d'en face. */
+    protected fun gemmaTabs(ask: Boolean, otherOff: Boolean, onOther: () -> Unit) = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        background = rounded(theme.key, 14f)
+        setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
+        listOf("Reformuler" to false, "Demander" to true).forEach { (name, isAsk) ->
+            val on = isAsk == ask
+            addView(label(name, 12.5f, on).apply {
+                setPadding(dp(11f), 0, dp(11f), 0)
+                background = if (on) rounded(theme.accent, 12f) else null
+                setTextColor(if (on) theme.accentInk else theme.legendMuted)
+                if (!on) { alpha = if (otherOff) 0.4f else 1f; setOnClickListener { onOther() } }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(24f)))
+        }
+    }
+
     protected fun bottomBar(vararg keys: View) = LinearLayout(context).apply {
         orientation = HORIZONTAL
         setPadding(dp(3f), dp(6f), dp(3f), dp(6f))
