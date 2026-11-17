@@ -40,12 +40,18 @@ def lookup(ann, e):
 def main():
     fr, en = annotations("fr"), annotations("en")
     group = None
+    sub = None
     base = []          # (groupe, emoji)
+    hearts = []        # sous-groupe « heart » des smileys, affiché en tête des symboles (onglet ❤)
     variants = {}      # emoji de base → variantes de peau
     for line in open(f"{SRC}/emoji-test.txt", encoding="utf-8"):
         m = re.match(r"# group: (.*)", line)
         if m:
             group = GROUPS.get(m.group(1).strip())
+            continue
+        m = re.match(r"# subgroup: (.*)", line)
+        if m:
+            sub = m.group(1).strip()
             continue
         if group is None or "; fully-qualified" not in line:
             continue
@@ -53,8 +59,15 @@ def main():
         if any(c in TONES for c in e):
             key = "".join(c for c in e if c not in TONES)
             variants.setdefault(key, []).append(e)
+        elif sub == "heart":
+            hearts.append((8, e))
         else:
             base.append((group, e))
+    # Les cœurs de couleur d'abord (à partir de ❤️), puis les autres, avant les symboles.
+    red = next(i for i, (_, e) in enumerate(hearts) if e == "\u2764\ufe0f")
+    hearts = hearts[red:] + hearts[:red]
+    at = next(i for i, (g, _) in enumerate(base) if g == 8)
+    base[at:at] = hearts
     with open(OUT, "w", encoding="utf-8") as f:
         for g, e in base:
             a, b = lookup(fr, e), lookup(en, e)

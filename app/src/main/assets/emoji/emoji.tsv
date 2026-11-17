@@ -128,31 +128,6 @@
 1	🙈	singe ne rien voir	animal|caché|effrayé|embarras|gêne|geste|interdit|ne pas voir|non|omd|oubli|peur|rien vu rien entendu|secret|singe|visage|voir|yeux	embarrassed|evil|face|forbidden|forgot|gesture|hide|monkey|no|omg|prohibited|scared|secret|smh|watch	
 1	🙉	singe ne rien entendre	animal|écouter|geste|interdit|ne pas entendre|non|oreilles|rien vu rien entendu|secret|singe|singe ne rien entendre|sourd|visage	animal|ears|evil|face|forbidden|gesture|hear|listen|monkey|no|not|prohibited|secret|shh|tmi	
 1	🙊	singe ne rien dire	animal|bouche cousue|chut|geste|interdit|motus|muet|non|parler|se taire|secret|silence|singe|singe ne rien dire|visage	animal|evil|face|forbidden|gesture|monkey|no|not|oops|prohibited|quiet|secret|speak|stealth	
-1	💌	lettre d’amour	amour|cœur|lettre|lettre d'amour|Saint-Valentin	heart|letter|love|mail|romance|valentine	
-1	💘	cœur et flèche	amour|cœur|cœur et flèche|coeur transpercé|Cupidon|flèche|sentiment	143|adorbs|arrow|cupid|date|emotion|heart|ily|love|romance|valentine	
-1	💝	cœur avec ruban	amour|anniversaire|cœur|cœur avec ruban|ruban|Saint-Valentin|sentiment	143|anniversary|emotion|heart|ily|kisses|ribbon|valentine|xoxo	
-1	💖	cœur étincelant	amour|cœur|cœur étincelant|étincelles|sentiment	143|emotion|excited|good|heart|ily|kisses|morning|night|sparkle|sparkling|xoxo	
-1	💗	cœur grandissant	amour|cœur|cœur battant|cœur grandissant|cœur qui bat|pulsations|sentiment	143|emotion|excited|growing|heart|heartpulse|ily|kisses|muah|nervous|pulse|xoxo	
-1	💓	cœur battant	amour|cardio|cœur|cœur battant|cœur qui bat|pulsations|sentiment	143|beating|cardio|emotion|heart|heartbeat|ily|love|pulsating|pulse	
-1	💞	cœurs qui tournent	amour|anniversaire|cœurs|cœurs qui tournent|deux cœurs|sentiment|tourbillon	143|adorbs|anniversary|emotion|heart|hearts|revolving	
-1	💕	deux cœurs	amour|anniversaire|cœurs|deux cœurs|deux cœurs roses|petits cœurs|rendez-vous|sentiment	143|anniversary|date|dating|emotion|heart|hearts|ily|kisses|love|loving|two|xoxo	
-1	💟	décoration avec cœur	amour|cœur|cœur blanc|cœur décoré|cœur violet|décoration avec cœur|sentiment	143|decoration|emotion|heart|hearth|purple|white	
-1	❣️	cœur point d’exclamation	amour|cœur|cœur point d'exclamation|exclamation|ponctuation	bang|exclamation|heart|heavy|mark|punctuation	
-1	💔	cœur brisé	amour|cœur|cœur brisé|malheureux|sentiment|séparé|triste	break|broken|crushed|emotion|heart|heartbroken|lonely|sad	
-1	❤️‍🔥	cœur enflammé	amour|cœur enflammé|désir|feu|passion	burn|fire|heart|love|lust|sacred	
-1	❤️‍🩹	cœur avec bandages	cœur avec bandages|réconforter|réparer|soigner	healthier|heart|improving|mending|recovering|recuperating|well	
-1	❤️	cœur rouge	amour|cœur|cœur rouge|sentiment	emotion|heart|love|red	
-1	🩷	cœur rose	143|adorable|aimer|amour|cœur|émotion|jtm|mignon|rose	143|adorable|cute|emotion|heart|ily|like|love|pink|special|sweet	
-1	🧡	cœur orange	coeur orange|cœur orange|orange	143|heart|orange	
-1	💛	cœur jaune	amour|cœur|cœur jaune|sentiment	143|cardiac|emotion|heart|ily|love|yellow	
-1	💚	cœur vert	amour|cœur|sentiment|vert	143|emotion|green|heart|ily|love|romantic	
-1	💙	cœur bleu	amour|cœur|cœur bleu|sentiment	143|blue|emotion|heart|ily|love|romance	
-1	🩵	cœur bleu clair	143|aimer|amour|bleu ciel|bleu clair|cœur bleu clair|cyan|émotion|jtm|mignon|spécial	143|blue|cute|cyan|emotion|heart|ily|light|like|love|sky|special|teal	
-1	💜	cœur violet	amour|cœur|sentiment|violet	143|bestest|emotion|heart|ily|love|purple	
-1	🤎	cœur marron	brun|cœur|marron	143|brown|heart	
-1	🖤	cœur noir	cœur|noir	black|evil|heart|wicked	
-1	🩶	cœur gris	143|amour|ardoise|argent|argenté|cœur|émotion|gris|jtm|spécial	143|emotion|gray|grey|heart|ily|love|silver|slate|special	
-1	🤍	cœur blanc	blanc|cœur	143|heart|white	
 1	💋	trace de rouge à lèvres	baiser|bise|bisou|bouche|embrasser|lèvres|rendez-vous|rouge|sexy|trace de rouge à lèvres	dating|emotion|heart|kiss|kissing|lips|mark|romance|sexy	
 1	💯	cent points	100|cent|cent points|score	100|a+|agree|clearly|definitely|faithful|fleek|full|hundred|keep|perfect|point|score|TRUE|truth|yup	
 1	💢	symbole de colère	bande dessinée|BD|colère|dessin|furieux|symbole de colère	anger|angry|comic|mad|symbol|upset	
@@ -1410,6 +1385,31 @@
 7	🗿	moai	île de Pâques|moai|moaï|monolithe|statue|voyage	face|moai|moyai|statue|stoneface|travel	
 7	🪧	pancarte	affiche|écriteau|grève|manifestation|pancarte|panneau|protestation|signe	card|demonstration|notice|picket|placard|plaque|protest|sign	
 7	🪪	carte d’identité	carte d'identité|justificatif|papiers|permis de conduire|pièce d'identité|sécurité	card|credentials|document|ID|identification|license|security	
+8	❤️	cœur rouge	amour|cœur|cœur rouge|sentiment	emotion|heart|love|red	
+8	🩷	cœur rose	143|adorable|aimer|amour|cœur|émotion|jtm|mignon|rose	143|adorable|cute|emotion|heart|ily|like|love|pink|special|sweet	
+8	🧡	cœur orange	coeur orange|cœur orange|orange	143|heart|orange	
+8	💛	cœur jaune	amour|cœur|cœur jaune|sentiment	143|cardiac|emotion|heart|ily|love|yellow	
+8	💚	cœur vert	amour|cœur|sentiment|vert	143|emotion|green|heart|ily|love|romantic	
+8	💙	cœur bleu	amour|cœur|cœur bleu|sentiment	143|blue|emotion|heart|ily|love|romance	
+8	🩵	cœur bleu clair	143|aimer|amour|bleu ciel|bleu clair|cœur bleu clair|cyan|émotion|jtm|mignon|spécial	143|blue|cute|cyan|emotion|heart|ily|light|like|love|sky|special|teal	
+8	💜	cœur violet	amour|cœur|sentiment|violet	143|bestest|emotion|heart|ily|love|purple	
+8	🤎	cœur marron	brun|cœur|marron	143|brown|heart	
+8	🖤	cœur noir	cœur|noir	black|evil|heart|wicked	
+8	🩶	cœur gris	143|amour|ardoise|argent|argenté|cœur|émotion|gris|jtm|spécial	143|emotion|gray|grey|heart|ily|love|silver|slate|special	
+8	🤍	cœur blanc	blanc|cœur	143|heart|white	
+8	💌	lettre d’amour	amour|cœur|lettre|lettre d'amour|Saint-Valentin	heart|letter|love|mail|romance|valentine	
+8	💘	cœur et flèche	amour|cœur|cœur et flèche|coeur transpercé|Cupidon|flèche|sentiment	143|adorbs|arrow|cupid|date|emotion|heart|ily|love|romance|valentine	
+8	💝	cœur avec ruban	amour|anniversaire|cœur|cœur avec ruban|ruban|Saint-Valentin|sentiment	143|anniversary|emotion|heart|ily|kisses|ribbon|valentine|xoxo	
+8	💖	cœur étincelant	amour|cœur|cœur étincelant|étincelles|sentiment	143|emotion|excited|good|heart|ily|kisses|morning|night|sparkle|sparkling|xoxo	
+8	💗	cœur grandissant	amour|cœur|cœur battant|cœur grandissant|cœur qui bat|pulsations|sentiment	143|emotion|excited|growing|heart|heartpulse|ily|kisses|muah|nervous|pulse|xoxo	
+8	💓	cœur battant	amour|cardio|cœur|cœur battant|cœur qui bat|pulsations|sentiment	143|beating|cardio|emotion|heart|heartbeat|ily|love|pulsating|pulse	
+8	💞	cœurs qui tournent	amour|anniversaire|cœurs|cœurs qui tournent|deux cœurs|sentiment|tourbillon	143|adorbs|anniversary|emotion|heart|hearts|revolving	
+8	💕	deux cœurs	amour|anniversaire|cœurs|deux cœurs|deux cœurs roses|petits cœurs|rendez-vous|sentiment	143|anniversary|date|dating|emotion|heart|hearts|ily|kisses|love|loving|two|xoxo	
+8	💟	décoration avec cœur	amour|cœur|cœur blanc|cœur décoré|cœur violet|décoration avec cœur|sentiment	143|decoration|emotion|heart|hearth|purple|white	
+8	❣️	cœur point d’exclamation	amour|cœur|cœur point d'exclamation|exclamation|ponctuation	bang|exclamation|heart|heavy|mark|punctuation	
+8	💔	cœur brisé	amour|cœur|cœur brisé|malheureux|sentiment|séparé|triste	break|broken|crushed|emotion|heart|heartbroken|lonely|sad	
+8	❤️‍🔥	cœur enflammé	amour|cœur enflammé|désir|feu|passion	burn|fire|heart|love|lust|sacred	
+8	❤️‍🩹	cœur avec bandages	cœur avec bandages|réconforter|réparer|soigner	healthier|heart|improving|mending|recovering|recuperating|well	
 8	🏧	distributeur de billets	argent|banque|dab|distributeur|distributeur automatiques de billets|distributeur de billets|guichet automatique|retrait	ATM|automated|bank|cash|money|sign|teller	
 8	🚮	icône Poubelle	corbeille|déchets|icône Poubelle|jeter|poubelle	bin|litter|litterbin|sign	
 8	🚰	eau potable	eau|eau du robinet|eau potable|robinet	drinking|potable|water	
