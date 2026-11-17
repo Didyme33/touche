@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.8.2 (phase 7 : demander à Gemma, un seul outil Gemma, la grille)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.9.0 (phase 8 : vos stickers)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 <p align="center">
@@ -79,6 +79,21 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 - Émulateur (release) : du lever au mot écrit 7 à 24 ms, dont 6 à 18 ms de calcul. Le banc du Pixel
   ajoute « Geste → mot écrit » (cible : 95 % < 30 ms), le calcul seul, et la part des mots tracés
   changés ensuite. Réglages → Saisie gestuelle : geste, tracé, mot deviné, ⌫ qui enlève le mot.
+
+## Mes stickers (v0.9)
+
+- Vos stickers à vous, importés comme vos GIF : **Partager → Ajouter à Touche** depuis n'importe
+  quelle app (une image ou plusieurs d'un coup), ou **Réglages → Gérer mes stickers**. PNG ou WebP.
+- À l'import, les **bords transparents sont rognés** et l'image est centrée sur **512 × 512 px**
+  (la taille des stickers dans les messageries), transparence gardée, en WebP. Un WebP animé est
+  gardé tel quel : Android ne sait pas en écrire.
+- Un PNG ou un WebP peut aussi aller dans Mes GIF : l'écran d'ajout demande « Ranger dans Stickers |
+  Mes GIF » (stickers par défaut pour une image fixe).
+- Dans le clavier : touche **Stickers** en bas du panneau des emoji. Les mots clés en pastilles,
+  quatre stickers par ligne ; toucher envoie. Taper un mot clé propose le sticker à gauche des
+  suggestions (après « : » seulement si vous avez choisi ce réglage pour vos GIF).
+- **Envoi** : le WebP si l'app le prend, sinon une copie PNG (faite une fois, puis gardée).
+  L'app décide ensuite de l'afficher comme un sticker ou comme une photo.
 
 ## GIF de Klipy et Touche GIF (v0.6.1)
 
@@ -403,8 +418,8 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
 5. v0.6 scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1)
 6. v0.7 saisie gestuelle
-7. **v0.8** demander à Gemma, hors reformulation (question libre, avec ou sans texte joint) ←
-   *ici*
+7. v0.8 demander à Gemma, hors reformulation (question libre, avec ou sans texte joint)
+8. **v0.9** vos stickers (import, rognage, 512 px, envoi depuis le clavier) ← *ici*
 
 ## Licences et sources
 

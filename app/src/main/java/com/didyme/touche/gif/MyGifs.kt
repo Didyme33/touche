@@ -66,6 +66,9 @@ class MyGifs(val dir: File) {
      */
     fun gifVersion(g: MyGif) = File(dir, g.id + GIF_VERSION)
 
+    /** La version PNG d'un sticker, pour les apps qui refusent le WebP. */
+    fun pngVersion(g: MyGif) = File(dir, g.id + PNG_VERSION)
+
     /** Ce GIF gagne-t-il à être converti (animé, mais pas au format GIF) ? */
     fun needsGifVersion(g: MyGif) = g.mime == "image/webp" || g.mime == "video/mp4"
 
@@ -83,8 +86,8 @@ class MyGifs(val dir: File) {
 
     @Synchronized fun delete(id: String) {
         val g = get(id) ?: return
-        File(dir, g.fileName).delete()
-        gifVersion(g).delete()
+        // L'original et ses versions (« id.v.gif », « id.p.png »).
+        dir.listFiles { f -> f.name.startsWith(g.id + ".") }?.forEach { it.delete() }
         items.remove(g)
         save()
     }
@@ -124,6 +127,9 @@ class MyGifs(val dir: File) {
         const val MAX_BYTES = 15L * 1024 * 1024
         val MIMES = arrayOf("image/gif", "image/webp", "video/mp4", "image/png")
         const val GIF_VERSION = ".v.gif"
+        const val PNG_VERSION = ".p.png"
+        /** Ce qu'on peut ranger dans Mes stickers. */
+        val STICKER_MIMES = arrayOf("image/png", "image/webp")
 
         fun extOf(mime: String) = when (mime) {
             "image/gif" -> "gif"; "image/webp" -> "webp"; "video/mp4" -> "mp4"; "image/png" -> "png"; else -> null

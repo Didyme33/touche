@@ -85,6 +85,9 @@ class SettingsActivity : Activity() {
         findViewById<TextView>(R.id.manageGifs).setOnClickListener {
             startActivity(Intent(this, GifsActivity::class.java))
         }
+        findViewById<TextView>(R.id.manageStickers).setOnClickListener {
+            startActivity(Intent(this, GifsActivity::class.java).putExtra(GifsActivity.EXTRA_STICKERS, true))
+        }
         Engine.start(this)
         findViewById<TextView>(R.id.forget).setOnClickListener {
             Engine.clearUser()
@@ -202,9 +205,15 @@ class SettingsActivity : Activity() {
         updateLearned()
         val n = com.didyme.touche.gif.Media.gifs(this).all().size
         findViewById<TextView>(R.id.gifCount).text = when (n) {
-            0 -> "Mes GIF : aucun. Depuis n'importe quelle app, « Partager » → Touche."
+            0 -> "Mes GIF : aucun. Depuis n'importe quelle app, « Partager » → « Ajouter à Touche »."
             1 -> "Mes GIF : 1 GIF."
             else -> "Mes GIF : $n GIF."
+        }
+        val ns = com.didyme.touche.gif.Media.stickers(this).all().size
+        findViewById<TextView>(R.id.stickerCount).text = when (ns) {
+            0 -> "Mes stickers : aucun. Partagez une image PNG ou WebP vers « Ajouter à Touche »."
+            1 -> "Mes stickers : 1 sticker."
+            else -> "Mes stickers : $ns stickers."
         }
         report.post(refresh)
     }

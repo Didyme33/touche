@@ -44,6 +44,9 @@ interface PanelHost {
     fun clearClips()
     fun sendGif(g: MyGif)
     fun manageGifs()
+    fun openStickers()
+    fun sendSticker(g: MyGif)
+    fun manageStickers()
     fun thumbnail(g: MyGif): Bitmap?
     fun openKlipy()
 }
@@ -247,7 +250,8 @@ class EmojiPanel(
         addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(bottomBar(
             barKey("ABC", 1.5f) { host.panelBack() },
-            barKey("Rechercher", 4f) { host.startEmojiSearch() },
+            barKey("Rechercher", 3f) { host.startEmojiSearch() },
+            barKey("Stickers", 2f) { host.openStickers() },
             barKey("Mes GIF", 2f) { host.openGifs() },
             barKey("⌫", 1.5f) { host.panelDelete() },
         ))
@@ -318,11 +322,15 @@ class ClipPanel(context: Context, theme: KeyboardTheme, host: PanelHost, clips: 
     }
 }
 
-/** « Mes GIF » : mots clés en pastilles, grille de vignettes ; toucher envoie. */
+/**
+ * « Mes GIF » : mots clés en pastilles, grille de vignettes ; toucher envoie. Sert aussi à
+ * « Mes stickers » ([stickers]) : quatre par ligne, image entière, sans légende.
+ */
 @SuppressLint("ViewConstructor")
 class GifPanel(
     context: Context, theme: KeyboardTheme, host: PanelHost,
-    private val all: List<MyGif>, keywords: List<String>, private val filter: (String?) -> List<MyGif>,
+    private val all: List<MyGif>, keywords: List<String>, private val stickers: Boolean = false,
+    private val filter: (String?) -> List<MyGif>,
 ) : Panel(context, theme, host) {
     private var shown = all
     private val chips = ArrayList<TextView>()
@@ -336,14 +344,16 @@ class GifPanel(
         override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
             val g = shown[p]
             val v = (convert as? FrameLayout) ?: FrameLayout(context).apply {
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(84f))
-                background = rounded(theme.key, 10f)
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (stickers) 80f else 84f))
+                background = rounded(theme.key, 10f).apply { if (stickers) alpha = 120 }
                 clipToOutline = true
                 outlineProvider = object : ViewOutlineProvider() {
                     override fun getOutline(view: View, o: Outline) = o.setRoundRect(0, 0, view.width, view.height, 10 * density)
                 }
-                addView(ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP },
-                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                addView(ImageView(context).apply {
+                    scaleType = if (stickers) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+                    if (stickers) setPadding(dp(5f), dp(5f), dp(5f), dp(5f))
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                 addView(label("", 10f).apply {
                     setTextColor(0xFFFFFFFF.toInt())
                     setShadowLayer(3f, 0f, 1f, 0xAA000000.toInt())
@@ -352,14 +362,15 @@ class GifPanel(
                 }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
             (v.getChildAt(0) as ImageView).setImageBitmap(host.thumbnail(g))
-            (v.getChildAt(1) as TextView).text = g.keywords.joinToString(" · ")
-            v.setOnClickListener { host.sendGif(g) }
+            (v.getChildAt(1) as TextView).text = if (stickers) "" else g.keywords.joinToString(" · ")
+            v.contentDescription = g.keywords.joinToString(", ")
+            v.setOnClickListener { if (stickers) host.sendSticker(g) else host.sendGif(g) }
             return v
         }
     }
 
     init {
-        addView(gifTabs(klipy = false))
+        if (!stickers) addView(gifTabs(klipy = false))
         val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(6f), dp(6f), dp(6f), dp(6f)) }
         (listOf<String?>(null) + keywords.take(20)).forEach { k ->
             val chip = label(k ?: "Tous", 13f).apply {
@@ -375,11 +386,12 @@ class GifPanel(
             addView(row)
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(44f)))
         if (all.isEmpty()) {
-            addView(label("Aucun GIF pour l'instant.\nDepuis n'importe quelle app : Partager → Touche.", 14f).apply {
+            addView(label((if (stickers) "Aucun sticker pour l'instant." else "Aucun GIF pour l'instant.") +
+                "\nDepuis n'importe quelle app : Partager → Ajouter à Touche.", 14f).apply {
                 setTextColor(theme.legendMuted)
             }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
-            grid.numColumns = 3
+            grid.numColumns = if (stickers) 4 else 3
             grid.horizontalSpacing = dp(5f)
             grid.verticalSpacing = dp(5f)
             grid.setPadding(dp(6f), 0, dp(6f), 0)
@@ -387,7 +399,12 @@ class GifPanel(
             grid.adapter = adapter
             addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        addView(bottomBar(
+        addView(if (stickers) bottomBar(
+            barKey("ABC", 1.5f) { host.panelBack() },
+            barKey("Emoji", 2f) { host.openEmojiPanel() },
+            barKey("Mes GIF", 2f) { host.openGifs() },
+            barKey("Gérer", 2.5f) { host.manageStickers() },
+        ) else bottomBar(
             barKey("ABC", 1.5f) { host.panelBack() },
             barKey("Emoji", 2f) { host.openEmojiPanel() },
             barKey("Gérer mes GIF", 4f) { host.manageGifs() },

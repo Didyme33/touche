@@ -8,72 +8,156 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.VideoView
 import com.didyme.touche.R
 import com.didyme.touche.gif.Media
 import com.didyme.touche.gif.MyGifs
+import com.didyme.touche.gif.StickerMaker
+import com.didyme.touche.gif.WebpAnim
 
 /**
- * « Ajouter à Mes GIF » : reçu par « Partager » depuis n'importe quelle app, ou choisi dans les
- * fichiers ; ou modification d'un GIF existant (extra [EXTRA_ID]). Le fichier est copié dans
- * l'espace privé du clavier, sans réseau.
+ * « Ajouter à Touche » : un ou plusieurs fichiers reçus par « Partager » depuis n'importe quelle
+ * app, ou choisis dans les fichiers, rangés dans Mes GIF ou dans Mes stickers ; ou modification
+ * d'un GIF ou d'un sticker existant (extra [EXTRA_ID], et [EXTRA_STICKER]). Les fichiers sont
+ * copiés dans l'espace privé du clavier, sans réseau.
  */
 class AddGifActivity : Activity() {
-    private var source: Uri? = null
-    private var mime: String? = null
-    private var editId: String? = null
+    private var sources: List<Pair<Uri, String>> = emptyList()
+    private var sticker = false
+    private val density get() = resources.displayMetrics.density
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_add_gif)
-        val gifs = Media.gifs(this)
-        editId = intent.getStringExtra(EXTRA_ID)
+        sticker = intent.getBooleanExtra(EXTRA_STICKER, false)
+        val editId = intent.getStringExtra(EXTRA_ID)
         val keywords = findViewById<EditText>(R.id.keywords)
         val suggest = findViewById<Switch>(R.id.suggest)
         val info = findViewById<TextView>(R.id.info)
-        val existing = editId?.let { gifs.get(it) }
+        val save = findViewById<TextView>(R.id.save)
+        val store = if (sticker) Media.stickers(this) else Media.gifs(this)
+        val existing = editId?.let { store.get(it) }
         if (existing != null) {
-            findViewById<TextView>(R.id.title).text = "Modifier le GIF"
+            findViewById<TextView>(R.id.title).text = if (sticker) "Modifier le sticker" else "Modifier le GIF"
             keywords.setText(existing.keywords.joinToString(", "))
             suggest.isChecked = existing.suggest
-            show(Uri.fromFile(gifs.file(existing)), existing.mime)
+            show(Uri.fromFile(store.file(existing)), existing.mime)
             findViewById<TextView>(R.id.delete).apply {
                 visibility = TextView.VISIBLE
-                setOnClickListener { gifs.delete(existing.id); Media.forget(existing.id); finish() }
+                setOnClickListener { store.delete(existing.id); Media.forget(existing.id); finish() }
             }
         } else {
-            source = if (intent.action == Intent.ACTION_SEND) {
-                @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            } else intent.data
-            mime = source?.let { contentResolver.getType(it) } ?: intent.type
-            val src = source
-            if (src == null || mime !in MyGifs.MIMES) {
-                info.text = "Ce fichier n'est pas un GIF, un WebP animé ou une vidéo MP4."
-                findViewById<TextView>(R.id.save).isEnabled = false
-            } else {
-                show(src, mime!!)
-                suggest.isChecked = true
+            sources = received().mapNotNull { u -> (contentResolver.getType(u) ?: intent.type)?.let { u to it } }
+                .filter { it.second in MyGifs.MIMES }
+            when {
+                sources.isEmpty() -> {
+                    info.text = "Ce fichier n'est ni un GIF, ni une image PNG ou WebP, ni une vidéo MP4."
+                    save.isEnabled = false
+                }
+                else -> {
+                    // Stickers possibles si tout est PNG ou WebP ; choisis d'office pour une image fixe.
+                    val canSticker = sources.all { it.second in MyGifs.STICKER_MIMES }
+                    if (!canSticker) sticker = false
+                    else if (!intent.hasExtra(EXTRA_STICKER)) sticker = !animated(sources[0])
+                    if (canSticker) findViewById<LinearLayout>(R.id.kindRow).visibility = LinearLayout.VISIBLE
+                    findViewById<TextView>(R.id.kindSticker).setOnClickListener { setKind(true) }
+                    findViewById<TextView>(R.id.kindGif).setOnClickListener { setKind(false) }
+                    setKind(sticker)
+                    if (sources.size == 1) show(sources[0].first, sources[0].second) else showBatch()
+                    suggest.isChecked = true
+                }
             }
         }
         findViewById<TextView>(R.id.cancel).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.save).setOnClickListener {
+        save.setOnClickListener {
             val words = keywords.text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
             if (words.isEmpty()) { info.text = "Ajoutez au moins un mot clé (« bravo », « bonne nuit »…)."; return@setOnClickListener }
-            if (existing != null) {
-                gifs.update(existing.id, words, suggest.isChecked)
-            } else {
-                // L'app d'origine peut avoir retiré l'accès entre-temps : refus, pas plantage.
-                val ok = try {
-                    contentResolver.openInputStream(source!!)?.let {
-                        gifs.add(it, mime!!, words, suggest.isChecked, System.currentTimeMillis())
+            if (existing != null) { store.update(existing.id, words, suggest.isChecked); finish(); return@setOnClickListener }
+            save.isEnabled = false
+            info.text = "Ajout…"
+            val asSticker = sticker
+            val on = suggest.isChecked
+            Thread {
+                val failed = sources.count { (uri, mime) -> !add(uri, mime, asSticker, words, on) }
+                runOnUiThread {
+                    if (failed == 0) { finish(); return@runOnUiThread }
+                    save.isEnabled = true
+                    info.text = if (failed == sources.size) "Fichier refusé (plus de 15 Mo, ou illisible)."
+                        else "${sources.size - failed} ajoutés ; $failed refusés (plus de 15 Mo, ou illisibles)."
+                    sources = emptyList()
+                }
+            }.start()
+        }
+    }
+
+    /** Les fichiers reçus : « Partager » (un ou plusieurs), ou une adresse (ancien sélecteur). */
+    private fun received(): List<Uri> = when (intent.action) {
+        Intent.ACTION_SEND -> listOfNotNull(@Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        Intent.ACTION_SEND_MULTIPLE -> @Suppress("DEPRECATION") intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
+        else -> listOfNotNull(intent.data)
+    }
+
+    private fun setKind(s: Boolean) {
+        sticker = s
+        val st = findViewById<TextView>(R.id.kindSticker)
+        val gif = findViewById<TextView>(R.id.kindGif)
+        for ((v, on) in listOf(st to s, gif to !s)) {
+            v.setBackgroundResource(if (on) R.drawable.button else R.drawable.button_outline)
+            v.setTextColor(getColor(if (on) R.color.accent_ink else R.color.ink))
+        }
+        val n = sources.size
+        findViewById<TextView>(R.id.title).text = when {
+            n > 1 && s -> "$n stickers"
+            n > 1 -> "$n GIF"
+            else -> "Ajouter à Touche"
+        }
+        findViewById<TextView>(R.id.info).text = if (s)
+            "Les bords transparents sont rognés et l'image mise à 512 × 512 px (un WebP animé est gardé tel quel). Copiée dans l'espace privé de Touche ; rien ne part sur le réseau."
+            else "Le fichier est copié dans l'espace privé de Touche. Rien ne part sur le réseau."
+    }
+
+    /** Un WebP animé (sa place naturelle est Mes GIF). */
+    private fun animated(src: Pair<Uri, String>): Boolean = src.second == "image/webp" && try {
+        contentResolver.openInputStream(src.first)?.use { WebpAnim.parse(it.readBytes()) != null } ?: false
+    } catch (_: Exception) { false }
+
+    /** Copie (et prépare, pour un sticker) un fichier ; false s'il est refusé. */
+    private fun add(uri: Uri, mime: String, asSticker: Boolean, words: List<String>, suggest: Boolean): Boolean = try {
+        val now = System.currentTimeMillis()
+        if (asSticker) {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val made = bytes?.takeIf { it.size <= MyGifs.MAX_BYTES }?.let { StickerMaker.make(it) }
+            made != null && Media.stickers(this).add(made.inputStream(), "image/webp", words, suggest, now) != null
+        } else {
+            val g = contentResolver.openInputStream(uri)?.let { Media.gifs(this).add(it, mime, words, suggest, now) }
+            g?.let { Media.prepareGif(this, it) }
+            g != null
+        }
+    } catch (_: Exception) { false }
+
+    /** Plusieurs fichiers : leurs vignettes, quatre par ligne. */
+    private fun showBatch() {
+        findViewById<ImageView>(R.id.preview).visibility = ImageView.GONE
+        val box = findViewById<LinearLayout>(R.id.batch).apply { visibility = LinearLayout.VISIBLE }
+        val side = ((resources.displayMetrics.widthPixels - 32 * density - 3 * 6 * density) / 4).toInt()
+        var row: LinearLayout? = null
+        sources.take(24).forEachIndexed { i, (uri, _) ->
+            if (i % 4 == 0) row = LinearLayout(this).also {
+                box.addView(it, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = (6 * density).toInt() })
+            }
+            val img = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundResource(R.drawable.field) }
+            row!!.addView(img, LinearLayout.LayoutParams(side, side).apply { if (i % 4 > 0) marginStart = (6 * density).toInt() })
+            Thread {
+                val b = try {
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, inf, _ ->
+                        d.setTargetSampleSize(maxOf(1, minOf(inf.size.width, inf.size.height) / side))
                     }
                 } catch (_: Exception) { null }
-                if (ok == null) { info.text = "Fichier refusé (plus de 15 Mo, ou illisible)."; return@setOnClickListener }
-                Media.prepareGif(this, ok)
-            }
-            finish()
+                if (b != null) runOnUiThread { img.setImageBitmap(b) }
+            }.start()
         }
     }
 
@@ -99,5 +183,7 @@ class AddGifActivity : Activity() {
 
     companion object {
         const val EXTRA_ID = "id"
+        /** Mes stickers plutôt que Mes GIF. */
+        const val EXTRA_STICKER = "sticker"
     }
 }

@@ -33,6 +33,11 @@ object Media {
     @Synchronized fun gifs(ctx: Context): MyGifs =
         gifs ?: MyGifs(File(ctx.applicationContext.noBackupFilesDir, "gifs")).also { gifs = it }
 
+    private var stickers: MyGifs? = null
+    /** « Mes stickers » : même rangement que Mes GIF, dans un dossier à part. */
+    @Synchronized fun stickers(ctx: Context): MyGifs =
+        stickers ?: MyGifs(File(ctx.applicationContext.noBackupFilesDir, "stickers")).also { stickers = it }
+
     // --- Versions GIF ----------------------------------------------------------------------------
 
     private val converter = Executors.newSingleThreadExecutor { r ->
@@ -88,10 +93,10 @@ object Media {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
-    /** Vignette (première image) d'un GIF, décodée en arrière-plan ; null en attendant. */
-    fun thumbnail(ctx: Context, g: MyGif, sizePx: Int, ready: () -> Unit): Bitmap? {
+    /** Vignette (première image) d'un GIF ou d'un sticker, décodée en arrière-plan ; null en attendant. */
+    fun thumbnail(ctx: Context, g: MyGif, sizePx: Int, store: MyGifs = gifs(ctx), ready: () -> Unit): Bitmap? {
         thumbs.get(g.id)?.let { return it }
-        val file = gifs(ctx).file(g)
+        val file = store.file(g)
         io.execute {
             val b = decode(file, g.mime, sizePx) ?: return@execute
             thumbs.put(g.id, b)

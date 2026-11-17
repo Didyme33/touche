@@ -44,6 +44,7 @@ import kotlin.math.abs
  * correction la défait.
  */
 private const val GIF_PREFIX = "\u0001gif:"
+private const val STICKER_PREFIX = "\u0001sticker:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
 /** Les onglets du bandeau de question, comme ceux des panneaux de Gemma. */
@@ -134,7 +135,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Panneaux, outils, médias -------------------------------------------------------------
 
-    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, KLIPY, LANGS, DICTATION, REWRITE, ASK }
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, STICKERS, KLIPY, LANGS, DICTATION, REWRITE, ASK }
     /** Le champ accepte la dictée (texte, pas un mot de passe). */
     private var fieldMic = false
     private var panel = Panel.NONE
@@ -618,15 +619,17 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val text = slotText.getOrNull(slot) ?: return
         val ic = target() ?: return
         when {
-            text.startsWith(GIF_PREFIX) -> {
-                val g = Media.gifs(this).get(text.removePrefix(GIF_PREFIX)) ?: return
+            text.startsWith(GIF_PREFIX) || text.startsWith(STICKER_PREFIX) -> {
+                val sticker = text.startsWith(STICKER_PREFIX)
+                val g = if (sticker) Media.stickers(this).get(text.removePrefix(STICKER_PREFIX)) ?: return
+                    else Media.gifs(this).get(text.removePrefix(GIF_PREFIX)) ?: return
                 // « :bravo » : le mot appelant disparaît ; sinon le texte tapé reste.
                 if (afterColon && typed.isNotEmpty()) {
                     pendingEdits++
                     ic.beginBatchEdit(); ic.commitText("", 1); ic.deleteSurroundingText(1, 0); ic.endBatchEdit()
                     resetComposing()
                 }
-                sendGif(g)
+                if (sticker) sendSticker(g) else sendGif(g)
                 return
             }
             text == UNDO_PREFIX -> { undoRewrite(); return }
@@ -773,10 +776,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                     for (i in intArrayOf(0, 2)) if (slotText[i] == null && k < rest.size) slotText[i] = rest[k++]
                     for (i in 0..2) texts[i] = slotText[i]
                     if (center != literal) texts[0] = "« $literal »"
-                    // Un de vos mots clés de GIF : la vignette prend la case de gauche.
-                    gifFor(literal)?.let { g ->
-                        val img = Media.thumbnail(this, g, 160) { main.post(Bench.named("vignette GIF") { showSuggestions() }) }
-                        slotText[0] = GIF_PREFIX + g.id
+                    // Un de vos mots clés de GIF (ou de sticker) : la vignette prend la case de gauche.
+                    val gif = gifFor(literal)
+                    val hit = gif ?: stickerFor(literal)
+                    hit?.let { g ->
+                        val store = if (gif != null) Media.gifs(this) else Media.stickers(this)
+                        val img = Media.thumbnail(this, g, 160, store) { main.post(Bench.named("vignette GIF") { showSuggestions() }) }
+                        slotText[0] = (if (gif != null) GIF_PREFIX else STICKER_PREFIX) + g.id
                         texts[0] = literal
                         v.setSuggestions(texts, bold, arrayOf(img, null, null))
                         return
@@ -810,6 +816,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun gifFor(word: String): com.didyme.touche.gif.MyGif? {
         if (prefs.gifColonOnly && !afterColon) return null
         return Media.gifs(this).matching(word, onlySuggested = true).firstOrNull()
+    }
+
+    /** Sticker appelé par le mot tapé (même réglage que les GIF). */
+    private fun stickerFor(word: String): com.didyme.touche.gif.MyGif? {
+        if (prefs.gifColonOnly && !afterColon) return null
+        return Media.stickers(this).matching(word, onlySuggested = true).firstOrNull()
     }
 
     // --- Traduire en écrivant -------------------------------------------------------------------
@@ -1913,6 +1925,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     override fun openEmojiPanel() = openPanel(Panel.EMOJI)
     override fun openGifs() { klipyLast = false; openPanel(Panel.GIFS) }
     override fun openKlipy() { klipyLast = true; openPanel(Panel.KLIPY) }
+    override fun openStickers() = openPanel(Panel.STICKERS)
 
     private fun openPanel(p: Panel) {
         val box = panelBox ?: return
@@ -1929,6 +1942,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             Panel.GIFS -> {
                 val gifs = Media.gifs(this)
                 GifPanel(this, theme, this, gifs.all(), gifs.keywords()) { k -> if (k == null) gifs.all() else gifs.matching(k) }
+            }
+            Panel.STICKERS -> {
+                val st = Media.stickers(this)
+                GifPanel(this, theme, this, st.all(), st.keywords(), stickers = true) { k -> if (k == null) st.all() else st.matching(k) }
             }
             Panel.LANGS -> langPanel()
             Panel.DICTATION -> dictationPanel()
@@ -2110,7 +2127,46 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     override fun thumbnail(g: com.didyme.touche.gif.MyGif) =
-        Media.thumbnail(this, g, 240) { main.post { (panelBox?.getChildAt(0) as? GifPanel)?.invalidateViews() } }
+        Media.thumbnail(this, g, 240, if (panel == Panel.STICKERS) Media.stickers(this) else Media.gifs(this)) {
+            main.post { (panelBox?.getChildAt(0) as? GifPanel)?.invalidateViews() }
+        }
+
+    // --- Mes stickers ---------------------------------------------------------------------------
+
+    /**
+     * Envoie un sticker : le WebP si l'app le prend, sinon une copie PNG (faite une fois, puis
+     * gardée). Une app qui ne prend aucune image : un message, rien n'est envoyé.
+     */
+    override fun sendSticker(g: com.didyme.touche.gif.MyGif) {
+        val ei = currentInputEditorInfo ?: return
+        val types = ei.contentMimeTypes ?: emptyArray()
+        fun accepts(mime: String) = types.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+        val st = Media.stickers(this)
+        if (panel == Panel.STICKERS) panelBack()
+        when {
+            accepts(g.mime) -> commitSticker(g, g.fileName, g.mime)
+            accepts("image/png") -> {
+                val png = st.pngVersion(g)
+                if (png.exists() || com.didyme.touche.gif.StickerMaker.png(st.file(g), png)) commitSticker(g, png.name, "image/png")
+                else flash("Conversion impossible")
+            }
+            else -> flash("Pas d'image dans ce champ")
+        }
+    }
+
+    private fun commitSticker(g: com.didyme.touche.gif.MyGif, name: String, mime: String) {
+        val ic = currentInputConnection ?: return
+        val uri = android.net.Uri.parse("content://$packageName.gifs/sticker/$name")
+        val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(g.keywords.firstOrNull() ?: "Sticker", arrayOf(mime)))
+        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
+        val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        if (ok) Media.stickers(this).used(g.id) else flash("Sticker refusé par l'app")
+    }
+
+    override fun manageStickers() {
+        startActivity(Intent(this, com.didyme.touche.ui.GifsActivity::class.java)
+            .putExtra(com.didyme.touche.ui.GifsActivity.EXTRA_STICKERS, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
 
     /** Un message bref au centre de la barre. */
     private fun flash(msg: String) {

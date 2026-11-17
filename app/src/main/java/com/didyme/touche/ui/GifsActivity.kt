@@ -15,8 +15,12 @@ import com.didyme.touche.gif.Media
 import com.didyme.touche.gif.MyGif
 import com.didyme.touche.gif.MyGifs
 
-/** « Mes GIF » : la liste, ajouter (sélecteur de fichiers), toucher pour modifier ou supprimer. */
+/**
+ * « Mes GIF », ou « Mes stickers » avec [EXTRA_STICKERS] : la liste, ajouter (sélecteur de
+ * fichiers, plusieurs à la fois), toucher pour modifier ou supprimer.
+ */
 class GifsActivity : Activity() {
+    private var stickers = false
     private var items: List<MyGif> = emptyList()
     private lateinit var grid: GridView
     private lateinit var empty: TextView
@@ -24,13 +28,20 @@ class GifsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_gifs)
+        stickers = intent.getBooleanExtra(EXTRA_STICKERS, false)
+        if (stickers) {
+            title = "Mes stickers"
+            findViewById<TextView>(R.id.title).text = "Mes stickers"
+            findViewById<TextView>(R.id.help).text = "Depuis n'importe quelle app : Partager → Ajouter à Touche. Ou ajoutez des fichiers ici (PNG ou WebP). Toucher un sticker pour changer ses mots clés."
+        }
         grid = findViewById(R.id.grid)
         empty = findViewById(R.id.empty)
         grid.adapter = adapter
         findViewById<TextView>(R.id.add).setOnClickListener {
             startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).apply {
                 type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, MyGifs.MIMES)
+                putExtra(Intent.EXTRA_MIME_TYPES, if (stickers) MyGifs.STICKER_MIMES else MyGifs.MIMES)
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addCategory(Intent.CATEGORY_OPENABLE)
             }, PICK)
         }
@@ -38,7 +49,8 @@ class GifsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        items = Media.gifs(this).all()
+        items = store().all()
+        empty.text = if (stickers) "Aucun sticker pour l'instant." else "Aucun GIF pour l'instant."
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
     }
@@ -46,12 +58,16 @@ class GifsActivity : Activity() {
     @Deprecated("API Activity simple, sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val uri = data?.data ?: return
-        if (requestCode == PICK && resultCode == RESULT_OK) {
-            // setDataAndType : setType seul effacerait l'adresse du fichier.
-            startActivity(Intent(this, AddGifActivity::class.java)
-                .setDataAndType(uri, contentResolver.getType(uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        }
+        if (requestCode != PICK || resultCode != RESULT_OK || data == null) return
+        val clip = data.clipData
+        val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+        if (uris.isEmpty()) return
+        // Même chemin que « Partager » : un fichier, ou plusieurs.
+        val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0]).setType(contentResolver.getType(uris[0]))
+            else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)).setType("image/*")
+        i.clipData = android.content.ClipData.newRawUri("", uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        startActivity(i.setClass(this, AddGifActivity::class.java).putExtra(AddGifActivity.EXTRA_STICKER, stickers)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
     private val adapter = object : BaseAdapter() {
@@ -62,14 +78,21 @@ class GifsActivity : Activity() {
             val g = items[p]
             val v = (convert as? LinearLayout) ?: layoutInflater.inflate(R.layout.item_gif, parent, false) as LinearLayout
             val img = v.findViewById<ImageView>(R.id.thumb)
-            img.setImageBitmap(Media.thumbnail(this@GifsActivity, g, 240) { runOnUiThread { notifyDataSetChanged() } })
+            img.setImageBitmap(Media.thumbnail(this@GifsActivity, g, 240, store()) { runOnUiThread { notifyDataSetChanged() } })
+            if (stickers) img.scaleType = ImageView.ScaleType.FIT_CENTER
             v.findViewById<TextView>(R.id.words).text = g.keywords.joinToString(" · ")
             v.setOnClickListener {
-                startActivity(Intent(this@GifsActivity, AddGifActivity::class.java).putExtra(AddGifActivity.EXTRA_ID, g.id))
+                startActivity(Intent(this@GifsActivity, AddGifActivity::class.java).putExtra(AddGifActivity.EXTRA_ID, g.id)
+                    .putExtra(AddGifActivity.EXTRA_STICKER, stickers))
             }
             return v
         }
     }
 
-    private companion object { const val PICK = 1 }
+    private fun store() = if (stickers) Media.stickers(this) else Media.gifs(this)
+
+    companion object {
+        const val EXTRA_STICKERS = "stickers"
+        private const val PICK = 1
+    }
 }

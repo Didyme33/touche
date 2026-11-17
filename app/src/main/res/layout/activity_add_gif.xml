@@ -13,7 +13,31 @@
             style="@style/Touche.Heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Ajouter à Mes GIF" />
+            android:text="Ajouter à Touche" />
+        <LinearLayout
+            android:id="@+id/kindRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Ranger dans" />
+            <TextView
+                android:id="@+id/kindSticker"
+                style="@style/Touche.Button"
+                android:text="Stickers" />
+            <TextView
+                android:id="@+id/kindGif"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginStart="6dp"
+                android:text="Mes GIF" />
+        </LinearLayout>
         <ImageView
             android:id="@+id/preview"
             android:layout_width="match_parent"
@@ -21,6 +45,13 @@
             android:layout_marginTop="8dp"
             android:background="@drawable/field"
             android:scaleType="fitCenter" />
+        <LinearLayout
+            android:id="@+id/batch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
         <VideoView
             android:id="@+id/previewVideo"
             android:layout_width="match_parent"
