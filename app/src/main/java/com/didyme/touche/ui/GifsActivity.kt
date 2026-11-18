@@ -10,8 +10,10 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.didyme.touche.R
 import com.didyme.touche.gif.Media
+import com.didyme.touche.gif.StarterPack
 import com.didyme.touche.gif.MyGif
 import com.didyme.touche.gif.MyGifs
 
@@ -45,6 +47,19 @@ class GifsActivity : Activity() {
                 addCategory(Intent.CATEGORY_OPENABLE)
             }, PICK)
         }
+        findViewById<TextView>(R.id.restore).setOnClickListener { v ->
+            v.isEnabled = false
+            Thread {
+                val n = StarterPack.restore(this)
+                runOnUiThread {
+                    v.isEnabled = true
+                    Toast.makeText(this, if (n > 1) "$n stickers remis" else if (n == 1) "1 sticker remis" else "Rien à remettre", Toast.LENGTH_SHORT).show()
+                    onResume()
+                }
+            }.start()
+        }
+        // Au premier lancement, le paquet de départ peut être encore en cours d'ajout.
+        if (stickers) Thread { StarterPack.ensure(this); runOnUiThread { if (!isDestroyed) onResume() } }.start()
     }
 
     override fun onResume() {
@@ -53,6 +68,13 @@ class GifsActivity : Activity() {
         empty.text = if (stickers) "Aucun sticker pour l'instant." else "Aucun GIF pour l'instant."
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
+        if (stickers) {
+            val restore = findViewById<TextView>(R.id.restore)
+            Thread {
+                val missing = StarterPack.missing(this)
+                runOnUiThread { restore.visibility = if (missing > 0) View.VISIBLE else View.GONE }
+            }.start()
+        }
     }
 
     @Deprecated("API Activity simple, sans AndroidX")

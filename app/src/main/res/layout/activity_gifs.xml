@@ -27,6 +27,12 @@
         android:layout_marginTop="12dp"
         android:text="Ajouter des fichiers" />
     <TextView
+        android:id="@+id/restore"
+        style="@style/Touche.Button"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        android:text="Remettre le paquet de départ" />
+    <TextView
         android:id="@+id/empty"
         style="@style/Touche.Muted"
         android:layout_width="match_parent"

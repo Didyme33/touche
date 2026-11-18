@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.9.0 (phase 8 : vos stickers)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.9.1 (phase 8 : vos stickers, et un paquet de départ)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 <p align="center">
@@ -94,6 +94,11 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   suggestions (après « : » seulement si vous avez choisi ce réglage pour vos GIF).
 - **Envoi** : le WebP si l'app le prend, sinon une copie PNG (faite une fois, puis gardée).
   L'app décide ensuite de l'afficher comme un sticker ou comme une photo.
+- **Paquet de départ (v0.9.1)** : 24 stickers tirés des emoji Noto, légendés en français (Bravo !,
+  Merci !, Mdr, Bisous, Un café ?, Joyeux anniversaire…), avec leurs mots clés. Ajoutés une fois,
+  au premier lancement ; ensuite ce sont des stickers comme les autres. **Gérer mes stickers →
+  Remettre le paquet de départ** rend ceux qu'on a supprimés. Générés par
+  `dict-src/build_stickers.py`.
 
 ## GIF de Klipy et Touche GIF (v0.6.1)
 
@@ -425,6 +430,8 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 
 - Emoji : liste Unicode 16 (`emoji-test.txt`) et annotations CLDR fr/en (Unicode License v3),
   via `dict-src/build_emoji.py`.
+- Stickers de départ : images Noto Emoji de Google (Apache 2.0,
+  https://github.com/googlefonts/noto-emoji), légendes en Baloo 2 (SIL Open Font License 1.1).
 - Police : Atkinson Hyperlegible Next, SIL Open Font License 1.1 (`OFL-atkinson.txt`).
 - Listes de mots : AOSP / OpenBoard (Apache 2.0) et listes « experimental » de HeliBoard tirées
   des corpus de Leipzig (CC BY 4.0, https://wortschatz.uni-leipzig.de) :

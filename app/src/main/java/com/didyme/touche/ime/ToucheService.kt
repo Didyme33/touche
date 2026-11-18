@@ -189,6 +189,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         Media.loadClips(this)
         // Versions GIF des WebP et vidéos de Mes GIF, en tâche de fond (déjà faites : rien).
         main.postDelayed({ Media.prepareMissing(this) }, 3000)
+        // Le paquet de stickers de départ, une seule fois (déjà ajouté : rien).
+        main.postDelayed({ Thread { com.didyme.touche.gif.StarterPack.ensure(this) }.start() }, 4000)
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).addPrimaryClipChangedListener(clipListener)
         // Dictée toujours prête : Kroko se charge dès le démarrage du clavier (au démarrage du
         // téléphone, bien avant le premier toucher du micro).
