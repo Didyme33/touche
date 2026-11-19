@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/field"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <TextView
+        android:id="@+id/top"
+        style="@style/Touche.Muted"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="12sp" />
+    <TextView
+        android:id="@+id/word"
+        style="@style/Touche.Body"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="17sp" />
+    <TextView
+        android:id="@+id/ctx"
+        style="@style/Touche.Muted"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="13sp" />
+</LinearLayout>

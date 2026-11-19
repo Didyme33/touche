@@ -39,7 +39,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val shift: Shift
         /** Un caractère tapé ; (x, y) = endroit touché dans la zone des touches, NaN si choisi dans une liste. */
         fun onChar(text: String, x: Float, y: Float)
-        fun onSpace()
+        fun onSpace(x: Float, y: Float)
         fun pickSuggestion(slot: Int)
         /** Appui long sur une suggestion : ne plus la proposer. */
         fun forgetSuggestion(slot: Int)
@@ -1069,7 +1069,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         when (p.mode) {
             Mode.PRESS -> when (type) {
                 KeyType.CHAR -> commitKey(p)
-                KeyType.SPACE -> host.onSpace()
+                KeyType.SPACE -> host.onSpace(p.x, p.y)
                 KeyType.DELETE -> if (!p.repeated) host.delete()
                 KeyType.ENTER -> host.enter()
                 KeyType.SYMBOLS, KeyType.SYMBOLS2, KeyType.LETTERS -> host.switchTo(type)

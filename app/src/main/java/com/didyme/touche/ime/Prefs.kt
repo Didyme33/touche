@@ -39,6 +39,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DOUBLE_SPACE, true)
         set(v) = sp.edit().putBoolean(KEY_DOUBLE_SPACE, v).apply()
 
+    /** Carnet des ratés : noter les corrections annulées, mots retapés, espaces effacées. */
+    var missLog: Boolean
+        get() = sp.getBoolean(KEY_MISS_LOG, false)
+        set(v) = sp.edit().putBoolean(KEY_MISS_LOG, v).apply()
+
+    /** Carnet : noter aussi où le doigt a touché chaque lettre du mot en cause. */
+    var missTouches: Boolean
+        get() = sp.getBoolean(KEY_MISS_TOUCHES, true)
+        set(v) = sp.edit().putBoolean(KEY_MISS_TOUCHES, v).apply()
+
     /** Saisie gestuelle : glisser sur les lettres écrit un mot. */
     var gestures: Boolean
         get() = sp.getBoolean(KEY_GESTURES, true)
@@ -155,6 +165,8 @@ class Prefs(context: Context) {
         const val KEY_AUTO_CAPS = "auto_caps"
         const val KEY_PREVIEW = "preview"
         const val KEY_HEIGHT = "key_height"
+        const val KEY_MISS_LOG = "miss_log"
+        const val KEY_MISS_TOUCHES = "miss_touches"
         const val KEY_THEME = "theme"
         const val KEY_SUGGESTIONS = "suggestions"
         const val KEY_AUTO_CORRECT = "auto_correct"

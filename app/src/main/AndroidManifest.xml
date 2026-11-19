@@ -61,6 +61,11 @@
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <activity
+            android:name=".ui.CarnetActivity"
+            android:exported="false"
+            android:label="Carnet des ratés" />
+
+        <activity
             android:name=".ui.AddGifActivity"
             android:exported="true"
             android:label="Ajouter à Touche">

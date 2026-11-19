@@ -85,6 +85,26 @@ class SettingsActivity : Activity() {
         findViewById<TextView>(R.id.manageGifs).setOnClickListener {
             startActivity(Intent(this, GifsActivity::class.java))
         }
+        bindSwitch(R.id.missTouches, prefs.missTouches) { prefs.missTouches = it }
+        val missLog = findViewById<Switch>(R.id.missLog)
+        missLog.isChecked = prefs.missLog
+        missLog.setOnCheckedChangeListener { _, v ->
+            prefs.missLog = v
+            // Éteindre propose d'effacer ce qui a été noté.
+            if (!v) Thread {
+                val n = com.didyme.touche.ime.Carnet.get(this).size()
+                if (n > 0) runOnUiThread {
+                    android.app.AlertDialog.Builder(this)
+                        .setMessage("Effacer les $n ratés notés ?")
+                        .setPositiveButton("Effacer") { _, _ -> clearMisses() }
+                        .setNegativeButton("Garder", null)
+                        .show()
+                }
+            }.start()
+        }
+        findViewById<TextView>(R.id.missOpen).setOnClickListener { startActivity(Intent(this, CarnetActivity::class.java)) }
+        findViewById<TextView>(R.id.missExport).setOnClickListener { CarnetActivity.export(this) }
+        findViewById<TextView>(R.id.missClear).setOnClickListener { clearMisses() }
         findViewById<TextView>(R.id.manageStickers).setOnClickListener {
             startActivity(Intent(this, GifsActivity::class.java).putExtra(GifsActivity.EXTRA_STICKERS, true))
         }
@@ -136,6 +156,20 @@ class SettingsActivity : Activity() {
             report.text = buildReport()
         }
         findViewById<TextView>(R.id.privacy).text = privacyText()
+    }
+
+    private fun clearMisses() {
+        Thread { com.didyme.touche.ime.Carnet.clear(this); runOnUiThread { updateMisses() } }.start()
+    }
+
+    private fun updateMisses() {
+        val label = findViewById<TextView>(R.id.missCount)
+        Thread {
+            val n = com.didyme.touche.ime.Carnet.get(this).size()
+            runOnUiThread {
+                label.text = when (n) { 0 -> "Aucun raté noté."; 1 -> "1 raté noté."; else -> "$n ratés notés." }
+            }
+        }.start()
     }
 
     private fun bindSwitch(id: Int, value: Boolean, set: (Boolean) -> Unit) {
@@ -209,6 +243,7 @@ class SettingsActivity : Activity() {
             1 -> "Mes GIF : 1 GIF."
             else -> "Mes GIF : $n GIF."
         }
+        updateMisses()
         val ns = com.didyme.touche.gif.Media.stickers(this).all().size
         findViewById<TextView>(R.id.stickerCount).text = when (ns) {
             0 -> "Mes stickers : aucun. Partagez une image PNG ou WebP vers « Ajouter à Touche »."

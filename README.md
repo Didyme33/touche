@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.9.2 (phase 8 : vos stickers, et un paquet de départ)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.9.3 (phase 9 : le carnet des ratés)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 <p align="center">
@@ -29,6 +29,9 @@ qu'un seul caractère tapé ne quitte le téléphone.
 - Les mots appris sont chiffrés (AES-GCM, clé dans le Keystore Android) et jamais appris dans un
   champ mot de passe ni quand l'app demande la navigation privée
   (`IME_FLAG_NO_PERSONALIZED_LEARNING`). Un bouton les efface.
+- Le **carnet des ratés** est éteint par défaut. Allumé, il garde seulement le mot en cause, les
+  2 mots d'avant et la barre affichée. Il est chiffré de la même façon, avec les mêmes exclusions,
+  et limité à 300 ratés et 30 jours. Il ne quitte le téléphone que par « Exporter ».
 
 Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://github.com/Didyme33/reserve),
 l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
@@ -79,6 +82,29 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
 - Émulateur (release) : du lever au mot écrit 7 à 24 ms, dont 6 à 18 ms de calcul. Le banc du Pixel
   ajoute « Geste → mot écrit » (cible : 95 % < 30 ms), le calcul seul, et la part des mots tracés
   changés ensuite. Réglages → Saisie gestuelle : geste, tracé, mot deviné, ⌫ qui enlève le mot.
+
+## Carnet des ratés (v0.9.3)
+
+Les ratés de la prédiction arrivent au hasard : difficile de les noter à la main. Le clavier
+les note à votre place, le temps de trouver ce qui cloche.
+
+- **Réglages → Carnet des ratés → Noter les ratés.** Éteint par défaut.
+- Noté automatiquement :
+  - **correction annulée** : ⌫ juste après une correction automatique ;
+  - **mot retapé** : un mot validé, effacé (même en partie) dans les 10 secondes, puis remplacé
+    par un autre ;
+  - **espace effacée** : ⌫ sur une espace parasite, puis le mot continué (« cade␣au »).
+- **Signalé** : un appui long sur la barre de suggestions propose « ⚑ Signaler un raté »,
+  « Oublier « mot » » et « Retour ». Carnet éteint, l'appui long oublie la suggestion, comme avant.
+- Gardé pour chaque raté : ce qui a été tapé, ce que le clavier a mis, ce qui est resté, les
+  2 mots d'avant, la barre affichée. En option (activée par défaut), **où le doigt a touché
+  chaque lettre** : écart au centre de la touche, et « ≈x » si le doigt était plus près d'une
+  autre touche. Pour une espace, la lettre la plus proche du doigt.
+- **Ouvrir** liste les ratés ; toucher l'un d'eux permet d'écrire ce que vous vouliez, ou de le
+  supprimer. **Exporter** partage le carnet en texte avec l'app de votre choix. **Effacer** le
+  vide ; éteindre le carnet propose aussi de l'effacer.
+- 300 ratés au plus, effacés au bout de 30 jours. Chiffré. Jamais dans un mot de passe ni en
+  navigation privée.
 
 ## Mes stickers (v0.9)
 
@@ -280,7 +306,8 @@ autre app à part, la seule de la famille Touche à avoir le réseau.
   - les mots que vous employez souvent montent dans les suggestions ;
   - le clavier apprend où tombe votre doigt sur chaque touche et recentre son modèle des touches
     voisines (après une vingtaine de frappes par lettre, écart borné) ;
-  - appui long sur une suggestion : ne plus la proposer.
+  - appui long sur une suggestion : ne plus la proposer (carnet des ratés allumé : au choix,
+    signaler un raté ou oublier).
 - Deux espaces = un point ; une virgule après un mot choisi se colle au mot.
 - Pas de suggestions dans les champs mot de passe ; pas de correction dans les adresses (mail, web).
 
@@ -426,7 +453,9 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 5. v0.6 scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1)
 6. v0.7 saisie gestuelle
 7. v0.8 demander à Gemma, hors reformulation (question libre, avec ou sans texte joint)
-8. **v0.9** vos stickers (import, rognage, 512 px, envoi depuis le clavier) ← *ici*
+8. v0.9 vos stickers (import, rognage, 512 px, envoi depuis le clavier, paquet de départ)
+9. **v0.9.3** carnet des ratés, pour mesurer avant de toucher au dictionnaire ← *ici*.
+   Ensuite : QWERTY, taille des caractères et du clavier, nouveaux thèmes
 
 ## Licences et sources
 

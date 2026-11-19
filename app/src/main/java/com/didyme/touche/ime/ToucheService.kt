@@ -47,6 +47,12 @@ private const val GIF_PREFIX = "\u0001gif:"
 private const val STICKER_PREFIX = "\u0001sticker:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
+/** Choix de l'appui long sur la barre, carnet allumé. */
+private const val MISS_PREFIX = "\u0001raté"
+private const val FORGET_PREFIX = "\u0001oublier:"
+private const val BACK_PREFIX = "\u0001retour"
+/** Un mot effacé puis retapé compte comme un raté s'il avait été validé il y a moins de ça. */
+private const val RETYPE_MS = 10_000L
 /** Le mot au bout d'un texte (lettres, apostrophes, traits d'union). */
 private val WORD_END = Regex("[\\p{L}'’-]+$")
 /** Les onglets du bandeau de question, comme ceux des panneaux de Gemma. */
@@ -98,7 +104,70 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** La dernière frappe était une espace après un mot : une deuxième fait « . ». */
     private var spaceAfterWord = false
 
-    private class Correction(val typed: String, val final: String, val sep: String)
+    private class Correction(val typed: String, val final: String, val sep: String, val bar: List<String> = emptyList(), val touches: String = "")
+
+    // --- Carnet des ratés ---------------------------------------------------------------------
+    private var missPref = false
+    private var missTouchPref = true
+    /** Carnet allumé, et champ où l'on apprend (jamais un mot de passe ni la navigation privée). */
+    private val missOn get() = missPref && fieldLearns
+    /** Le dernier mot validé, pour reconnaître un mot effacé puis retapé. */
+    private class Commit(val literal: String, val final: String, val bar: List<String>, val touches: String, val time: Long, val space: String)
+    private var lastCommit: Commit? = null
+    /** Un mot repris par ⌫ ([resumeWord]) ; [cut] : une de ses lettres a été effacée depuis. */
+    private class Resumed(val word: String, val from: Commit?, var cut: Boolean = false)
+    private var resumed: Resumed? = null
+    /** Caractères effacés un à un depuis le dernier mot validé (hors mot en cours) ; -1 : autre chose. */
+    private var erased = 0
+    /** Le raté pointé par l'appui long sur la barre, en attente du choix « Signaler ». */
+    private var flagged: com.didyme.touche.predict.Miss? = null
+    private var lastSpaceX = Float.NaN
+    private var lastSpaceY = Float.NaN
+
+    /** Les suggestions affichées (sans les GIF, stickers et autres choix spéciaux). */
+    private fun barNow() = slotText.filterNotNull().filter { !it.startsWith("\u0001") }
+
+    private fun touchesOf(t: com.didyme.touche.predict.Typed) =
+        if (missTouchPref) com.didyme.touche.predict.Misses.touches(t, view?.proximity()) else ""
+
+    private fun noteMiss(m: com.didyme.touche.predict.Miss) {
+        val app = applicationContext
+        workerHandler.post { runCatching { Carnet.add(app, m) } }
+    }
+
+    /** Les 2 mots qui précèdent les [skip] derniers caractères avant le curseur. */
+    private fun wordsBefore(skip: Int): String {
+        val b = target()?.getTextBeforeCursor(80 + skip, 0)?.toString() ?: return ""
+        return com.didyme.touche.predict.Misses.lastWords(b.dropLast(skip))
+    }
+
+    /** Un mot vient d'être validé : était-ce un mot repris par ⌫, puis changé ? */
+    private fun checkResumed(literal: String, final: String) {
+        val now = System.currentTimeMillis()
+        val r = resumed
+        val gone = erased
+        resumed = null
+        erased = 0
+        if (r == null) {
+            // ⌫ tenu ou rapide : le mot d'avant et son espace effacés d'un coup, sans reprise.
+            val from = lastCommit ?: return
+            if (gone == from.final.length + 1 && now - from.time < RETYPE_MS && final != from.final)
+                noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.RETYPED,
+                    from.literal, if (from.final != from.literal) from.final else "", final, wordsBefore(literal.length), from.bar, from.touches))
+            return
+        }
+        val from = r.from ?: return
+        if (!missOn) return
+        if (!r.cut && literal.length > r.word.length && literal.startsWith(r.word)) {
+            // « cade␣ » puis ⌫ et « au » : l'espace était de trop.
+            noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.SPACE,
+                r.word + "␣" + literal.substring(r.word.length), "", final, wordsBefore(literal.length), from.bar,
+                listOf(from.space, from.touches).filter { it.isNotEmpty() }.joinToString(" ")))
+        } else if (r.cut && final != from.final) {
+            noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.RETYPED,
+                from.literal, if (from.final != from.literal) from.final else "", final, wordsBefore(literal.length), from.bar, from.touches))
+        }
+    }
 
     /** Mot rendu par ⌫ après une correction : il sera validé tel quel, sans être recorrigé. */
     private var keepAsTyped: String? = null
@@ -399,6 +468,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun applyPrefs() {
+        missPref = prefs.missLog
+        missTouchPref = prefs.missTouches
         view?.configure(
             KeyboardTheme.resolve(this, prefs.theme), prefs.keyHeightDp,
             prefs.vibrate, prefs.sound, prefs.preview,
@@ -471,7 +542,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.invalidate()
     }
 
-    override fun onSpace() {
+    override fun onSpace(x: Float, y: Float) {
+        lastSpaceX = x; lastSpaceY = y
         val t0 = System.nanoTime()
         onSpaceImpl()
         Bench.action.add(System.nanoTime() - t0)
@@ -526,8 +598,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             resultFor(typed)?.autoCorrect?.let { final = it }
         }
         keepAsTyped = null
+        if (missOn) checkResumed(literal, final)
         ic.commitText(final, 1)
-        lastCorrection = if (final != literal) Correction(literal, final, sep) else null
+        val bar = if (missOn) barNow() else emptyList()
+        val touches = if (missOn) touchesOf(typed) else ""
+        lastCorrection = if (final != literal) Correction(literal, final, sep, bar, touches) else null
+        lastCommit = if (missOn) Commit(literal, final, bar, touches, System.currentTimeMillis(),
+            if (sep == " " && missTouchPref) com.didyme.touche.predict.Misses.spaceTouch(lastSpaceX, lastSpaceY, view?.proximity()) else "") else null
         if (final != literal) Bench.corrected(literal, final)
         // Le modèle du toucher n'apprend que des mots tapés sans correction : une correction
         // erronée ne doit pas déplacer les touches.
@@ -582,6 +659,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             // ⌫ juste après une correction : on revient à ce qui avait été tapé, et on l'apprend.
             lastCorrection = null
             Bench.reverted(corr.typed, corr.final)
+            if (missOn) noteMiss(com.didyme.touche.predict.Miss(System.currentTimeMillis(), com.didyme.touche.predict.Miss.Kind.UNDONE,
+                corr.typed, corr.final, corr.typed, wordsBefore(corr.final.length + corr.sep.length), corr.bar, corr.touches))
+            lastCommit = null
             ic.beginBatchEdit()
             ic.deleteSurroundingText(corr.final.length + corr.sep.length, 0)
             typed.set(corr.typed)
@@ -597,6 +677,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         lastCorrection = null
         autoSpace = false
         if (typed.isNotEmpty()) {
+            resumed?.let { if (typed.length <= it.word.length) it.cut = true }
             typed.removeLast()
             pendingEdits++
             if (typed.isEmpty()) ic.commitText("", 1) else ic.setComposingText(typed.toString(), 1)
@@ -608,6 +689,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             ei == null || ei.inputType == InputType.TYPE_NULL -> sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
             else -> { pendingEdits++; ic.deleteSurroundingTextInCodePoints(1, 0) }
         }
+        erased = if (selStart >= 0 && selStart != selEnd || erased < 0) -1 else erased + 1
         // Lire le champ coûte un aller-retour avec l'app : après l'image, pas pendant.
         afterFrame { if (!resumeWord()) { readContext(); updateAutoCaps(); showSuggestions() } }
     }
@@ -635,6 +717,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         ic.setComposingText(word, 1)
         ic.endBatchEdit()
         typed.set(word.replace('’', '\''))
+        // ⌫ tenu appuyé va plus vite que la reprise : le mot peut déjà avoir perdu des lettres.
+        resumed = if (missOn) lastCommit?.takeIf {
+            it.final.startsWith(word) && System.currentTimeMillis() - it.time < RETYPE_MS
+        }.let { Resumed(word, it, cut = it != null && word.length < it.final.length) } else null
         // Revalidé tel quel (espace aussitôt), le mot n'est pas corrigé une 2ᵉ fois.
         keepAsTyped = word
         shift.autoCaps(false)
@@ -668,6 +754,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 return
             }
             text == UNDO_PREFIX -> { undoRewrite(); return }
+            text == MISS_PREFIX -> {
+                flagged?.let { noteMiss(it.copy(time = System.currentTimeMillis())) }
+                flagged = null
+                flash("Raté noté ✓")
+                return
+            }
+            text.startsWith(FORGET_PREFIX) -> { flagged = null; forget(text.removePrefix(FORGET_PREFIX)); return }
+            text == BACK_PREFIX -> { flagged = null; showSuggestions(); return }
             text.startsWith(GESTURE_PREFIX) -> { replaceTraced(text.removePrefix(GESTURE_PREFIX)); return }
             text.startsWith(CLIP_PREFIX) -> {
                 clipOffered = Media.clips.recent(System.currentTimeMillis(), Long.MAX_VALUE)?.time ?: clipOffered
@@ -678,6 +772,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val literal = typed.toString()
         traced = null
         afterGesture = false
+        if (missOn) checkResumed(literal, text)
         pendingEdits++
         ic.beginBatchEdit()
         ic.commitText(text, 1)
@@ -697,6 +792,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun resetComposing() {
+        resumed = null
+        erased = 0
+        lastCommit = null
         traced = null
         afterGesture = false
         typed.clear()
@@ -2211,7 +2309,20 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     override fun forgetSuggestion(slot: Int) {
         val text = slotText.getOrNull(slot) ?: return
-        if (text.startsWith("\u0001")) return
+        if (!missOn) { if (!text.startsWith("\u0001")) forget(text); return }
+        // Carnet allumé : signaler un raté, ou oublier la suggestion comme avant.
+        val word = typed.toString().ifEmpty { lastCommit?.final ?: "" }
+        val skip = if (typed.isNotEmpty()) typed.length else lastCommit?.let { it.final.length + 1 } ?: 0
+        flagged = com.didyme.touche.predict.Miss(System.currentTimeMillis(), com.didyme.touche.predict.Miss.Kind.FLAGGED,
+            word, "", "", wordsBefore(skip), barNow(), if (typed.isNotEmpty()) touchesOf(typed) else lastCommit?.touches ?: "")
+        val forgettable = !text.startsWith("\u0001")
+        slotText[0] = MISS_PREFIX
+        slotText[1] = if (forgettable) FORGET_PREFIX + text else null
+        slotText[2] = BACK_PREFIX
+        view?.setSuggestions(arrayOf("⚑ Signaler un raté", if (forgettable) "Oublier « $text »" else null, "Retour"), 0)
+    }
+
+    private fun forget(text: String) {
         Engine.user.forget(text)
         view?.setSuggestions(arrayOf(null, "« $text » oublié", null), -1)
         slotText.fill(null)

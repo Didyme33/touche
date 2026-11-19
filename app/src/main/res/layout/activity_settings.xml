@@ -138,6 +138,54 @@
                 android:text="Effacer les mots appris" />
         </LinearLayout>
 
+        <!-- Carnet des ratés -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Carnet des ratés" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Pour trouver ce qui cloche dans la prédiction, le clavier note les corrections annulées, les mots effacés puis retapés et les espaces effacées au milieu d'un mot. Pour signaler un raté sur le moment : toucher longtemps la barre de suggestions. Seuls le mot en cause, les 2 mots d'avant et la barre sont gardés, chiffrés, 30 jours et 300 ratés au plus. Jamais dans un mot de passe ni en navigation privée." />
+            <Switch
+                android:id="@+id/missLog"
+                style="@style/Touche.Switch"
+                android:text="Noter les ratés" />
+            <Switch
+                android:id="@+id/missTouches"
+                style="@style/Touche.Switch"
+                android:text="Noter aussi où le doigt a touché chaque lettre" />
+            <TextView
+                android:id="@+id/missCount"
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+                <TextView
+                    android:id="@+id/missOpen"
+                    style="@style/Touche.Button"
+                    android:text="Ouvrir" />
+                <TextView
+                    android:id="@+id/missExport"
+                    style="@style/Touche.Button.Outline"
+                    android:layout_marginStart="8dp"
+                    android:text="Exporter" />
+                <TextView
+                    android:id="@+id/missClear"
+                    style="@style/Touche.Button.Outline"
+                    android:layout_marginStart="8dp"
+                    android:text="Effacer" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- Saisie gestuelle -->
         <LinearLayout style="@style/Touche.Card">
             <TextView
