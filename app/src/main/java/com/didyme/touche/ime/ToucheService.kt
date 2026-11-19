@@ -47,6 +47,8 @@ private const val GIF_PREFIX = "\u0001gif:"
 private const val STICKER_PREFIX = "\u0001sticker:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
+/** Le mot au bout d'un texte (lettres, apostrophes, traits d'union). */
+private val WORD_END = Regex("[\\p{L}'’-]+$")
 /** Les onglets du bandeau de question, comme ceux des panneaux de Gemma. */
 private val GEMMA_TABS = listOf("Reformuler", "Demander")
 /** Les réponses de Gemma aux questions ont leurs propres numéros (ceux de la reformulation restent petits). */
@@ -607,7 +609,38 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             else -> { pendingEdits++; ic.deleteSurroundingTextInCodePoints(1, 0) }
         }
         // Lire le champ coûte un aller-retour avec l'app : après l'image, pas pendant.
-        afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
+        afterFrame { if (!resumeWord()) { readContext(); updateAutoCaps(); showSuggestions() } }
+    }
+
+    /**
+     * Après ⌫ : si le curseur est juste au bout d'un mot (« bon|jour » une fois l'espace parasite
+     * effacée), ce mot redevient le mot en cours. La suite s'y rattache et il est corrigé en entier.
+     */
+    private fun resumeWord(): Boolean {
+        if (!fieldSuggests || typed.isNotEmpty() || bandEditor != null || selStart != selEnd) return false
+        val ic = currentInputConnection ?: return false
+        val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return false
+        // Au milieu d'un mot (curseur déplacé à la main) : on n'y touche pas.
+        if (ic.getTextAfterCursor(1, 0)?.firstOrNull()?.isLetterOrDigit() == true) return false
+        val word = WORD_END.find(before)?.value?.trimStart('\'', '’', '-') ?: return false
+        if (word.isEmpty() || word.length > 40 || !word[0].isLetter()) return false
+        val rest = before.substring(0, before.length - word.length)
+        val trimmed = rest.trimEnd()
+        sentenceStart = trimmed.isEmpty() || trimmed.last() in ".!?\n"
+        prevWord = if (sentenceStart || trimmed.length == rest.length) null
+            else WORD_END.find(trimmed)?.value?.replace('’', '\'')
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(word.length, 0)
+        ic.setComposingText(word, 1)
+        ic.endBatchEdit()
+        typed.set(word.replace('’', '\''))
+        // Revalidé tel quel (espace aussitôt), le mot n'est pas corrigé une 2ᵉ fois.
+        keepAsTyped = word
+        shift.autoCaps(false)
+        requestSuggestions()
+        view?.invalidate()
+        return true
     }
 
     override fun pickSuggestion(slot: Int) {
