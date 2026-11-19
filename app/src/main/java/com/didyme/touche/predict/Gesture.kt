@@ -74,7 +74,8 @@ class GestureDecoder(private val s: Suggest) {
         val g = prepare(path, p) ?: return emptyList()
         val raws = ArrayList<Raw>(64)
         val threshold = Threshold(KEEP)
-        s.dicts.forEachIndexed { di, d -> search(di, d, g, s.prevIndex(d, ctx), s.langCost(di), raws, threshold, preview) }
+        val lc = s.langCosts(ctx)
+        s.dicts.forEachIndexed { di, d -> search(di, d, g, s.prevIndex(d, ctx), lc[di], raws, threshold, preview) }
         if (preview && stopPreview) return emptyList()
 
         val best = HashMap<String, Candidate>()

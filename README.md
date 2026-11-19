@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.9.3 (phase 9 : le carnet des ratés)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.9.4 (phase 9 : le carnet des ratés, puis un dictionnaire plus juste)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 <p align="center">
@@ -300,7 +300,8 @@ les note à votre place, le temps de trouver ce qui cloche.
 - **Espace en trop au milieu d'un mot** (« cade au ») : ⌫ sur l'espace reprend le mot d'avant
   comme mot en cours. La suite s'y rattache (« cadeau ») et le mot est corrigé en entier (v0.9.2).
 - **Français et anglais en même temps** (l'espace l'affiche : « Français · English »), sans changer de clavier ; le clavier suit la langue des
-  derniers mots.
+  derniers mots, et celle du mot d'avant : après « un », très courant en français et rare en anglais,
+  les mots anglais passent derrière (« un tesr » → « test », plus « Ted ») (v0.9.4).
 - **Apprentissage**, chiffré sur le téléphone :
   - un mot inconnu est proposé dès la 2ᵉ fois ; les enchaînements habituels aussi ;
   - les mots que vous employez souvent montent dans les suggestions ;
@@ -317,10 +318,19 @@ Construits par `dict-src/build_dict.py` (script `dict-src/build_all.sh`) et emba
 
 | | mots | enchaînements | taille |
 | --- | --- | --- | --- |
-| français | 147 423 | 662 139 | 11,5 Mo |
-| anglais | 94 427 | 503 282 | 7,7 Mo |
+| français | 147 423 | 717 493 | 11,8 Mo |
+| anglais | 94 427 | 562 452 | 8,0 Mo |
 
-Jusqu'à 32 mots suivants par mot (vus au moins 3 fois).
+Au moins 32 mots suivants par mot (vus au moins 3 fois), et davantage après les mots très courants,
+jusqu'à 256 (nombre gardé ∝ √occurrences) : « un test » n'est que le 135ᵉ après « un » (v0.9.4).
+
+Mesure ponctuelle sur 3 000 mots des sous-titres (avec le mot d'avant), chacun tapé une fois
+juste et une fois avec une touche voisine :
+
+| | fautes corrigées | mot voulu dans la barre | bons mots abîmés |
+| --- | --- | --- | --- |
+| v0.9.3 | 2 270 | 2 775 | 17 |
+| v0.9.4 | 2 349 | 2 796 | 16 |
 
 Trois sources : la **langue parlée** (25 millions de répliques de sous-titres par langue,
 OpenSubtitles 2018 via OPUS : fréquences et mots qui se suivent), les **listes de mots valides**
@@ -454,7 +464,8 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 6. v0.7 saisie gestuelle
 7. v0.8 demander à Gemma, hors reformulation (question libre, avec ou sans texte joint)
 8. v0.9 vos stickers (import, rognage, 512 px, envoi depuis le clavier, paquet de départ)
-9. **v0.9.3** carnet des ratés, pour mesurer avant de toucher au dictionnaire ← *ici*.
+9. v0.9.3 carnet des ratés, pour mesurer avant de toucher au dictionnaire ; **v0.9.4** dictionnaire
+   plus juste (langue du mot d'avant, plus de mots suivants) ← *ici*.
    Ensuite : QWERTY, taille des caractères et du clavier, nouveaux thèmes
 
 ## Licences et sources

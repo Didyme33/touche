@@ -107,6 +107,21 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
 
     fun langCost(i: Int): Float = -ln(langWeight[i] / langWeight.sum())
 
+    /**
+     * La même, avec ce que dit le mot d'avant : « un » est très courant en français et rare en
+     * anglais, où ses suites viennent de bribes d'espagnol ou de sigles (« un Ted »). Chaque
+     * dictionnaire paie l'écart de fréquence de ce mot avec celui où il est le plus courant.
+     */
+    fun langCosts(ctx: Context): FloatArray {
+        val base = FloatArray(dicts.size) { langCost(it) }
+        val prev = ctx.prev
+        if (prev == null || ctx.sentenceStart || dicts.size < 2) return base
+        val costs = FloatArray(dicts.size) { val i = dicts[it].find(prev); if (i < 0) CONTEXT_ABSENT else dicts[it].cost(i) }
+        val best = costs.min()
+        for (i in base.indices) base[i] += min(CONTEXT_MAX, CONTEXT_WEIGHT * (costs[i] - best))
+        return base
+    }
+
     // --- Mot en cours --------------------------------------------------------------------------
 
     /**
@@ -133,16 +148,17 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         val keyed = keyTyped(typed)
         val raws = ArrayList<Raw>(256)
         val threshold = Threshold(KEEP)
+        val lc = langCosts(ctx)
 
         dicts.forEachIndexed { di, d ->
             val prev = prevIndex(d, ctx)
-            search(di, d, keyed, prev, langCost(di), "", raws, threshold)
+            search(di, d, keyed, prev, lc[di], "", raws, threshold)
             // « l'ornithorynque » : on cherche aussi le mot après l'élision.
             if (d.lang == "fr") {
                 val ap = literal.indexOf('\'')
                 if (ap in 1..6 && ap < literal.length - 1 && literal.substring(0, ap).lowercase() in ELISIONS) {
                     val rest = Typed().also { r -> for (i in ap + 1 until typed.length) r.add(typed[i].toString(), typed.x(i), typed.y(i)) }
-                    search(di, d, keyTyped(rest), -1, langCost(di), literal.substring(0, ap + 1), raws, threshold)
+                    search(di, d, keyTyped(rest), -1, lc[di], literal.substring(0, ap + 1), raws, threshold)
                 }
             }
         }
@@ -216,10 +232,11 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
 
     fun predict(ctx: Context, max: Int = 3): List<Candidate> {
         val best = HashMap<String, Candidate>()
+        val costs = langCosts(ctx)
         dicts.forEachIndexed { di, d ->
             val prev = prevIndex(d, ctx)
             if (prev < 0) return@forEachIndexed
-            val lc = langCost(di)
+            val lc = costs[di]
             d.nextOf(prev) { w, cost ->
                 if (d.isOffensive(w)) return@nextOf
                 val t = d.word(w)
@@ -363,7 +380,7 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
                 else if (edits < maxEdits) when {
                     i == n -> go(ci, i, cost + END_MISSING, edits + 1, ch)
                     i > 0 -> go(ci, i, cost + DELETE, edits + 1, ch)
-                    n >= 3 -> go(ci, i, cost + DELETE + 1f, edits + 1, ch)
+                    n >= 3 -> go(ci, i, cost + DELETE + FIRST_MISSING, edits + 1, ch)
                 }
             }
             if (i < n) {
@@ -475,6 +492,8 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         const val SUB_FAR = 6f
         const val INSERT = 4f
         const val DELETE = 3.5f
+        /** En plus, pour la 1ʳᵉ lettre oubliée : rare (« je apelle » → « appelle », pas « m'appelle »). */
+        const val FIRST_MISSING = 2f
         const val END_MISSING = 2f
         const val TRANSPOSE = 4f
         /** Lettre doublée oubliée ou en trop. */
@@ -491,6 +510,10 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         /** Gain maximal attendu du mot précédent sur la fréquence seule, pour élaguer. */
         const val LM_SLACK = 3.5f
         const val BIGRAM = 0.7f
+        /** Langue du mot d'avant : part de l'écart de fréquence comptée, plafond, mot inconnu. */
+        const val CONTEXT_WEIGHT = 0.5f
+        const val CONTEXT_MAX = 3f
+        const val CONTEXT_ABSENT = 16f
         const val AC_MATCH_MAX = 7f
         const val AC_MARGIN = 0.7f
         const val STRONG_MARGIN = 5f

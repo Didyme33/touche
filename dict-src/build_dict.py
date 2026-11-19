@@ -181,6 +181,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--words", type=int, default=150000)
     ap.add_argument("--next", type=int, default=12, help="mots suivants gardés par mot")
+    ap.add_argument("--next-max", type=int, default=256, help="mots suivants gardés après les mots les plus courants")
     ap.add_argument("--jobs", type=int, default=12)
     ap.add_argument("--extra", help="mots de messagerie à ajouter (un par ligne)")
     ap.add_argument("--offensive", help="mots grossiers, jamais proposés d'office (un par ligne)")
@@ -284,7 +285,10 @@ def main():
     big = {}
     for p, lst in nexts.items():
         lst.sort(reverse=True)
-        keep = lst[: a.next * 2 if p == -1 else a.next]
+        # Après un mot très courant (« un », « le », « je »), bien plus de suites comptent :
+        # « un test » n'est que le 135ᵉ après « un ». Le nombre gardé suit √(occurrences).
+        n = max(a.next, min(a.next_max, round(math.sqrt(first[p]) / 2)))
+        keep = lst[: max(n, a.next * 2) if p == -1 else n]
         big[p] = sorted((i, min(255, round(-math.log(c / first[p]) * Q_SCALE))) for c, i in keep)
 
     flags = [1 if lw in offensive else 0 for lw in chosen]

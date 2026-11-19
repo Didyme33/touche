@@ -149,6 +149,19 @@ class SuggestTest {
         assertTrue(after.toString(), "you" in after)
     }
 
+    @Test fun contextLanguage() {
+        // Vu sur le Pixel : « un tesr » restait tel quel, « Ted » (une suite de « un » en anglais) devant.
+        assertEquals("test", ac("tesr", prev = "un"))
+        // « tes » est un mot : il reste, mais « test » est dans la barre (les deux cases à côté).
+        val r = engine.forWord(type("tes"), Context("un", false))
+        assertNull(r.autoCorrect)
+        val bar = r.candidates.map { it.text }.filter { it != "tes" }.take(2)
+        assertTrue(r.candidates.joinToString { it.text }, "test" in bar)
+        // Après « un », plus de suites anglaises de hasard (« crunched », « poco »).
+        val after = engine.predict(Context("un", false)).map { it.text }
+        assertTrue(after.toString(), after.all { engine.dictionary("fr")!!.find(it) >= 0 })
+    }
+
     @Test fun offensiveIsNeverACorrection() {
         // « merdi » est plus proche de « merde » que de « merci » : on ne corrige pas vers un gros mot.
         val r = engine.forWord(type("merdr"), Context(null, false))
