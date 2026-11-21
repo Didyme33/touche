@@ -17,6 +17,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.Window
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import com.didyme.touche.BuildConfig
@@ -104,7 +105,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** La dernière frappe était une espace après un mot : une deuxième fait « . ». */
     private var spaceAfterWord = false
 
-    private class Correction(val typed: String, val final: String, val sep: String, val bar: List<String> = emptyList(), val touches: String = "")
+    /** [joined] : le mot d'avant, recollé à la frappe (« a vec » → « avec ») ; ⌫ le remet. */
+    private class Correction(val typed: String, val final: String, val sep: String, val bar: List<String> = emptyList(), val touches: String = "", val joined: String? = null)
 
     // --- Carnet des ratés ---------------------------------------------------------------------
     private var missPref = false
@@ -594,15 +596,26 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val ic = target() ?: return
         val literal = typed.toString()
         var final = literal
+        var joined: String? = null
         if (correct && fieldCorrects && literal != keepAsTyped) {
-            resultFor(typed)?.autoCorrect?.let { final = it }
+            val r = resultFor(typed)
+            r?.autoCorrect?.let { final = it }
+            // Une espace en trop au milieu d'un mot (« a vec ») : on recolle.
+            if (r != null && !r.typedIsWord) wordBeforeSpace(ic, literal)?.let { prev ->
+                Engine.suggest?.joined(prev, literal)?.let { final = it; joined = prev }
+            }
         }
         keepAsTyped = null
         if (missOn) checkResumed(literal, final)
+        joined?.let { prev ->
+            ic.commitText("", 1)
+            ic.deleteSurroundingText(prev.length + 1, 0)
+            prevWord = wordBefore(ic)
+        }
         ic.commitText(final, 1)
         val bar = if (missOn) barNow() else emptyList()
         val touches = if (missOn) touchesOf(typed) else ""
-        lastCorrection = if (final != literal) Correction(literal, final, sep, bar, touches) else null
+        lastCorrection = if (final != literal) Correction(literal, final, sep, bar, touches, joined) else null
         lastCommit = if (missOn) Commit(literal, final, bar, touches, System.currentTimeMillis(),
             if (sep == " " && missTouchPref) com.didyme.touche.predict.Misses.spaceTouch(lastSpaceX, lastSpaceY, view?.proximity()) else "") else null
         if (final != literal) Bench.corrected(literal, final)
@@ -615,6 +628,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** Un mot validé : l'apprentissage se fait sur le fil des suggestions, jamais pendant la frappe. */
     private fun committed(word: String, from: Typed?) {
+        // « que pense » (une lettre visait l'espace) : deux mots, appris chacun.
+        if (' ' in word) { word.split(' ').filter { it.isNotEmpty() }.forEach { committed(it, null) }; return }
         val engine = Engine.suggest
         val prev = prevWord
         val learn = fieldLearns
@@ -664,6 +679,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             lastCommit = null
             ic.beginBatchEdit()
             ic.deleteSurroundingText(corr.final.length + corr.sep.length, 0)
+            corr.joined?.let { ic.commitText("$it ", 1); prevWord = it }
             typed.set(corr.typed)
             keepAsTyped = corr.typed
             pendingEdits++
@@ -692,6 +708,22 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         erased = if (selStart >= 0 && selStart != selEnd || erased < 0) -1 else erased + 1
         // Lire le champ coûte un aller-retour avec l'app : après l'image, pas pendant.
         afterFrame { if (!resumeWord()) { readContext(); updateAutoCaps(); showSuggestions() } }
+    }
+
+    /** Le mot juste avant le mot en cours, séparé par une seule espace (« a vec »), ou null. */
+    private fun wordBeforeSpace(ic: InputConnection, literal: String): String? {
+        val before = ic.getTextBeforeCursor(literal.length + 42, 0)?.toString() ?: return null
+        if (!before.endsWith(literal)) return null
+        val b = before.dropLast(literal.length)
+        if (!b.endsWith(" ") || b.endsWith("  ")) return null
+        return WORD_END.find(b.dropLast(1))?.value?.takeIf { w -> w.all { it.isLetter() } }
+    }
+
+    /** Le mot juste avant le curseur, après une espace (pour le mot d'avant d'un mot recollé). */
+    private fun wordBefore(ic: InputConnection): String? {
+        val b = ic.getTextBeforeCursor(42, 0)?.toString()?.trimEnd() ?: return null
+        if (b.isEmpty() || b.last() in ".!?\n") return null
+        return WORD_END.find(b)?.value?.replace('’', '\'')
     }
 
     /**
@@ -2632,7 +2664,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** Sans interroger l'app : on sait déjà si l'on est en début de phrase. */
     private fun updateAutoCapsLocal() {
-        shift.autoCaps(prefs.autoCaps && mode == KeyType.LETTERS && fieldCapsSentences && sentenceStart)
+        // Pas au milieu d'un mot : « Est-ce », de retour des symboles après « - », n'est pas « Est-Ce ».
+        shift.autoCaps(prefs.autoCaps && mode == KeyType.LETTERS && fieldCapsSentences && sentenceStart && typed.isEmpty())
         view?.invalidate()
     }
 

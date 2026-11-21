@@ -114,7 +114,7 @@ class SuggestTest {
     }
 
     @Test fun editsAndCase() {
-        assertEquals("Bonjour", ac("Bonjoru"))      // lettres inversées, majuscule gardée
+        assertEquals("Bonjour", ac("Bonjoru", start = true))      // lettres inversées, majuscule gardée
         assertEquals("demain", ac("demian"))
         assertEquals("rendez-vous", ac("rendezvous"))
     }

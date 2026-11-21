@@ -245,9 +245,12 @@ def main():
         if fv >= 60:
             cand[lw] = alpha * fv + beta - 1.0  # absent du parlé : un peu moins probable
     if a.extra:
-        # Abréviations de messagerie, absentes des films : au niveau d'un mot familier courant.
-        ref = sorted(cand.values(), reverse=True)[3000]
-        for w in read_list(a.extra):
+        # Abréviations de messagerie, absentes des films : au niveau d'un mot familier courant
+        # (3000ᵉ), ou au rang donné après le mot (« chevillère 40000 »).
+        ranked = sorted(cand.values(), reverse=True)
+        for line in read_list(a.extra):
+            w, *rank = line.split()
+            ref = ranked[min(int(rank[0]) if rank else 3000, len(ranked) - 1)]
             cand[w.lower()] = max(cand.get(w.lower(), ref), ref)
     chosen = sorted(cand, key=lambda w: -cand[w])[: a.words]
 
