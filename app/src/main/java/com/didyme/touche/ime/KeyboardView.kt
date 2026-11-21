@@ -462,9 +462,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             var textCx = l + slotW / 2
             val img = stripImages[i]
             if (img != null) {
-                // Vignette d'un GIF personnel, à gauche du mot clé.
+                // Vignette d'un GIF ou d'un sticker, seule et centrée (ou à gauche d'un texte).
                 val s = stripH - dp(14f)
-                rect.set(l + dp(6f), cy - s / 2, l + dp(6f) + s * 1.25f, cy + s / 2)
+                val x0 = if (t.isEmpty()) l + (slotW - s * 1.25f) / 2 else l + dp(6f)
+                rect.set(x0, cy - s / 2, x0 + s * 1.25f, cy + s / 2)
                 c.save()
                 clipPath.reset(); clipPath.addRoundRect(rect, dp(6f), dp(6f), Path.Direction.CW)
                 c.clipPath(clipPath)

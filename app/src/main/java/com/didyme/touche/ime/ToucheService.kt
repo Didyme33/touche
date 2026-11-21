@@ -948,7 +948,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                         val store = if (gif != null) Media.gifs(this) else Media.stickers(this)
                         val img = Media.thumbnail(this, g, 160, store) { main.post(Bench.named("vignette GIF") { showSuggestions() }) }
                         slotText[0] = (if (gif != null) GIF_PREFIX else STICKER_PREFIX) + g.id
-                        texts[0] = literal
+                        // La vignette seule : le mot est déjà au centre de la barre.
+                        texts[0] = ""
                         v.setSuggestions(texts, bold, arrayOf(img, null, null))
                         return
                     }

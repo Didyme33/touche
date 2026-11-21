@@ -72,6 +72,15 @@ class MyGifs(val dir: File) {
     /** Ce GIF gagne-t-il à être converti (animé, mais pas au format GIF) ? */
     fun needsGifVersion(g: MyGif) = g.mime == "image/webp" || g.mime == "video/mp4"
 
+    /** Remplace l'image d'un sticker (mêmes mots clés, même place) ; ses versions sont refaites. */
+    @Synchronized fun replaceImage(id: String, bytes: ByteArray): Boolean {
+        val g = get(id) ?: return false
+        val tmp = File(dir, "$id.tmp")
+        tmp.writeBytes(bytes)
+        pngVersion(g).delete(); gifVersion(g).delete()
+        return tmp.renameTo(file(g))
+    }
+
     @Synchronized fun update(id: String, keywords: List<String>, suggest: Boolean) {
         val i = items.indexOfFirst { it.id == id }
         if (i < 0) return

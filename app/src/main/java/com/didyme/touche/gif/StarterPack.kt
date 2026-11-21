@@ -3,7 +3,7 @@ package com.didyme.touche.gif
 import android.content.Context
 
 /**
- * Le paquet de départ : 72 stickers faits à partir des emoji Noto (Apache 2.0), rangés dans
+ * Le paquet de départ : 72 stickers faits à partir des emoji Noto (Apache 2.0), sans légende, rangés dans
  * `assets/stickers` avec leurs mots clés (`pack.tsv`). Chaque sticker est ajouté à Mes stickers
  * une seule fois ; ensuite ce sont des stickers comme les autres (supprimables, mots clés
  * modifiables). Une nouvelle version du paquet n'ajoute que les nouveaux.
@@ -14,7 +14,9 @@ object StarterPack {
     private const val PREF_DONE = "starter_pack"
     /** Pour chaque image du paquet, l'identifiant du sticker créé (« nom=id|… »). */
     private const val PREF_IDS = "starter_pack_ids"
-    private const val VERSION = 2
+    private const val VERSION = 3
+    /** Les versions d'avant la 3 avaient une légende sous l'emoji : leurs images sont refaites. */
+    private const val UNCAPTIONED = 3
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("touche", Context.MODE_PRIVATE)
 
@@ -23,13 +25,26 @@ object StarterPack {
      * ajoutés (un sticker supprimé ne revient pas). À appeler hors du fil principal.
      */
     @Synchronized fun ensure(ctx: Context) {
-        if (prefs(ctx).getInt(PREF_DONE, 0) >= VERSION) return
+        val done = prefs(ctx).getInt(PREF_DONE, 0)
+        if (done >= VERSION) return
+        if (done in 1 until UNCAPTIONED) redraw(ctx)
         add(ctx, onlyNew = true)
         prefs(ctx).edit().putInt(PREF_DONE, VERSION).apply()
     }
 
     /** Remet les stickers du paquet qui manquent ; rend le nombre remis. Hors du fil principal. */
     @Synchronized fun restore(ctx: Context): Int = add(ctx, onlyNew = false)
+
+    /** Met les nouvelles images aux stickers du paquet encore là (mots clés gardés). */
+    private fun redraw(ctx: Context) {
+        val store = Media.stickers(ctx)
+        for ((name, id) in ids(ctx)) {
+            if (store.get(id) == null) continue
+            val made = runCatching { ctx.assets.open("$DIR/$name").use { it.readBytes() } }.getOrNull()
+                ?.let { StickerMaker.make(it) } ?: continue
+            if (store.replaceImage(id, made)) Media.forget(id)
+        }
+    }
 
     private fun add(ctx: Context, onlyNew: Boolean): Int {
         val store = Media.stickers(ctx)

@@ -84,22 +84,18 @@ S = [
  ("1f60c","Tranquille","#1D8F5A","tranquille|zen|détente|relax"),
 ]
 tsv = []
+# Les stickers n'ont plus de légende (v0.9.7) : l'emoji seul, détouré de blanc. La légende reste
+# dans la liste comme nom du sticker.
 for i,(cp,cap,col,kw) in enumerate(S):
     img = base64.b64encode(open(f"{P}/noto/{cp}.png","rb").read()).decode()
-    lines = cap.split("\n"); longest = max(len(l) for l in lines)
-    fs = 96 if longest <= 7 else 84 if longest <= 11 else 74 if longest <= 13 else 64
-    emo = 330 if len(lines) == 1 else 290
-    o = 7  # épaisseur du contour blanc
-    sh = ",".join(f"drop-shadow({dx}px {dy}px 0 #fff)" for dx,dy in [(o,0),(-o,0),(0,o),(0,-o),(5,5),(-5,5),(5,-5),(-5,-5)])
+    o = 9  # épaisseur du contour blanc
+    sh = ",".join(f"drop-shadow({dx}px {dy}px 0 #fff)" for dx,dy in [(o,0),(-o,0),(0,o),(0,-o),(6,6),(-6,6),(6,-6),(-6,-6)])
     html = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&display=block" rel="stylesheet">
 <style>html,body{{margin:0;background:transparent}}
-.s{{width:512px;height:512px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+.s{{width:512px;height:512px;display:flex;align-items:center;justify-content:center;
 filter:{sh} drop-shadow(0 4px 6px rgba(0,0,0,.28))}}
-img{{width:{emo}px;height:{emo}px;display:block}}
-.t{{font-family:'Baloo 2';font-weight:800;font-size:{fs}px;line-height:.95;color:{col};text-align:center;margin-top:-18px;
--webkit-text-stroke:0;letter-spacing:-.01em;white-space:pre}}</style></head>
-<body><div class="s"><img src="data:image/png;base64,{img}"><div class="t">{cap}</div></div></body></html>"""
+img{{width:440px;height:440px;display:block}}</style></head>
+<body><div class="s"><img src="data:image/png;base64,{img}"></div></body></html>"""
     name = f"{i+1:02d}_{cp}"
     open(f"{P}/html/{name}.html","w").write(html)
     tsv.append(f"{name}.png\t{kw}")
