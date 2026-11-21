@@ -3,7 +3,7 @@
 Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
 qu'un seul caractère tapé ne quitte le téléphone.
 
-> État : **v0.9.5 (phase 9 : le carnet des ratés, et les corrections qu'il a révélées)**. Ensuite : les retours du Pixel, puis les
+> État : **v0.9.6 (48 stickers de plus ; phase 9 : le carnet des ratés et ses corrections)**. Ensuite : les retours du Pixel, puis les
 > 11 langues de Verbatim.
 
 <p align="center">
@@ -120,9 +120,11 @@ les note à votre place, le temps de trouver ce qui cloche.
   suggestions (après « : » seulement si vous avez choisi ce réglage pour vos GIF).
 - **Envoi** : le WebP si l'app le prend, sinon une copie PNG (faite une fois, puis gardée).
   L'app décide ensuite de l'afficher comme un sticker ou comme une photo.
-- **Paquet de départ (v0.9.1)** : 24 stickers tirés des emoji Noto, légendés en français (Bravo !,
-  Merci !, Mdr, Bisous, Un café ?, Joyeux anniversaire…), avec leurs mots clés. Ajoutés une fois,
-  au premier lancement ; ensuite ce sont des stickers comme les autres. **Gérer mes stickers →
+- **Paquet de départ (v0.9.1, 72 stickers depuis la v0.9.6)** : tirés des emoji Noto, légendés en
+  français (Bravo !, Merci !, Mdr, Bisous, Aucune idée, Le feu !, Ptdr, Vacances !, Joyeux Noël…),
+  avec leurs mots clés (« jsp », « nickel », « osef »…). Chacun est ajouté une fois ; une mise à
+  jour qui agrandit le paquet n'ajoute que les nouveaux, sans faire revenir ceux qu'on a
+  supprimés. Ensuite ce sont des stickers comme les autres. **Gérer mes stickers →
   Remettre le paquet de départ** rend ceux qu'on a supprimés. Générés par
   `dict-src/build_stickers.py`.
 

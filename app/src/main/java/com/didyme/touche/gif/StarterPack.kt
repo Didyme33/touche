@@ -3,9 +3,10 @@ package com.didyme.touche.gif
 import android.content.Context
 
 /**
- * Le paquet de départ : 24 stickers faits à partir des emoji Noto (Apache 2.0), rangés dans
- * `assets/stickers` avec leurs mots clés (`pack.tsv`). Ajouté à Mes stickers une seule fois ;
- * ensuite ce sont des stickers comme les autres (supprimables, mots clés modifiables).
+ * Le paquet de départ : 72 stickers faits à partir des emoji Noto (Apache 2.0), rangés dans
+ * `assets/stickers` avec leurs mots clés (`pack.tsv`). Chaque sticker est ajouté à Mes stickers
+ * une seule fois ; ensuite ce sont des stickers comme les autres (supprimables, mots clés
+ * modifiables). Une nouvelle version du paquet n'ajoute que les nouveaux.
  */
 object StarterPack {
     private const val DIR = "stickers"
@@ -13,19 +14,24 @@ object StarterPack {
     private const val PREF_DONE = "starter_pack"
     /** Pour chaque image du paquet, l'identifiant du sticker créé (« nom=id|… »). */
     private const val PREF_IDS = "starter_pack_ids"
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("touche", Context.MODE_PRIVATE)
 
-    /** Au premier lancement : ajoute le paquet. À appeler hors du fil principal. */
+    /**
+     * Au premier lancement, ou quand le paquet a grandi : ajoute ceux qui n'ont jamais été
+     * ajoutés (un sticker supprimé ne revient pas). À appeler hors du fil principal.
+     */
     @Synchronized fun ensure(ctx: Context) {
         if (prefs(ctx).getInt(PREF_DONE, 0) >= VERSION) return
-        restore(ctx)
+        add(ctx, onlyNew = true)
         prefs(ctx).edit().putInt(PREF_DONE, VERSION).apply()
     }
 
     /** Remet les stickers du paquet qui manquent ; rend le nombre remis. Hors du fil principal. */
-    @Synchronized fun restore(ctx: Context): Int {
+    @Synchronized fun restore(ctx: Context): Int = add(ctx, onlyNew = false)
+
+    private fun add(ctx: Context, onlyNew: Boolean): Int {
         val store = Media.stickers(ctx)
         val ids = ids(ctx)
         val lines = ctx.assets.open("$DIR/pack.tsv").bufferedReader().readLines().filter { '\t' in it }
@@ -33,6 +39,7 @@ object StarterPack {
         var n = 0
         lines.forEachIndexed { i, line ->
             val (name, words) = line.split('\t', limit = 2)
+            if (onlyNew && name in ids) return@forEachIndexed
             if (ids[name]?.let { store.get(it) } != null) return@forEachIndexed
             val made = runCatching { ctx.assets.open("$DIR/$name").use { it.readBytes() } }.getOrNull()?.let { StickerMaker.make(it) }
                 ?: return@forEachIndexed
