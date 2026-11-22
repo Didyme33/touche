@@ -230,11 +230,15 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
      * « a vec » → « avec » : le mot d'avant et la frappe, recollés, font un mot courant alors que la
      * frappe seule n'en est pas un. C'est une espace tapée en trop au milieu du mot.
      */
-    fun joined(prev: String, literal: String): String? {
+    fun joined(prev: String, literal: String, missed: Char? = null): String? {
         if (prev.isEmpty() || literal.isEmpty() || !(prev + literal).all { it.isLetter() } || isPlainWord(literal)) return null
         val key = Dictionary.keyOf(prev + literal)
         // La lettre de la jonction tapée des deux côtés (« pharmacien nne ») : triplée, elle compte double.
-        val keys = listOf(key, key.replace(Regex("(.)\\1\\1"), "$1$1")).distinct()
+        // Une seule lettre après l'espace (« Vas t ») : seulement avec la lettre que l'espace a prise.
+        val plainKeys = if (literal.length < 2) emptyList() else listOf(key, key.replace(Regex("(.)\\1\\1"), "$1$1"))
+        // L'espace touchée par son bord haut, contre une lettre (« da␣s », « correspo␣dants ») :
+        // c'était cette lettre.
+        val keys = (listOfNotNull(missed?.let { Dictionary.keyOf(prev + it + literal) }) + plainKeys).distinct()
         var best: String? = null
         var bestCost = JOIN_MAX
         for (k in keys) dicts.forEachIndexed { di, d ->
@@ -247,8 +251,30 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
                 if (c < bestCost && !d.isOffensive(w)) { bestCost = c; best = d.word(w) }
             }
         }
-        return best?.let { applyCase(it, prev + literal) }
+        return best?.let { applyCase(it, prev + (missed ?: "") + literal) }
     }
+
+    /**
+     * La lettre que visait une espace touchée par son bord haut, juste sous une lettre de la
+     * rangée du bas (« n », « b »…), ou null.
+     */
+    fun letterAboveSpace(x: Float, y: Float): Char? {
+        val p = proximity ?: return null
+        if (x.isNaN() || y.isNaN()) return null
+        val bottom = p.ys.max()
+        var best = -1; var bd = Float.MAX_VALUE
+        for (i in p.chars.indices) {
+            if (p.ys[i] < bottom - 1f) continue
+            val d = Math.abs(x - p.xs[i]) / p.keyWidth
+            if (d < bd) { bd = d; best = i }
+        }
+        if (best < 0 || bd > 0.5f) return null
+        val dy = (y - p.ys[best]) / p.rowHeight
+        return if (dy <= SPACE_EDGE_DY) p.chars[best] else null
+    }
+
+    /** Nombre de lettres différentes, accents et casse à part (mots de même longueur). */
+    private fun changed(a: String, b: String) = a.indices.count { Dictionary.keyOf(a[it].toString()) != Dictionary.keyOf(b[it].toString()) }
 
     private fun capitalOnly(word: String, literal: String) = word.indices.any { word[it].isUpperCase() && literal[it].isLowerCase() }
 
@@ -262,11 +288,20 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         if (REPEATED.containsMatchIn(literal)) return null
         val letters = literal.filter { it.isLetter() }
         if (letters.length in 2..4 && letters.all { it.isUpperCase() }) return null
+        // Un trait d'union en fin de frappe : le mot continue (« pourrait-il »).
+        if (literal.endsWith('-')) return null
         // Une apostrophe tapée reste : « table' » (un guillemet), « m'e » (mot pas fini) ;
         // « l'aore » devient « l'aire », pas « maire ».
         val c = if (literal.any { it == '\'' || it == '’' }) all.filter { x -> x.text.any { it == '\'' || it == '’' } } else all
         val firstWord = c.firstOrNull { !it.completion && !it.offensive } ?: return null
         if (firstWord.text == literal) return null
+        // Un accent tapé reste : « és » ne devient pas « es ».
+        val fl = firstWord.text.lowercase()
+        if (literal.lowercase().any { it >= 'À' && it.isLetter() && it !in fl }) return null
+        // Une abréviation en minuscules n'est pas mise en capitales (« btw » ≠ « BTW »).
+        if (firstWord.text.indices.count { it < literal.length && firstWord.text[it].isUpperCase() && literal[it].isLowerCase() } >= 2) return null
+        // Pas un mot court dont toutes les lettres changent (« ud » → « je », « sid » → « que »).
+        if (literal.length <= 3 && firstWord.text.length == literal.length && changed(literal, firstWord.text) == literal.length) return null
         if (typedIsWord) {
             val self = all.firstOrNull { it.text.equals(literal, ignoreCase = true) && !it.completion } ?: return null
             // Même mot aux accents ou à l'apostrophe près (« jai » / « j'ai », « ete » / « été ») :
@@ -290,7 +325,10 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         if (firstWord.match > AC_MATCH_MAX) return null
         // Trois lettres au plus, ou une majuscule en milieu de phrase (« Pix », un nom) : seulement
         // une touche voisine, un accent, une lettre doublée (« tdj » n'est pas « tu »).
-        if ((literal.length <= 3 || !ctx.sentenceStart && literal[0].isUpperCase()) && firstWord.match > SHORT_MATCH_MAX) return null
+        if ((literal.length <= SHORT_LEN || !ctx.sentenceStart && literal[0].isUpperCase()) && firstWord.match > SHORT_MATCH_MAX) return null
+        // En capitales (« PERCO ») : une seule lettre changée, pas « MERCI » (« BONJOJR » → « BONJOUR »).
+        if (letters.length > 4 && letters.all { it.isUpperCase() } &&
+            (if (firstWord.text.length == literal.length) changed(literal, firstWord.text) > 1 else firstWord.match > CAPS_MATCH_MAX)) return null
         // Mot très rare (« Galton », « Quebec's ») : la frappe est plus probablement un mot que le
         // dictionnaire ne connaît pas.
         if (firstWord.total > AC_TOTAL_MAX) return null
@@ -298,8 +336,20 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         if (capitalOnly(firstWord.text, literal.padEnd(firstWord.text.length)) && firstWord.total > PROPER_TOTAL_MAX) return null
         val second = c.firstOrNull { it !== firstWord && !it.completion }
         // Deux accents possibles (« Achete » : « Acheté » ou « Achète ») : il faut un net écart.
-        val margin = if (second != null && Dictionary.keyOf(second.text) == Dictionary.keyOf(firstWord.text)) SAME_KEY_AMBIGUOUS else AC_MARGIN
-        if (second != null && firstWord.total + margin > second.total) return null
+        val firstKey = Dictionary.keyOf(firstWord.text)
+        if (second != null && Dictionary.keyOf(second.text) == firstKey && firstWord.total + SAME_KEY_AMBIGUOUS > second.total) {
+            // Frappe sans accent : la forme sans accent, si elle existe (« Toucje » → « Touche »,
+            // « Resule » → « Resume ») ; les formes accentuées restent dans la barre.
+            if (literal.lowercase() != Dictionary.keyOf(literal)) return null
+            val plain = c.firstOrNull { !it.completion && !it.offensive && Dictionary.keyOf(it.text) == firstKey && it.text.lowercase() == firstKey } ?: return null
+            if (plain.total > firstWord.total + PLAIN_FALLBACK_MAX || plain.match > SHORT_MATCH_MAX + 1f) return null
+            val other = c.firstOrNull { !it.completion && Dictionary.keyOf(it.text) != firstKey }
+            return if (other == null || firstWord.total + AC_MARGIN <= other.total) plain.text else null
+        }
+        if (second != null && firstWord.total + AC_MARGIN > second.total) return null
+        // Un autre mot nettement mieux tapé, battu par la langue seule (« tzwte » : « reste » ou
+        // « texte » ?) : on laisse choisir dans la barre.
+        if (c.any { it !== firstWord && !it.completion && it.match + BETTER_TYPED <= firstWord.match && it.total < firstWord.total + BETTER_TYPED_RANGE }) return null
         return firstWord.text
     }
 
@@ -595,12 +645,22 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         const val AC_MARGIN = 0.7f
         /** Correction des mots courts et des noms : écart de frappe maximal. */
         const val SHORT_MATCH_MAX = 2.5f
+        const val SHORT_LEN = 3
+        /** Frappe en capitales de plus de 4 lettres : faute admise au plus. */
+        const val CAPS_MATCH_MAX = 1.5f
+        /** Forme sans accent préférée à une forme accentuée ambiguë jusqu'à cet écart. */
+        const val PLAIN_FALLBACK_MAX = 1.5f
+        /** Un rival mieux tapé d'au moins cela, et pas plus loin que cela en score, bloque la correction. */
+        const val BETTER_TYPED = 2f
+        const val BETTER_TYPED_RANGE = 4f
         /** Au-delà de ce score, le mot proposé est trop rare pour remplacer la frappe. */
         const val AC_TOTAL_MAX = 18f
         /** Un nom propre à la place d'un mot tapé en minuscules : seulement s'il est courant. */
         const val PROPER_TOTAL_MAX = 16f
         /** Mot recollé (« a vec » → « avec ») : fréquence minimale (coût maximal). */
         const val JOIN_MAX = 16f
+        /** Espace touchée à moins de cette distance (en rangées) sous le centre d'une lettre : son bord haut. */
+        const val SPACE_EDGE_DY = 0.65f
         /** Lettre du bas touchée à ce point sous son centre (en rangées) : peut-être l'espace. */
         const val SPLIT_DY = 0.3f
         /** Un nom propre tapé en minuscules (« bob ») compte comme un mot s'il est assez courant. */

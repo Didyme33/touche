@@ -75,4 +75,38 @@ class CarnetTest {
         assertEquals("Avec", e.joined("A", "vec"))
         assertEquals(null, e.joined("de", "main"))   // « main » est un mot
     }
+
+    // --- Deuxième export (22/11/2026) -----------------------------------------------------------
+
+    @Test fun secondExportCorrected() {
+        // Frappe sans accent : la forme sans accent plutôt que rien (Touché, Résumé restent dans la barre).
+        assertEquals("Touche", ac("T(+0.0,+0.2) o(+0.2,-0.1) u(+0.1,-0.1) c(-0.1,+0.3) j(-0.4,+0.0) e(-0.1,+0.3)", "Pour"))
+        assertEquals("Resume", ac("R(+0.4,+0.2) e(-0.1,-0.1) s(+0.1,+0.3) u(-0.1,+0.3) l(+0.3,-0.1) e(+0.3,+0.1)", start = true))
+        // Déjà corrigés depuis la 0.9.5.
+        assertEquals("service", ac("s(+0.0,+0.1) e(-0.1,+0.0) r(-0.2,-0.2) v(-0.3,-0.4) i(-0.3,+0.0) x(+0.4,-0.1) e(-0.1,-0.1)", "stztuon"))
+        assertEquals("carrefour", ac("c(-0.4,+0.0) a(+0.2,+0.2) r(-0.2,+0.1) e(+0.3,-0.1) e(-0.2,+0.0) g(-0.4,-0.2) p(-0.4,-0.2) u(+0.2,-0.1) r(-0.2,-0.1)", "service"))
+    }
+
+    @Test fun secondExportKept() {
+        assertEquals(null, ac("u(+0.3,+0.2) d(+0.1,-0.5)", start = true))                        // pas « je »
+        assertEquals(null, ac("s(-0.2,+0.5) i(-0.4,+0.2) d(+0.1,-0.3)", "pas"))                   // pas « que »
+        assertEquals(null, ac("P(-0.1,+0.2) E(-0.1,+0.2) R(+0.0,-0.1) C(+0.3,+0.2) O(-0.2,+0.0)", start = true)) // pas « MERCI »
+        assertEquals(null, ac("é(?) s(-0.1,-0.1)", "cl"))                                        // l'accent tapé reste
+        assertEquals(null, ac("b(+0.3,+0.1) t(+0.0,+0.4) w(+0.0,+0.0)", "le"))                    // pas « BTW »
+        assertEquals(null, ac("p(?) o(?) u(?) r(?) r(?) a(?) i(?) t(?) -(?)", "où"))               // « pourrait-il » à suivre
+        // Un mot mieux tapé, battu par la langue seule : rien d'imposé, les deux dans la barre.
+        assertEquals(null, ac("t(-0.2,+0.4) z(+0.5,-0.1) w(+0.3,-0.3) t(-0.1,+0.3) e(-0.4,+0.1)", "le"))  // reste / texte
+        assertEquals(null, ac("c(+0.0,+0.1) o(-0.2,+0.2) m(-0.4,+0.0) l(+0.4,+0.1) e(-0.3,+0.4) t(-0.2,+0.3)", "moi")) // pas « comme »
+    }
+
+    @Test fun spaceTookALetter() {
+        // L'espace touchée par son bord haut, sous le n : c'était le n.
+        assertEquals("dans", e.joined("da", "s", 'n'))
+        assertEquals("correspondants", e.joined("correspo", "dants", 'n'))
+        // Une seule lettre après l'espace, sans indice : pas recollée (« Vas t »).
+        assertEquals(null, e.joined("Vas", "t"))
+        val j = p.index('n')
+        assertEquals('n', e.letterAboveSpace(p.xs[j] + 0.1f * p.keyWidth, p.ys[j] + 0.5f * p.rowHeight))
+        assertEquals(null, e.letterAboveSpace(p.xs[j], p.ys[j] + 1.0f * p.rowHeight))
+    }
 }

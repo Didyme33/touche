@@ -125,6 +125,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var flagged: com.didyme.touche.predict.Miss? = null
     private var lastSpaceX = Float.NaN
     private var lastSpaceY = Float.NaN
+    /** Pour le mot en cours : la lettre visée par l'espace qui le précède, si elle l'a frôlée. */
+    private var spaceMissed: Char? = null
 
     /** Les suggestions affichées (sans les GIF, stickers et autres choix spéciaux). */
     private fun barNow() = slotText.filterNotNull().filter { !it.startsWith("\u0001") }
@@ -500,6 +502,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (q != null) { q.append(text); updateSearch(); return }
         val ic = target() ?: return
         closeTools()
+        // La lettre que l'espace d'avant a peut-être prise (bord haut de l'espace, sous « n »).
+        if (typed.isEmpty()) spaceMissed = if (spaceAfterWord) Engine.suggest?.letterAboveSpace(lastSpaceX, lastSpaceY) else null
         spaceAfterWord = false
         if (typed.isEmpty() && text != ":") afterColon = afterColon && isWordChar(text)
         // Un mot tapé à la main juste après un mot tracé : l'espace vient devant lui.
@@ -602,7 +606,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             r?.autoCorrect?.let { final = it }
             // Une espace en trop au milieu d'un mot (« a vec ») : on recolle.
             if (r != null && !r.typedIsWord) wordBeforeSpace(ic, literal)?.let { prev ->
-                Engine.suggest?.joined(prev, literal)?.let { final = it; joined = prev }
+                Engine.suggest?.joined(prev, literal, spaceMissed)?.let { final = it; joined = prev }
             }
         }
         keepAsTyped = null
