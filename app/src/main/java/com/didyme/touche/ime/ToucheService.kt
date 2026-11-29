@@ -444,6 +444,36 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** Où écrit la frappe : le bandeau de traduction s'il est ouvert, sinon le champ de l'app. */
     private fun target(): android.view.inputmethod.InputConnection? = bandEditor ?: currentInputConnection
 
+    /**
+     * Diagnostic du clavier « pas entièrement déplié » : à l'ouverture, puis 0,4 s et 1,2 s après,
+     * on note la hauteur voulue par le clavier, celle de la fenêtre et sa place à l'écran.
+     */
+    override fun onWindowShown() {
+        super.onWindowShown()
+        for (ms in longArrayOf(0, 400, 1200)) main.postDelayed({ logGeometry("ouvert +$ms ms") }, ms)
+    }
+
+    private var lastInsetsKey = -1L
+
+    private fun logGeometry(moment: String) {
+        val v = view ?: return
+        val decor = window?.window?.decorView ?: return
+        val root = v.parent as? View
+        val loc = IntArray(2).also { (root ?: v).getLocationOnScreen(it) }
+        val screenH = if (Build.VERSION.SDK_INT >= 30) {
+            (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).currentWindowMetrics.bounds.height()
+        } else resources.displayMetrics.heightPixels
+        val rootH = root?.height ?: -1
+        val ime = if (Build.VERSION.SDK_INT >= 30) decor.rootWindowInsets?.let {
+            "barres=" + it.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.tappableElement()).bottom
+        } ?: "insets=null" else ""
+        val bottom = loc[1] + rootH
+        val ok = v.height == v.measuredHeight && rootH >= v.height && decor.height >= rootH && bottom <= screenH + 1
+        android.util.Log.i("Touche", "hauteur [$moment] ${if (ok) "OK" else "ANOMALIE"} : clavier ${v.measuredHeight} mesuré / ${v.height} posé, " +
+            "racine $rootH, fenêtre ${decor.height}, haut à y=${loc[1]}, bas à $bottom sur écran $screenH, $ime, " +
+            "visible=${v.isShown}, layout demandé=${v.isLayoutRequested}")
+    }
+
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
         val v = view ?: return
@@ -454,6 +484,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         outInsets.visibleTopInsets = top
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
         outInsets.touchableRegion.set(0, top, v.width, v.height)
+        val key = (top.toLong() shl 32) or v.height.toLong()
+        if (key != lastInsetsKey) {
+            lastInsetsKey = key
+            android.util.Log.i("Touche", "hauteur : insets annoncés à l'app, haut $top, clavier ${v.height} px")
+        }
     }
 
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {

@@ -188,6 +188,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var swapRight = -1f
     private var stripPtrId = -1
     private var bottomInset = 0
+    private var lastMeasuredH = -1
 
     // --- Pointeurs ---------------------------------------------------------------------------
     private val ptrs = Array(10) { Ptr() }
@@ -314,7 +315,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         } else {
             @Suppress("DEPRECATION") insets.systemWindowInsetBottom
         }
-        if (b != bottomInset) { bottomInset = b; requestLayout() }
+        if (b != bottomInset) {
+            android.util.Log.i("Touche", "hauteur : marge du bas $bottomInset → $b px (visible=$isShown)")
+            bottomInset = b; requestLayout()
+        }
         return insets
     }
 
@@ -335,7 +339,12 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val g = geometry?.takeIf { it.m.width == w.toFloat() } ?: Geometry(spec, metrics(w)).also { geometry = it }
         // Les aperçus de la 1re rangée débordent au-dessus de la barre de suggestions.
         headroom = max(0f, g.m.keyHeight * 1.35f + dp(10f) - stripH).toInt()
-        setMeasuredDimension(w, headroom + bandH.toInt() + stripH.toInt() + g.height.toInt() + bottomInset)
+        val h = headroom + bandH.toInt() + stripH.toInt() + g.height.toInt() + bottomInset
+        if (h != lastMeasuredH) {
+            android.util.Log.i("Touche", "hauteur : mesurée $lastMeasuredH → $h px (touches ${g.height.toInt()}, bandeau ${bandH.toInt()}, marge $bottomInset, visible=$isShown)")
+            lastMeasuredH = h
+        }
+        setMeasuredDimension(w, h)
         val area = (g.height.toLong() shl 32) or bottomInset.toLong()
         if (area != lastArea) { lastArea = area; onKeysArea?.invoke(g.height.toInt(), bottomInset) }
     }
