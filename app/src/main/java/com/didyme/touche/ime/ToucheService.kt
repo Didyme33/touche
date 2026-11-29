@@ -450,10 +450,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
      */
     override fun onWindowShown() {
         super.onWindowShown()
-        for (ms in longArrayOf(0, 400, 1200)) main.postDelayed({ logGeometry("ouvert +$ms ms") }, ms)
+        for (ms in longArrayOf(0, 150, 400, 1200)) main.postDelayed({ logGeometry("ouvert +$ms ms") }, ms)
     }
 
     private var lastInsetsKey = -1L
+    private var healed = 0
 
     private fun logGeometry(moment: String) {
         val v = view ?: return
@@ -469,9 +470,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         } ?: "insets=null" else ""
         val bottom = loc[1] + rootH
         val ok = v.height == v.measuredHeight && rootH >= v.height && decor.height >= rootH && bottom <= screenH + 1
+        // Fenêtre plus courte que le clavier : on relance la mise en page plutôt que de laisser
+        // le bas du clavier coupé.
+        if (!ok && v.isShown) { v.relayoutAll(); healed++ }
         android.util.Log.i("Touche", "hauteur [$moment] ${if (ok) "OK" else "ANOMALIE"} : clavier ${v.measuredHeight} mesuré / ${v.height} posé, " +
             "racine $rootH, fenêtre ${decor.height}, haut à y=${loc[1]}, bas à $bottom sur écran $screenH, $ime, " +
-            "visible=${v.isShown}, layout demandé=${v.isLayoutRequested}")
+            "visible=${v.isShown}, layout demandé=${v.isLayoutRequested}, relances=$healed")
     }
 
     override fun onComputeInsets(outInsets: Insets) {

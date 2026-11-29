@@ -187,7 +187,13 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var swapLeft = -1f
     private var swapRight = -1f
     private var stripPtrId = -1
-    private var bottomInset = 0
+    /**
+     * Marge du bas (barre ⌄/⌨). Une vue neuve part de la dernière valeur connue : partir de 0
+     * fait mesurer le clavier trop court, et la fenêtre peut rester à cette hauteur même quand
+     * la vraie marge arrive juste après (vu sur le Pixel : vue 848 px dans une fenêtre de 740).
+     */
+    private var bottomInset = knownBottomInset.takeIf { it > 0 }
+        ?: context.getSharedPreferences(GEOM, Context.MODE_PRIVATE).getInt(GEOM_BOTTOM, 0)
     private var lastMeasuredH = -1
 
     // --- Pointeurs ---------------------------------------------------------------------------
@@ -317,7 +323,13 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         }
         if (b != bottomInset) {
             android.util.Log.i("Touche", "hauteur : marge du bas $bottomInset → $b px (visible=$isShown)")
-            bottomInset = b; requestLayout()
+            bottomInset = b
+            knownBottomInset = b
+            if (b > 0) context.getSharedPreferences(GEOM, Context.MODE_PRIVATE).edit().putInt(GEOM_BOTTOM, b).apply()
+            requestLayout()
+            // Arrivée pendant un passage de mise en page, la demande peut se perdre pour la racine
+            // et la fenêtre : on la renouvelle au tour suivant.
+            post { relayoutAll() }
         }
         return insets
     }
@@ -1233,7 +1245,19 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         if (vibrate) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
+    /** Redemande la mise en page jusqu'à la fenêtre (racine du clavier comprise). */
+    fun relayoutAll() {
+        requestLayout()
+        (parent as? View)?.requestLayout()
+        rootView?.requestLayout()
+    }
+
     private companion object {
+        /** Dernière marge du bas vue, gardée d'une vue du clavier à la suivante. */
+        @Volatile var knownBottomInset = 0
+        const val GEOM = "geometrie"
+        const val GEOM_BOTTOM = "marge_bas"
+
         private val LANG_NAMES = mapOf("fr" to "Français", "en" to "English")
         const val SLOT_TOOLS = 3
         const val SLOT_MIC = 4
