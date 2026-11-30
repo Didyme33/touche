@@ -88,16 +88,26 @@ abstract class Panel(context: Context, protected val theme: KeyboardTheme, prote
     /** Les onglets « Mes GIF | Klipy » : deux sources jamais mêlées (règle de Klipy). */
     protected fun gifTabs(klipy: Boolean) = LinearLayout(context).apply {
         orientation = HORIZONTAL
-        setPadding(dp(6f), dp(6f), dp(6f), 0)
+        background = rounded(theme.key, 9f)
+        setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
         listOf("Mes GIF" to false, "Klipy" to true).forEach { (name, isKlipy) ->
             val on = isKlipy == klipy
-            addView(label(name, 13.5f, on).apply {
-                background = if (on) rounded(theme.accentSoft, 8f) else null
+            addView(label(name, 13f, on).apply {
+                setPadding(dp(10f), 0, dp(10f), 0)
+                background = if (on) rounded(theme.accentSoft, 7f) else null
                 setTextColor(if (on) theme.accent else theme.legendMuted)
                 if (!on) setOnClickListener { if (isKlipy) host.openKlipy() else host.openGifs() }
-            }, LayoutParams(0, dp(32f), 1f).apply { marginEnd = dp(4f) })
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         }
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    }
+
+    /** La ligne de tête des GIF : les onglets à gauche, [rest] (recherche ou mots clés) à droite. */
+    protected fun gifHeader(klipy: Boolean, rest: View) = LinearLayout(context).apply {
+        orientation = HORIZONTAL
+        setPadding(dp(6f), dp(6f), dp(6f), dp(6f))
+        addView(gifTabs(klipy), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = dp(6f) })
+        addView(rest, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(50f))
     }
 
     /** Les onglets « Reformuler | Demander » en tête des deux panneaux de Gemma ; [onOther] : l'onglet d'en face. */
@@ -370,8 +380,7 @@ class GifPanel(
     }
 
     init {
-        if (!stickers) addView(gifTabs(klipy = false))
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(dp(6f), dp(6f), dp(6f), dp(6f)) }
+        val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(if (stickers) dp(6f) else 0, dp(6f), dp(6f), dp(6f)) }
         (listOf<String?>(null) + keywords.take(20)).forEach { k ->
             val chip = label(k ?: "Tous", 13f).apply {
                 setPadding(dp(12f), 0, dp(12f), 0)
@@ -381,10 +390,15 @@ class GifPanel(
             chips += chip
             row.addView(chip)
         }
-        addView(HorizontalScrollView(context).apply {
+        val chipsView = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             addView(row)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(44f)))
+        }
+        if (stickers) addView(chipsView, LayoutParams(LayoutParams.MATCH_PARENT, dp(44f)))
+        else {
+            row.setPadding(0, 0, 0, 0)
+            addView(gifHeader(klipy = false, chipsView))
+        }
         if (all.isEmpty()) {
             addView(label((if (stickers) "Aucun sticker pour l'instant." else "Aucun GIF pour l'instant.") +
                 "\nDepuis n'importe quelle app : Partager → Ajouter à Touche.", 14f).apply {

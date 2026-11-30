@@ -67,7 +67,6 @@ class KlipyPanel(context: Context, theme: KeyboardTheme, host: PanelHost, privat
     }
 
     init {
-        addView(gifTabs(klipy = true))
         val search = LinearLayout(context).apply {
             orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = rounded(theme.key, 9f)
@@ -80,7 +79,7 @@ class KlipyPanel(context: Context, theme: KeyboardTheme, host: PanelHost, privat
         }
         search.addView(searchText, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         search.addView(label(if (query.isEmpty()) "TENDANCES" else "RECHERCHE", 9.5f).apply { setTextColor(theme.legendMuted); letterSpacing = 0.06f })
-        addView(search, LayoutParams(LayoutParams.MATCH_PARENT, dp(38f)).apply { setMargins(dp(6f), dp(6f), dp(6f), dp(6f)) })
+        addView(gifHeader(klipy = true, search))
 
         grid.numColumns = 3
         grid.horizontalSpacing = dp(5f)
@@ -98,13 +97,15 @@ class KlipyPanel(context: Context, theme: KeyboardTheme, host: PanelHost, privat
         body.addView(grid, FrameLayout.LayoutParams(-1, -1))
         body.addView(note, FrameLayout.LayoutParams(-1, -1))
         addView(body, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(label("RÉSULTATS KLIPY VIA TOUCHE GIF", 9.5f).apply {
-            setTextColor(theme.legendMuted); letterSpacing = 0.06f; setPadding(0, dp(4f), 0, 0)
-        })
         addView(bottomBar(
             barKey("ABC", 1.5f) { host.panelBack() },
             barKey("Emoji", 2f) { host.openEmojiPanel() },
-            barKey("Touche GIF", 4f) { k.klipyOpenApp() },
+            barKey("Touche GIF", 3f) { k.klipyOpenApp() },
+            // Les résultats viennent de Klipy, par Touche GIF : dit en bas plutôt qu'en ligne à part.
+            label("via KLIPY", 9.5f).apply {
+                setTextColor(theme.legendMuted); letterSpacing = 0.06f
+                layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1.3f)
+            },
         ))
         showNote("Chargement…")
     }

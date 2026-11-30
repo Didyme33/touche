@@ -181,6 +181,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     private var searchResults: List<String> = emptyList()
     /** Appelé quand la zone des touches change : (hauteur, marge du bas) en pixels. */
     var onKeysArea: ((Int, Int) -> Unit)? = null
+    /** Hauteur ajoutée au-dessus des touches quand un panneau en demande plus (GIF), en pixels. */
+    var panelExtra = 0
+        set(v) { if (field != v) { field = v; relayoutAll() } }
     private var lastArea = 0L
     private var stripPressed = -1
     /** La pastille ⇄ du bandeau (x), mesurée au dessin ; -1 sans pastille. */
@@ -351,14 +354,15 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         val g = geometry?.takeIf { it.m.width == w.toFloat() } ?: Geometry(spec, metrics(w)).also { geometry = it }
         // Les aperçus de la 1re rangée débordent au-dessus de la barre de suggestions.
         headroom = max(0f, g.m.keyHeight * 1.35f + dp(10f) - stripH).toInt()
-        val h = headroom + bandH.toInt() + stripH.toInt() + g.height.toInt() + bottomInset
+        val area = g.height.toInt() + panelExtra
+        val h = headroom + bandH.toInt() + stripH.toInt() + area + bottomInset
         if (h != lastMeasuredH) {
             android.util.Log.i("Touche", "hauteur : mesurée $lastMeasuredH → $h px (touches ${g.height.toInt()}, bandeau ${bandH.toInt()}, marge $bottomInset, visible=$isShown)")
             lastMeasuredH = h
         }
         setMeasuredDimension(w, h)
-        val area = (g.height.toLong() shl 32) or bottomInset.toLong()
-        if (area != lastArea) { lastArea = area; onKeysArea?.invoke(g.height.toInt(), bottomInset) }
+        val key = (area.toLong() shl 32) or bottomInset.toLong()
+        if (key != lastArea) { lastArea = key; onKeysArea?.invoke(area, bottomInset) }
     }
 
     // --- Dessin ------------------------------------------------------------------------------

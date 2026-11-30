@@ -2164,6 +2164,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
         box.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         panel = p
+        // Les GIF montent plus haut que les touches : sinon il n'en reste qu'une rangée visible.
+        v.panelExtra = if (p == Panel.GIFS || p == Panel.KLIPY || p == Panel.STICKERS) gifExtra() else 0
         v.panelOpen = true
         v.setSuggestions(arrayOfNulls(3), -1)
         slotText.fill(null)
@@ -2176,7 +2178,19 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (panel == Panel.KLIPY) { klipyPanelRef = null; com.didyme.touche.gif.KlipyClient.clearThumbnails() }
         panelBox?.removeAllViews()
         panel = Panel.NONE
+        view?.panelExtra = 0
         view?.panelOpen = false
+    }
+
+    /** Hauteur ajoutée aux panneaux de GIF : 130 dp, sans que le clavier passe 55 % de l'écran. */
+    private fun gifExtra(): Int {
+        val v = view ?: return 0
+        val d = resources.displayMetrics
+        val screenH = if (Build.VERSION.SDK_INT >= 30) {
+            (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).currentWindowMetrics.bounds.height()
+        } else d.heightPixels
+        val visible = v.measuredHeight - v.headroom - v.panelExtra
+        return (130 * d.density).toInt().coerceAtMost((screenH * 0.55f).toInt() - visible).coerceAtLeast(0)
     }
 
     override fun panelBack() {
