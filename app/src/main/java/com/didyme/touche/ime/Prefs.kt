@@ -164,6 +164,35 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_THEME, THEME_SYSTEM) ?: THEME_SYSTEM
         set(v) = sp.edit().putString(KEY_THEME, v).apply()
 
+    // Apparence (maquette validée le 03/12/2026). `theme` ci-dessus reste le mode Système / Clair / Sombre.
+    var palette: String
+        get() = sp.getString("palette", KeyboardTheme.COBALT) ?: KeyboardTheme.COBALT
+        set(v) = sp.edit().putString("palette", v).apply()
+    /** « auto » : l'accent du thème ; sinon un de [KeyboardTheme.ACCENTS]. */
+    var accent: String
+        get() = sp.getString("accent", "auto") ?: "auto"
+        set(v) = sp.edit().putString("accent", v).apply()
+    /** Style des touches : [STYLE_FILLED], [STYLE_OUTLINE] ou [STYLE_FLAT]. */
+    var keyStyle: String
+        get() = sp.getString("key_style", STYLE_FILLED) ?: STYLE_FILLED
+        set(v) = sp.edit().putString("key_style", v).apply()
+    /** Rayon des coins des touches, en dp : 3, 8 (défaut) ou 14. */
+    var keyRadius: Int
+        get() = sp.getInt("key_radius", 8)
+        set(v) = sp.edit().putInt("key_radius", v).apply()
+    /** Police des touches : atkinson, inter, roboto, nunito, mono. */
+    var keyFont: String
+        get() = sp.getString("key_font", "atkinson") ?: "atkinson"
+        set(v) = sp.edit().putString("key_font", v).apply()
+    /** Taille des lettres : 0 petite, 1 normale, 2 grande. */
+    var letterSize: Int
+        get() = sp.getInt("letter_size", 1)
+        set(v) = sp.edit().putInt("letter_size", v).apply()
+    /** Chiffres en petit sur la première rangée. */
+    var digits: Boolean
+        get() = sp.getBoolean("digits", true)
+        set(v) = sp.edit().putBoolean("digits", v).apply()
+
     companion object {
         const val KEY_VIBRATE = "vibrate"
         const val KEY_SOUND = "sound"
@@ -190,6 +219,9 @@ class Prefs(context: Context) {
         const val KEY_DICTATION_DIAG = "dictation_diag"
         const val KEY_HEIGHT_MIN = 44
         const val KEY_HEIGHT_MAX = 64
+        const val STYLE_FILLED = "filled"
+        const val STYLE_OUTLINE = "outline"
+        const val STYLE_FLAT = "flat"
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"

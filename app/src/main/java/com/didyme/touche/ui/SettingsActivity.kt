@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -144,6 +145,8 @@ class SettingsActivity : Activity() {
             }
         }
 
+        bindLook()
+
         findViewById<TextView>(R.id.openTry).setOnClickListener {
             startActivity(Intent(this, TryActivity::class.java))
         }
@@ -157,6 +160,61 @@ class SettingsActivity : Activity() {
             report.text = buildReport()
         }
         findViewById<TextView>(R.id.privacy).text = privacyText()
+    }
+
+    /** Un groupe de boutons radio lié à une préférence : [items] = (bouton, valeur). */
+    private fun <T> bindRadio(group: Int, items: List<Pair<Int, T>>, current: T, set: (T) -> Unit) {
+        val g = findViewById<RadioGroup>(group)
+        g.check(items.firstOrNull { it.second == current }?.first ?: items.first().first)
+        g.setOnCheckedChangeListener { _, id -> items.firstOrNull { it.first == id }?.let { set(it.second) } }
+    }
+
+    /** La section Apparence : thème, accent, touches, police. Le clavier suit en direct. */
+    private fun bindLook() {
+        findViewById<TextView>(R.id.lookTry).setOnClickListener { startActivity(Intent(this, TryActivity::class.java)) }
+        bindRadio(R.id.palette, listOf(R.id.palCobalt to "cobalt", R.id.palGraphite to "graphite", R.id.palNuit to "nuit",
+            R.id.palPapier to "papier", R.id.palContraste to "contraste", R.id.palFond to "fond"), prefs.palette) { prefs.palette = it; prefs.accent = "auto"; updateAccents() }
+        if (Build.VERSION.SDK_INT < 31) findViewById<View>(R.id.palFond).isEnabled = false
+        bindRadio(R.id.keyStyle, listOf(R.id.stFilled to Prefs.STYLE_FILLED, R.id.stOutline to Prefs.STYLE_OUTLINE, R.id.stFlat to Prefs.STYLE_FLAT), prefs.keyStyle) { prefs.keyStyle = it }
+        bindRadio(R.id.keyRadius, listOf(R.id.radSquare to 3, R.id.radRound to 8, R.id.radPill to 14), prefs.keyRadius) { prefs.keyRadius = it }
+        bindRadio(R.id.keyFont, listOf(R.id.fontAtkinson to "atkinson", R.id.fontInter to "inter", R.id.fontRoboto to "roboto",
+            R.id.fontNunito to "nunito", R.id.fontMono to "mono"), prefs.keyFont) { prefs.keyFont = it }
+        // Chaque police se montre dans sa propre police.
+        findViewById<TextView>(R.id.fontInter).typeface = resources.getFont(R.font.inter_var)
+        findViewById<TextView>(R.id.fontRoboto).typeface = android.graphics.Typeface.SANS_SERIF
+        findViewById<TextView>(R.id.fontNunito).typeface = resources.getFont(R.font.nunito_var)
+        findViewById<TextView>(R.id.fontMono).typeface = resources.getFont(R.font.jetbrains_mono_var)
+        // Polices variables : sans réglage, Nunito s'affiche en très maigre.
+        for (id in listOf(R.id.fontInter, R.id.fontNunito, R.id.fontMono)) findViewById<TextView>(id).fontVariationSettings = "'wght' 400"
+        bindRadio(R.id.letterSize, listOf(R.id.sizeSmall to 0, R.id.sizeNormal to 1, R.id.sizeLarge to 2), prefs.letterSize) { prefs.letterSize = it }
+        bindSwitch(R.id.digits, prefs.digits) { prefs.digits = it }
+        updateAccents()
+    }
+
+    /** Six pastilles ; grisées quand le thème impose son accent. */
+    private fun updateAccents() {
+        val row = findViewById<android.widget.LinearLayout>(R.id.accentRow)
+        val locked = prefs.palette in setOf("graphite", "contraste", "fond")
+        findViewById<View>(R.id.accentNote).visibility = if (locked) View.VISIBLE else View.GONE
+        row.removeAllViews()
+        val d = resources.displayMetrics.density
+        for (name in com.didyme.touche.ime.KeyboardTheme.ACCENTS) {
+            val on = name == prefs.accent && !locked
+            val dot = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(com.didyme.touche.ime.KeyboardTheme.accentSwatch(name))
+                    if (on) setStroke((3 * d).toInt(), 0xFF16191F.toInt())
+                }
+                alpha = if (locked) 0.3f else 1f
+                isEnabled = !locked
+                contentDescription = name
+                setOnClickListener { prefs.accent = name; updateAccents() }
+            }
+            row.addView(dot, android.widget.LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt()).apply {
+                marginEnd = (12 * d).toInt(); gravity = android.view.Gravity.CENTER_VERTICAL
+            })
+        }
     }
 
     private fun clearMisses() {

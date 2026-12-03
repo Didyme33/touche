@@ -518,6 +518,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             prefs.vibrate, prefs.sound, prefs.preview,
         )
         view?.configureGestures(prefs.gestures, prefs.gestureTrace)
+        view?.configureLook(prefs.keyStyle, prefs.keyRadius, prefs.keyFont, prefs.letterSize, prefs.digits)
     }
 
     // --- Frappe -------------------------------------------------------------------------------

@@ -495,6 +495,7 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 - Stickers de départ : images Noto Emoji de Google (Apache 2.0,
   https://github.com/googlefonts/noto-emoji), légendes en Baloo 2 (SIL Open Font License 1.1).
 - Police : Atkinson Hyperlegible Next, SIL Open Font License 1.1 (`OFL-atkinson.txt`).
+- Polices au choix (Réglages › Apparence) : Inter (`OFL-inter.txt`), Nunito (`OFL-nunito.txt`), JetBrains Mono (`OFL-jetbrainsmono.txt`), SIL Open Font License 1.1 ; Roboto = police du système.
 - Listes de mots : AOSP / OpenBoard (Apache 2.0) et listes « experimental » de HeliBoard tirées
   des corpus de Leipzig (CC BY 4.0, https://wortschatz.uni-leipzig.de) :
   https://codeberg.org/Helium314/aosp-dictionaries

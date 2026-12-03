@@ -237,7 +237,10 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
     // --- Peinture (allouée une fois) ----------------------------------------------------------
     private val density = resources.displayMetrics.density
     private val scaled = resources.displayMetrics.scaledDensity
-    private val font: Typeface = resources.getFont(R.font.atkinson_next)
+    private val atkinson: Typeface = resources.getFont(R.font.atkinson_next)
+    private var font: Typeface = atkinson
+    /** Toutes les peintures de texte : elles changent de police ensemble. */
+    private val textPaints = ArrayList<Paint>()
     private val bg = Paint()
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -266,6 +269,41 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         textSize = sp * scaled
         textAlign = Paint.Align.CENTER
         fontVariationSettings = "'wght' $weight"
+        textPaints += this
+    }
+
+    // --- Apparence ---------------------------------------------------------------------------
+    private var keyStyle = Prefs.STYLE_FILLED
+    private var keyRadiusDp = 8f
+    private var showDigits = true
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** Style et rayon des touches, police, taille des lettres (0 petite, 1 normale, 2 grande), chiffres. */
+    fun configureLook(style: String, radiusDp: Int, fontName: String, letterSize: Int, digits: Boolean) {
+        keyStyle = style
+        keyRadiusDp = radiusDp.toFloat()
+        showDigits = digits
+        val tf = when (fontName) {
+            "inter" -> resources.getFont(R.font.inter_var)
+            "nunito" -> resources.getFont(R.font.nunito_var)
+            "mono" -> resources.getFont(R.font.jetbrains_mono_var)
+            "roboto" -> Typeface.SANS_SERIF
+            else -> atkinson
+        }
+        if (tf !== font) {
+            font = tf
+            for (p in textPaints) {
+                val v = p.fontVariationSettings
+                p.typeface = tf
+                // Remis à zéro d'abord : Paint ignore un réglage identique au précédent, même après un changement de police.
+                p.fontVariationSettings = null
+                if (v != null) p.fontVariationSettings = v
+            }
+        }
+        // Chasse fixe : un peu plus petite, ses lettres sont plus larges.
+        val scale = floatArrayOf(0.86f, 1f, 1.14f)[letterSize.coerceIn(0, 2)] * (if (fontName == "mono") 0.92f else 1f)
+        letterPaint.textSize = 22f * scaled * scale
+        invalidate()
     }
 
     private fun dp(v: Float) = v * density
@@ -716,12 +754,30 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
             mod -> theme.keyMod
             else -> theme.key
         }
-        val r = dp(8f)
-        rect.set(k.left, top + k.top + dp(1f), k.right, top + k.bottom + dp(1f))
-        c.drawRoundRect(rect, r, r, shadowPaint)
+        val r = dp(keyRadiusDp)
+        // Contour et Sans bord : seule la touche pressée, ↵ et ⇧ verrouillé gardent un fond ;
+        // Sans bord garde aussi l'espace, pour qu'on la voie.
+        val strong = type == KeyType.ENTER || pressed || (type == KeyType.SHIFT && shift == Shift.State.LOCKED)
+        val filled = keyStyle == Prefs.STYLE_FILLED || theme.bordered || strong ||
+            (keyStyle == Prefs.STYLE_FLAT && type == KeyType.SPACE)
+        if (keyStyle == Prefs.STYLE_FILLED && !theme.bordered && theme.shadow != 0) {
+            rect.set(k.left, top + k.top + dp(1f), k.right, top + k.bottom + dp(1f))
+            c.drawRoundRect(rect, r, r, shadowPaint)
+        }
         rect.set(k.left, top + k.top, k.right, top + k.bottom)
-        keyPaint.color = color
-        c.drawRoundRect(rect, r, r, keyPaint)
+        if (filled) {
+            keyPaint.color = if (keyStyle == Prefs.STYLE_FLAT && type == KeyType.SPACE && !pressed) theme.keyMod else color
+            val rr = if (keyStyle == Prefs.STYLE_FLAT && type == KeyType.SPACE) rect.height() / 2 else r
+            c.drawRoundRect(rect, rr, rr, keyPaint)
+        }
+        if ((theme.bordered || keyStyle == Prefs.STYLE_OUTLINE) && type != KeyType.ENTER) {
+            outlinePaint.color = if (theme.bordered) theme.line else theme.line
+            outlinePaint.strokeWidth = if (theme.bordered) dp(2f) else dp(1.5f)
+            val h = outlinePaint.strokeWidth / 2
+            rect.inset(h, h)
+            c.drawRoundRect(rect, r, r, outlinePaint)
+            rect.inset(-h, -h)
+        }
         if (type == KeyType.ENTER && pressed) {
             keyPaint.color = 0x33000000
             c.drawRoundRect(rect, r, r, keyPaint)
@@ -733,7 +789,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
                 val label = if (lettersLayout && host.shift.isUpper) upper[i] else lower[i]
                 letterPaint.color = theme.legend
                 c.drawText(label, cx, baseline(letterPaint, cy), letterPaint)
-                val hint = k.spec.hint
+                val hint = k.spec.hint?.takeIf { showDigits || !it.all(Char::isDigit) }
                 if (hint != null) {
                     hintPaint.color = theme.legendMuted
                     hintPaint.textAlign = Paint.Align.RIGHT
@@ -832,7 +888,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         c.drawText(w, rect.centerX(), baseline(gestureText, rect.centerY()), gestureText)
     }
 
-    private fun bubbleColor() = if (theme === KeyboardTheme.DARK) theme.keyMod else theme.key
+    private fun bubbleColor() = if (theme.dark) theme.keyMod else theme.key
 
     private fun drawPreview(c: Canvas, g: Geometry, top: Float) {
         if (!showPreview) return
