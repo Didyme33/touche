@@ -279,6 +279,15 @@
                 android:id="@+id/dictationDiag"
                 style="@style/Touche.Switch"
                 android:text="Diagnostic : moteurs en direct pendant la dictée (Kroko, Silero, Parakeet)" />
+            <Switch
+                android:id="@+id/translateGemma"
+                style="@style/Touche.Switch"
+                android:text="Traduire avec Gemma" />
+            <TextView
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="↵ traduit tout le message, un second ↵ le valide : plus naturel, environ 2 s. Sans : Bergamot traduit en direct pendant la frappe." />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"

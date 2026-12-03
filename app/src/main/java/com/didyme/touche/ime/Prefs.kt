@@ -117,6 +117,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DICTATION_READY, true)
         set(v) = sp.edit().putBoolean(KEY_DICTATION_READY, v).apply()
 
+    /** Le bandeau traduit avec Gemma, au ↵ (sinon Bergamot, en direct pendant la frappe). */
+    var translateGemma: Boolean
+        get() = sp.getBoolean("translate_gemma", true)
+        set(v) = sp.edit().putBoolean("translate_gemma", v).apply()
+
     /** Reformulation sur le GPU (sinon le CPU, par défaut : aussi rapide sur des messages). */
     var rewriteGpu: Boolean
         get() = sp.getBoolean("rewrite_gpu", false)
