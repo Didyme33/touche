@@ -63,12 +63,14 @@ class KeyboardTheme(
 
         fun resolve(context: Context, choice: String): KeyboardTheme {
             val prefs = Prefs(context)
-            val dark = when (choice) {
-                Prefs.THEME_LIGHT -> false
-                Prefs.THEME_DARK -> true
-                else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-            }
-            return build(context, prefs.palette, dark, prefs.accent)
+            return build(context, prefs.palette, isDark(context, choice), prefs.accent)
+        }
+
+        /** Le mode choisi (système, clair, sombre) donne-t-il le sombre ? */
+        fun isDark(context: Context, choice: String) = when (choice) {
+            Prefs.THEME_LIGHT -> false
+            Prefs.THEME_DARK -> true
+            else -> context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         }
 
         fun build(context: Context, palette: String, dark: Boolean, accent: String): KeyboardTheme {

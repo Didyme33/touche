@@ -405,10 +405,19 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     // --- Dessin ------------------------------------------------------------------------------
 
+    /** Capture pour les réglages : ne compte pas dans le banc. */
+    var shot = false
+    /** Captures : haut de la barre de suggestions, haut et bas des touches (px). */
+    val shotStripTop get() = stripTop
+    val shotKeysTop get() = keysTop
+    val shotBottom get() = height - bottomInset
+
     override fun onDraw(c: Canvas) {
-        val now = System.nanoTime()
-        Bench.drawing(now)
-        Bench.drawn(now, scene())
+        if (!shot) {
+            val now = System.nanoTime()
+            Bench.drawing(now)
+            Bench.drawn(now, scene())
+        }
         val g = geometry ?: return
         bg.color = theme.background
         c.drawRect(0f, headroom.toFloat(), width.toFloat(), height.toFloat(), bg)

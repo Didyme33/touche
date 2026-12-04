@@ -19,6 +19,7 @@ import android.widget.Toast
 import com.didyme.touche.BuildConfig
 import com.didyme.touche.R
 import com.didyme.touche.bench.Bench
+import com.didyme.touche.ime.KeyboardTheme
 import com.didyme.touche.ime.Prefs
 import com.didyme.touche.predict.Engine
 import java.util.Locale
@@ -126,7 +127,7 @@ class SettingsActivity : Activity() {
                 heightLabel.text = "Hauteur des touches : ${p + Prefs.KEY_HEIGHT_MIN} dp"
             }
             override fun onStartTrackingTouch(s: SeekBar) {}
-            override fun onStopTrackingTouch(s: SeekBar) { prefs.keyHeightDp = s.progress + Prefs.KEY_HEIGHT_MIN }
+            override fun onStopTrackingTouch(s: SeekBar) { prefs.keyHeightDp = s.progress + Prefs.KEY_HEIGHT_MIN; refreshLook() }
         })
 
         val theme = findViewById<RadioGroup>(R.id.theme)
@@ -143,6 +144,7 @@ class SettingsActivity : Activity() {
                 R.id.themeDark -> Prefs.THEME_DARK
                 else -> Prefs.THEME_SYSTEM
             }
+            refreshLook()
         }
 
         bindLook()
@@ -169,50 +171,200 @@ class SettingsActivity : Activity() {
         g.setOnCheckedChangeListener { _, id -> items.firstOrNull { it.first == id }?.let { set(it.second) } }
     }
 
-    /** La section Apparence : thème, accent, touches, police. Le clavier suit en direct. */
+    /** La section Apparence : de vraies captures du clavier à choisir. Le clavier suit en direct. */
     private fun bindLook() {
         findViewById<TextView>(R.id.lookTry).setOnClickListener { startActivity(Intent(this, TryActivity::class.java)) }
-        bindRadio(R.id.palette, listOf(R.id.palCobalt to "cobalt", R.id.palGraphite to "graphite", R.id.palNuit to "nuit",
-            R.id.palPapier to "papier", R.id.palContraste to "contraste", R.id.palFond to "fond"), prefs.palette) { prefs.palette = it; prefs.accent = "auto"; updateAccents() }
-        if (Build.VERSION.SDK_INT < 31) findViewById<View>(R.id.palFond).isEnabled = false
-        bindRadio(R.id.keyStyle, listOf(R.id.stFilled to Prefs.STYLE_FILLED, R.id.stOutline to Prefs.STYLE_OUTLINE, R.id.stFlat to Prefs.STYLE_FLAT), prefs.keyStyle) { prefs.keyStyle = it }
-        bindRadio(R.id.keyRadius, listOf(R.id.radSquare to 3, R.id.radRound to 8, R.id.radPill to 14), prefs.keyRadius) { prefs.keyRadius = it }
-        bindRadio(R.id.keyFont, listOf(R.id.fontAtkinson to "atkinson", R.id.fontInter to "inter", R.id.fontRoboto to "roboto",
-            R.id.fontNunito to "nunito", R.id.fontMono to "mono"), prefs.keyFont) { prefs.keyFont = it }
-        // Chaque police se montre dans sa propre police.
-        findViewById<TextView>(R.id.fontInter).typeface = resources.getFont(R.font.inter_var)
-        findViewById<TextView>(R.id.fontRoboto).typeface = android.graphics.Typeface.SANS_SERIF
-        findViewById<TextView>(R.id.fontNunito).typeface = resources.getFont(R.font.nunito_var)
-        findViewById<TextView>(R.id.fontMono).typeface = resources.getFont(R.font.jetbrains_mono_var)
-        // Polices variables : sans réglage, Nunito s'affiche en très maigre.
-        for (id in listOf(R.id.fontInter, R.id.fontNunito, R.id.fontMono)) findViewById<TextView>(id).fontVariationSettings = "'wght' 400"
-        bindRadio(R.id.letterSize, listOf(R.id.sizeSmall to 0, R.id.sizeNormal to 1, R.id.sizeLarge to 2), prefs.letterSize) { prefs.letterSize = it }
-        bindSwitch(R.id.digits, prefs.digits) { prefs.digits = it }
+        bindRadio(R.id.letterSize, listOf(R.id.sizeSmall to 0, R.id.sizeNormal to 1, R.id.sizeLarge to 2), prefs.letterSize) { prefs.letterSize = it; refreshLook() }
+        bindSwitch(R.id.digits, prefs.digits) { prefs.digits = it; refreshLook() }
         updateAccents()
+        // Les tailles des vignettes ne sont connues qu'après la mise en page.
+        findViewById<View>(R.id.paletteGrid).post { refreshLook() }
     }
 
-    /** Six pastilles ; grisées quand le thème impose son accent. */
+    private val shot by lazy { KeyboardShot(this) }
+
+    private fun look(palette: String = prefs.palette, style: String = prefs.keyStyle, radius: Int = prefs.keyRadius, font: String = prefs.keyFont) =
+        KeyboardShot.Look(palette, KeyboardTheme.isDark(this, prefs.theme), prefs.accent, style, radius, font, prefs.letterSize, prefs.digits)
+
+    /** Les captures se dessinent sur ce fil : le toucher reste immédiat, les images suivent. */
+    private val lookExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val lookGen = java.util.concurrent.atomic.AtomicInteger()
+    private var grids: List<TileGrid<*>> = emptyList()
+
+    /** Redessine l'aperçu et toutes les vignettes avec les réglages du moment. */
+    private fun refreshLook() {
+        val box = findViewById<android.widget.LinearLayout>(R.id.paletteGrid)
+        if (box.width == 0) return
+        val w = resources.displayMetrics.widthPixels
+        val kh = prefs.keyHeightDp
+        val preview = findViewById<android.widget.ImageView>(R.id.lookPreview)
+        val pw = (preview.parent as View).let { it.width - it.paddingLeft - it.paddingRight }
+        val first = grids.isEmpty()
+        if (first) {
+            preview.clipToOutline = true
+            preview.outlineProvider = rounded(12f)
+            grids = listOf(
+                TileGrid(R.id.paletteGrid, 2, PALETTES, KeyboardShot.FULL, { prefs.palette }, { look(palette = it) },
+                    enabled = { it != "fond" || Build.VERSION.SDK_INT >= 31 }) { prefs.palette = it; prefs.accent = "auto"; updateAccents() },
+                TileGrid(R.id.styleGrid, 3, STYLES, KeyboardShot.CORNER, { prefs.keyStyle }, { look(style = it) }) { prefs.keyStyle = it },
+                TileGrid(R.id.radiusGrid, 3, RADII, KeyboardShot.CORNER, { prefs.keyRadius }, { look(radius = it) }) { prefs.keyRadius = it },
+                TileGrid(R.id.fontGrid, 2, FONTS, KeyboardShot.ROW, { prefs.keyFont }, { look(font = it) }) { prefs.keyFont = it },
+            )
+            // L'aperçu tout de suite, pour que la page ne saute pas.
+            preview.setImageBitmap(shot.render(look(), kh, w, pw.toFloat() / w))
+        }
+        for (g in grids) g.select()
+        // Les apparences se lisent ici ; le dessin se fait sur l'autre fil, aperçu d'abord.
+        val jobs = ArrayList<Pair<android.widget.ImageView, () -> android.graphics.Bitmap>>()
+        if (!first) { val l = look(); jobs += preview to { shot.render(l, kh, w, pw.toFloat() / w) } }
+        for (g in grids) jobs += g.jobs(kh, w)
+        val gen = lookGen.incrementAndGet()
+        lookExec.execute {
+            val t0 = System.nanoTime()
+            for ((iv, job) in jobs) {
+                if (lookGen.get() != gen) return@execute
+                val b = job()
+                runOnUiThread { if (lookGen.get() == gen) iv.setImageBitmap(b) }
+            }
+            android.util.Log.i("Touche", "réglages : ${jobs.size} captures en ${(System.nanoTime() - t0) / 1_000_000} ms")
+        }
+    }
+
+    override fun onDestroy() {
+        lookExec.shutdownNow()
+        super.onDestroy()
+    }
+
+    /** Une option à vignette : valeur, nom, précision (ou null). */
+    private class Opt<T>(val value: T, val name: String, val note: String? = null)
+
+    /** Une grille de [cols] vignettes ; celle de la valeur [current] est cerclée. */
+    private inner class TileGrid<T>(
+        container: Int, cols: Int, private val opts: List<Opt<T>>, private val crop: KeyboardShot.Crop,
+        private val current: () -> T, private val lookOf: (T) -> KeyboardShot.Look,
+        private val enabled: (T) -> Boolean = { true }, private val pick: (T) -> Unit,
+    ) {
+        private val d = resources.displayMetrics.density
+        private val ring = (3 * d).toInt()
+        private val images = ArrayList<android.widget.ImageView>()
+        private val frames = ArrayList<View>()
+        private val titles = ArrayList<TextView>()
+        private val cells = ArrayList<View>()
+        private val scale: Float
+
+        init {
+            val box = findViewById<android.widget.LinearLayout>(container)
+            box.removeAllViews()
+            val gap = (10 * d).toInt()
+            val cellW = (box.width - gap * (cols - 1)) / cols
+            scale = (cellW - 2 * ring) / (resources.displayMetrics.widthPixels * (crop.right - crop.left))
+            val atkinson = resources.getFont(R.font.atkinson_next)
+            var row: android.widget.LinearLayout? = null
+            for ((i, o) in opts.withIndex()) {
+                if (i % cols == 0) {
+                    row = android.widget.LinearLayout(this@SettingsActivity).also {
+                        box.addView(it, android.widget.LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = (12 * d).toInt() })
+                    }
+                }
+                val ok = enabled(o.value)
+                val cell = android.widget.LinearLayout(this@SettingsActivity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    alpha = if (ok) 1f else 0.35f
+                    isEnabled = ok
+                    if (ok) setOnClickListener { pick(o.value); refreshLook() }
+                }
+                val frame = android.widget.FrameLayout(this@SettingsActivity).apply { setPadding(ring, ring, ring, ring) }
+                val img = android.widget.ImageView(this@SettingsActivity).apply {
+                    adjustViewBounds = true
+                    clipToOutline = true
+                    outlineProvider = rounded(10f)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                // En attendant la capture, la case a déjà la bonne hauteur (celle de l'aperçu).
+                img.setImageDrawable(shot.placeholder(prefs.keyHeightDp, resources.displayMetrics.widthPixels, scale, crop))
+                frame.addView(img, android.widget.FrameLayout.LayoutParams(-1, -2))
+                cell.addView(frame, android.widget.LinearLayout.LayoutParams(-1, -2))
+                val title = TextView(this@SettingsActivity).apply {
+                    text = o.name
+                    textSize = 14f
+                    typeface = atkinson
+                    setPadding(0, (6 * d).toInt(), 0, 0)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                cell.addView(title)
+                o.note?.let { n ->
+                    cell.addView(TextView(this@SettingsActivity).apply {
+                        text = n
+                        typeface = atkinson
+                        textSize = 12.5f
+                        setTextColor(getColor(R.color.muted))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    })
+                }
+                row!!.addView(cell, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { if (i % cols > 0) marginStart = gap })
+                images += img; frames += frame; titles += title; cells += cell
+            }
+            // Dernière rangée incomplète : des cases vides gardent la largeur des vignettes.
+            repeat((cols - opts.size % cols) % cols) {
+                row!!.addView(View(this@SettingsActivity), android.widget.LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = gap })
+            }
+        }
+
+        fun select() {
+            val cur = current()
+            val atkinson = resources.getFont(R.font.atkinson_next)
+            for ((i, o) in opts.withIndex()) {
+                val on = o.value == cur
+                frames[i].background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 13 * d
+                    if (on) setStroke(ring, getColor(R.color.accent)) else setStroke((1 * d).toInt(), getColor(R.color.line))
+                }
+                titles[i].setTypeface(atkinson, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                titles[i].setTextColor(getColor(if (on) R.color.accent else R.color.ink))
+                cells[i].isSelected = on
+                cells[i].contentDescription = o.name + (o.note?.let { ", $it" } ?: "") + if (on) ", choisi" else ""
+            }
+        }
+
+        fun jobs(kh: Int, w: Int): List<Pair<android.widget.ImageView, () -> android.graphics.Bitmap>> =
+            opts.mapIndexed { i, o -> val l = lookOf(o.value); images[i] to { shot.render(l, kh, w, scale, crop) } }
+    }
+
+    private fun rounded(radiusDp: Float) = object : android.view.ViewOutlineProvider() {
+        override fun getOutline(v: View, o: android.graphics.Outline) {
+            o.setRoundRect(0, 0, v.width, v.height, radiusDp * resources.displayMetrics.density)
+        }
+    }
+
+    /**
+     * Les pastilles d'accent : la 1re est celle du thème (« auto »), puis six couleurs,
+     * grisées quand le thème impose la sienne.
+     */
     private fun updateAccents() {
         val row = findViewById<android.widget.LinearLayout>(R.id.accentRow)
         val locked = prefs.palette in setOf("graphite", "contraste", "fond")
-        findViewById<View>(R.id.accentNote).visibility = if (locked) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.accentNote).text =
+            if (locked) "Ce thème a sa propre couleur d'accent." else "Le premier rond : la couleur du thème."
         row.removeAllViews()
         val d = resources.displayMetrics.density
-        for (name in com.didyme.touche.ime.KeyboardTheme.ACCENTS) {
-            val on = name == prefs.accent && !locked
+        val own = KeyboardTheme.build(this, prefs.palette, false, "auto").accent
+        for (name in listOf("auto") + KeyboardTheme.ACCENTS) {
+            val auto = name == "auto"
+            val on = if (locked) auto else name == prefs.accent || (auto && prefs.accent !in KeyboardTheme.ACCENTS)
             val dot = View(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(com.didyme.touche.ime.KeyboardTheme.accentSwatch(name))
-                    if (on) setStroke((3 * d).toInt(), 0xFF16191F.toInt())
+                    setColor(if (auto) own else KeyboardTheme.accentSwatch(name))
+                    if (on) setStroke((3 * d).toInt(), getColor(R.color.ink))
                 }
-                alpha = if (locked) 0.3f else 1f
+                alpha = if (locked && !auto) 0.3f else 1f
                 isEnabled = !locked
-                contentDescription = name
-                setOnClickListener { prefs.accent = name; updateAccents() }
+                isSelected = on
+                contentDescription = (if (auto) "Couleur du thème" else name) + if (on) ", choisie" else ""
+                setOnClickListener { prefs.accent = name; updateAccents(); refreshLook() }
             }
-            row.addView(dot, android.widget.LinearLayout.LayoutParams((40 * d).toInt(), (40 * d).toInt()).apply {
-                marginEnd = (12 * d).toInt(); gravity = android.view.Gravity.CENTER_VERTICAL
+            row.addView(dot, android.widget.LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt()).apply {
+                marginEnd = ((if (auto) 14 else 8) * d).toInt(); gravity = android.view.Gravity.CENTER_VERTICAL
             })
         }
     }
@@ -456,4 +608,18 @@ class SettingsActivity : Activity() {
     }
 
     private fun oui(b: Boolean) = if (b) "oui" else "non"
+
+    private companion object {
+        val PALETTES = listOf(
+            Opt("cobalt", "Cobalt", "le thème d'origine"), Opt("graphite", "Graphite", "sobre, sans couleur"),
+            Opt("nuit", "Nuit", "noir pur, écran OLED"), Opt("papier", "Papier", "crème, encre brune"),
+            Opt("contraste", "Contraste élevé", "noir et blanc francs"), Opt("fond", "Fond d'écran", "les couleurs d'Android"),
+        )
+        val STYLES = listOf(Opt(Prefs.STYLE_FILLED, "Pleines"), Opt(Prefs.STYLE_OUTLINE, "Contour"), Opt(Prefs.STYLE_FLAT, "Sans bord"))
+        val RADII = listOf(Opt(3, "Carrés"), Opt(8, "Arrondis"), Opt(14, "Ronds"))
+        val FONTS = listOf(
+            Opt("atkinson", "Atkinson Hyperlegible"), Opt("inter", "Inter"), Opt("roboto", "Roboto"),
+            Opt("nunito", "Nunito"), Opt("mono", "JetBrains Mono"),
+        )
+    }
 }

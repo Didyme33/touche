@@ -55,6 +55,145 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Apparence -->
+        <LinearLayout style="@style/Touche.Card">
+            <TextView
+                style="@style/Touche.Heading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Apparence" />
+            <ImageView
+                android:id="@+id/lookPreview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="Aperçu du clavier avec les réglages choisis" />
+            <TextView
+                android:id="@+id/lookTry"
+                style="@style/Touche.Button.Outline"
+                android:layout_marginTop="10dp"
+                android:text="Essayer le clavier" />
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Thème" />
+            <LinearLayout
+                android:id="@+id/paletteGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Mode" />
+            <RadioGroup
+                android:id="@+id/theme"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <RadioButton
+                    android:id="@+id/themeSystem"
+                    style="@style/Touche.Radio"
+                    android:text="Système" />
+                <RadioButton
+                    android:id="@+id/themeLight"
+                    style="@style/Touche.Radio"
+                    android:text="Clair" />
+                <RadioButton
+                    android:id="@+id/themeDark"
+                    style="@style/Touche.Radio"
+                    android:text="Sombre" />
+            </RadioGroup>
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Couleur d'accent" />
+            <LinearLayout
+                android:id="@+id/accentRow"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="4dp"
+                android:orientation="horizontal" />
+            <TextView
+                android:id="@+id/accentNote"
+                style="@style/Touche.Muted"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Ce thème a sa propre couleur d'accent." />
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Style des touches" />
+            <LinearLayout
+                android:id="@+id/styleGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Coins" />
+            <LinearLayout
+                android:id="@+id/radiusGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Police des touches" />
+            <LinearLayout
+                android:id="@+id/fontGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Taille des lettres" />
+            <RadioGroup
+                android:id="@+id/letterSize"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <RadioButton
+                    android:id="@+id/sizeSmall"
+                    style="@style/Touche.Radio"
+                    android:text="Petite" />
+                <RadioButton
+                    android:id="@+id/sizeNormal"
+                    style="@style/Touche.Radio"
+                    android:text="Normale" />
+                <RadioButton
+                    android:id="@+id/sizeLarge"
+                    style="@style/Touche.Radio"
+                    android:text="Grande" />
+            </RadioGroup>
+            <Switch
+                android:id="@+id/digits"
+                style="@style/Touche.Switch"
+                android:text="Chiffres sur la première rangée" />
+        </LinearLayout>
+
         <!-- Essayer + banc -->
         <LinearLayout style="@style/Touche.Card">
             <TextView
@@ -396,206 +535,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp" />
 
-        </LinearLayout>
-
-        <!-- Apparence -->
-        <LinearLayout style="@style/Touche.Card">
-            <TextView
-                style="@style/Touche.Heading"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Apparence" />
-            <TextView
-                android:id="@+id/lookTry"
-                style="@style/Touche.Button.Outline"
-                android:layout_marginTop="8dp"
-                android:text="Essayer le clavier" />
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Thème" />
-            <RadioGroup
-                android:id="@+id/palette"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <RadioButton
-                    android:id="@+id/palCobalt"
-                    style="@style/Touche.Radio"
-                    android:text="Cobalt · le thème actuel" />
-                <RadioButton
-                    android:id="@+id/palGraphite"
-                    style="@style/Touche.Radio"
-                    android:text="Graphite · sobre, sans couleur" />
-                <RadioButton
-                    android:id="@+id/palNuit"
-                    style="@style/Touche.Radio"
-                    android:text="Nuit · noir pur, écran OLED" />
-                <RadioButton
-                    android:id="@+id/palPapier"
-                    style="@style/Touche.Radio"
-                    android:text="Papier · crème, encre brune" />
-                <RadioButton
-                    android:id="@+id/palContraste"
-                    style="@style/Touche.Radio"
-                    android:text="Contraste élevé · noir et blanc francs" />
-                <RadioButton
-                    android:id="@+id/palFond"
-                    style="@style/Touche.Radio"
-                    android:text="Fond d'écran · les couleurs d'Android" />
-            </RadioGroup>
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Mode" />
-            <RadioGroup
-                android:id="@+id/theme"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <RadioButton
-                    android:id="@+id/themeSystem"
-                    style="@style/Touche.Radio"
-                    android:text="Système" />
-                <RadioButton
-                    android:id="@+id/themeLight"
-                    style="@style/Touche.Radio"
-                    android:text="Clair" />
-                <RadioButton
-                    android:id="@+id/themeDark"
-                    style="@style/Touche.Radio"
-                    android:text="Sombre" />
-            </RadioGroup>
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Couleur d'accent" />
-            <LinearLayout
-                android:id="@+id/accentRow"
-                android:layout_width="match_parent"
-                android:layout_height="52dp"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal" />
-            <TextView
-                android:id="@+id/accentNote"
-                style="@style/Touche.Muted"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Ce thème a sa propre couleur d'accent." />
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Style des touches" />
-            <RadioGroup
-                android:id="@+id/keyStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <RadioButton
-                    android:id="@+id/stFilled"
-                    style="@style/Touche.Radio"
-                    android:text="Pleines" />
-                <RadioButton
-                    android:id="@+id/stOutline"
-                    style="@style/Touche.Radio"
-                    android:text="Contour" />
-                <RadioButton
-                    android:id="@+id/stFlat"
-                    style="@style/Touche.Radio"
-                    android:text="Sans bord" />
-            </RadioGroup>
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Coins" />
-            <RadioGroup
-                android:id="@+id/keyRadius"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <RadioButton
-                    android:id="@+id/radSquare"
-                    style="@style/Touche.Radio"
-                    android:text="Carrés" />
-                <RadioButton
-                    android:id="@+id/radRound"
-                    style="@style/Touche.Radio"
-                    android:text="Arrondis" />
-                <RadioButton
-                    android:id="@+id/radPill"
-                    style="@style/Touche.Radio"
-                    android:text="Ronds" />
-            </RadioGroup>
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Police des touches" />
-            <RadioGroup
-                android:id="@+id/keyFont"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical">
-                <RadioButton
-                    android:id="@+id/fontAtkinson"
-                    style="@style/Touche.Radio"
-                    android:text="Atkinson Hyperlegible" />
-                <RadioButton
-                    android:id="@+id/fontInter"
-                    style="@style/Touche.Radio"
-                    android:text="Inter" />
-                <RadioButton
-                    android:id="@+id/fontRoboto"
-                    style="@style/Touche.Radio"
-                    android:text="Roboto" />
-                <RadioButton
-                    android:id="@+id/fontNunito"
-                    style="@style/Touche.Radio"
-                    android:text="Nunito" />
-                <RadioButton
-                    android:id="@+id/fontMono"
-                    style="@style/Touche.Radio"
-                    android:text="JetBrains Mono" />
-            </RadioGroup>
-            <TextView
-                style="@style/Touche.Body"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Taille des lettres" />
-            <RadioGroup
-                android:id="@+id/letterSize"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-                <RadioButton
-                    android:id="@+id/sizeSmall"
-                    style="@style/Touche.Radio"
-                    android:text="Petite" />
-                <RadioButton
-                    android:id="@+id/sizeNormal"
-                    style="@style/Touche.Radio"
-                    android:text="Normale" />
-                <RadioButton
-                    android:id="@+id/sizeLarge"
-                    style="@style/Touche.Radio"
-                    android:text="Grande" />
-            </RadioGroup>
-            <Switch
-                android:id="@+id/digits"
-                style="@style/Touche.Switch"
-                android:text="Chiffres sur la première rangée" />
         </LinearLayout>
 
         <!-- Gestes -->
