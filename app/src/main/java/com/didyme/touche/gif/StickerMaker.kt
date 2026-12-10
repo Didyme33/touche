@@ -44,6 +44,52 @@ object StickerMaker {
         }
     }
 
+    /**
+     * La version « vrai sticker » pour WhatsApp (type `image/webp.wasticker`) : WebP de 512 × 512,
+     * 100 Ko au plus pour une image fixe, 500 Ko pour une animée (gardée telle quelle si elle a
+     * déjà la bonne taille : Android ne sait pas réécrire une animation). Faux si impossible.
+     */
+    fun whatsapp(src: File, out: File): Boolean {
+        val bytes = src.readBytes()
+        WebpAnim.parse(bytes)?.let { a ->
+            if (a.width != SIZE || a.height != SIZE || bytes.size > WA_ANIMATED_MAX) return false
+            return write(out, bytes)
+        }
+        val b = decode(bytes) ?: return false
+        val square = if (b.width == SIZE && b.height == SIZE) b else {
+            val o = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val scale = minOf(SIZE.toFloat() / b.width, SIZE.toFloat() / b.height)
+            val w = Math.round(b.width * scale); val h = Math.round(b.height * scale)
+            Canvas(o).drawBitmap(b, null, Rect((SIZE - w) / 2, (SIZE - h) / 2, (SIZE + w) / 2, (SIZE + h) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+            b.recycle()
+            o
+        }
+        // Déjà assez léger : tel quel ; sinon de moins en moins fin jusqu'à passer sous 100 Ko.
+        var best: ByteArray? = if (square === b && bytes.size <= WA_STILL_MAX && isWebp(bytes)) bytes else null
+        for (q in intArrayOf(90, 80, 70, 60, 50)) {
+            if (best != null) break
+            val enc = ByteArrayOutputStream().use { o ->
+                @Suppress("DEPRECATION")
+                square.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, q, o)
+                o.toByteArray()
+            }
+            if (enc.size <= WA_STILL_MAX) best = enc
+        }
+        square.recycle()
+        return best?.let { write(out, it) } ?: false
+    }
+
+    private const val WA_STILL_MAX = 100 * 1024
+    private const val WA_ANIMATED_MAX = 500 * 1024
+
+    private fun isWebp(b: ByteArray) = b.size > 12 && String(b, 0, 4, Charsets.US_ASCII) == "RIFF" && String(b, 8, 4, Charsets.US_ASCII) == "WEBP"
+
+    private fun write(out: File, bytes: ByteArray): Boolean {
+        val tmp = File(out.path + ".tmp")
+        tmp.writeBytes(bytes)
+        return tmp.renameTo(out)
+    }
+
     /** La version PNG (fixe) d'un sticker, pour les apps qui refusent le WebP. */
     fun png(src: File, out: File): Boolean {
         val b = decode(src.readBytes()) ?: return false

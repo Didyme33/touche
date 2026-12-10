@@ -200,8 +200,74 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
         val cased = sorted.map {
             Candidate(applyCase(it.text, literal), it.total, it.match, it.completion, it.offensive)
         }
-        val ac = autoCorrectOf(literal, cased, typedIsWord, ctx) ?: if (typedIsWord) null else splitAtSpace(typed, literal)
-        return SuggestResult(literal, cased.take(max), typedIsWord, ac)
+        var ac = autoCorrectOf(literal, cased, typedIsWord, ctx) ?: if (typedIsWord) null else splitAtSpace(typed, literal)
+        var list = cased
+        // Une faute que vous corrigez vous-même : son mot en tête de la barre ; corrigée deux fois
+        // à la main, Touche la corrige seul. Une seule fois : pas d'autre correction par-dessus.
+        val fix = if (typedIsWord) null else user.fixOf(literal)
+        if (fix != null && !user.isBlocked(fix.first)) {
+            val text = applyCase(fix.first, literal)
+            val head = cased.firstOrNull()?.total ?: 0f
+            list = listOf(Candidate(text, head - 0.01f, 0f, false, false)) + cased.filter { !it.text.equals(text, ignoreCase = true) }
+            ac = if (fix.second >= FIX_AUTO) text else ac?.takeIf { it.equals(text, ignoreCase = true) }
+        }
+        if (ac != null && isRefused(literal, ac, typedIsWord)) ac = null
+        return SuggestResult(literal, list.take(max), typedIsWord, ac)
+    }
+
+    // --- Ce que vos corrections apprennent ------------------------------------------------------
+
+    /** Corrections défaites dans ce champ (« tapé\tcorrigé ») : plus faites d'office jusqu'au suivant. */
+    private val refusedNow = HashSet<String>()
+
+    /** Un autre champ : les refus de la saisie précédente ne comptent plus que s'ils sont répétés. */
+    fun newField() = synchronized(refusedNow) { refusedNow.clear() }
+
+    /**
+     * La correction [typed] → [fixed] ne se fait pas d'elle-même : défaite dans ce champ, ou défaite
+     * deux fois (trois si la frappe est un mot : « a » → « à » dépend de la phrase).
+     */
+    fun isRefused(typed: String, fixed: String, typedIsWord: Boolean): Boolean {
+        val k = typed.lowercase() + '\t' + fixed.lowercase()
+        if (synchronized(refusedNow) { k in refusedNow }) return true
+        return user.refusals(typed, fixed) >= if (typedIsWord) REFUSE_MAX_WORD else REFUSE_MAX
+    }
+
+    /** ⌫ juste après la correction [typed] → [fixed]. [learn] : le champ permet d'apprendre. */
+    fun refused(typed: String, fixed: String, learn: Boolean) {
+        synchronized(refusedNow) { refusedNow += typed.lowercase() + '\t' + fixed.lowercase() }
+        if (learn) user.refuse(typed, fixed)
+    }
+
+    /** [word] choisi dans la barre à la place de la frappe [typed]. */
+    fun picked(typed: String, word: String) {
+        if (!typed.equals(word, ignoreCase = true)) user.accept(typed, word)
+    }
+
+    /**
+     * Un mot validé ([literal], devenu [auto] par la correction) a été effacé puis remplacé à la
+     * main par [final]. Si c'était une faute de frappe, Touche retient le mot voulu ; si c'était
+     * une correction, elle compte comme refusée. Le mot effacé ne compte plus comme un emploi.
+     */
+    fun fixedByHand(literal: String, auto: String, final: String) {
+        if (' ' in literal || ' ' in final || ' ' in auto || literal.length < 2) return
+        if (final.equals(auto, ignoreCase = true)) return
+        user.retract(auto)
+        if (!auto.equals(literal, ignoreCase = true)) user.refuse(literal, auto)
+        // Retapé tel qu'avant la correction : c'est un refus, rien de plus.
+        if (final.equals(literal, ignoreCase = true)) return
+        // Un vrai mot remplacé par un autre : on a changé d'avis, ce n'est pas une faute.
+        if (isKnownWord(literal) || isKnownWord(literal.lowercase())) return
+        val lower = final.lowercase()
+        val word = when {
+            isKnownWord(lower) -> lower
+            isKnownWord(final) -> final
+            else -> return
+        }
+        val a = Dictionary.keyOf(literal.lowercase())
+        val b = Dictionary.keyOf(lower)
+        if (editDistance(a, b) > if (a.length <= 4) 1 else 2) return
+        user.fixed(literal, word)
     }
 
     /**
@@ -610,6 +676,25 @@ class Suggest(internal val dicts: List<Dictionary>, val user: UserWords = UserWo
     }
 
     companion object {
+        /** Une faute corrigée à la main ce nombre de fois : Touche la corrige seul. */
+        const val FIX_AUTO = 2
+        /** Une correction défaite ce nombre de fois ne se fait plus d'elle-même. */
+        const val REFUSE_MAX = 2
+        const val REFUSE_MAX_WORD = 3
+
+        /** Distance d'édition (substitution, insertion, suppression, inversion de deux lettres). */
+        fun editDistance(a: String, b: String): Int {
+            val d = Array(a.length + 1) { IntArray(b.length + 1) }
+            for (i in 0..a.length) d[i][0] = i
+            for (j in 0..b.length) d[0][j] = j
+            for (i in 1..a.length) for (j in 1..b.length) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+            }
+            return d[a.length][b.length]
+        }
+
         /** Coût d'une touche voisine : 2·(d² − d₀²)/l², soit une gaussienne d'écart-type l/2. */
         const val SPATIAL = 2f
         /** Au-delà de 1,6 largeur de touche, ce n'est plus une touche voisine. */

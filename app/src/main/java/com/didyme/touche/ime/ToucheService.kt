@@ -48,6 +48,8 @@ private const val GIF_PREFIX = "\u0001gif:"
 private const val STICKER_PREFIX = "\u0001sticker:"
 private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
+/** Le type des vrais stickers de WhatsApp. */
+private const val WA_STICKER = "image/webp.wasticker"
 /** Choix de l'appui long sur la barre, carnet allumé. */
 private const val MISS_PREFIX = "\u0001raté"
 private const val FORGET_PREFIX = "\u0001oublier:"
@@ -155,22 +157,26 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (r == null) {
             // ⌫ tenu ou rapide : le mot d'avant et son espace effacés d'un coup, sans reprise.
             val from = lastCommit ?: return
-            if (gone == from.final.length + 1 && now - from.time < RETYPE_MS && final != from.final)
-                noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.RETYPED,
-                    from.literal, if (from.final != from.literal) from.final else "", final, wordsBefore(literal.length), from.bar, from.touches))
+            if (gone == from.final.length + 1 && now - from.time < RETYPE_MS && final != from.final) retyped(from, final, literal, now)
             return
         }
         val from = r.from ?: return
-        if (!missOn) return
         if (!r.cut && literal.length > r.word.length && literal.startsWith(r.word)) {
             // « cade␣ » puis ⌫ et « au » : l'espace était de trop.
-            noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.SPACE,
+            if (missOn) noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.SPACE,
                 r.word + "␣" + literal.substring(r.word.length), "", final, wordsBefore(literal.length), from.bar,
                 listOf(from.space, from.touches).filter { it.isNotEmpty() }.joinToString(" ")))
         } else if (r.cut && final != from.final) {
-            noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.RETYPED,
-                from.literal, if (from.final != from.literal) from.final else "", final, wordsBefore(literal.length), from.bar, from.touches))
+            retyped(from, final, literal, now)
         }
+    }
+
+    /** Le mot [from] effacé puis remplacé par [final] : Touche en apprend la faute ; noté au carnet. */
+    private fun retyped(from: Commit, final: String, literal: String, now: Long) {
+        val engine = Engine.suggest
+        if (engine != null) workerHandler.post { engine.fixedByHand(from.literal, from.final, final) }
+        if (missOn) noteMiss(com.didyme.touche.predict.Miss(now, com.didyme.touche.predict.Miss.Kind.RETYPED,
+            from.literal, if (from.final != from.literal) from.final else "", final, wordsBefore(literal.length), from.bar, from.touches))
     }
 
     /** Mot rendu par ⌫ après une correction : il sera validé tel quel, sans être recorrigé. */
@@ -372,7 +378,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             resumeAsk = false
             afterFrame { openAsk() }
         }
-        if (!restarting) rwUndo = null
+        if (!restarting) { rwUndo = null; Engine.suggest?.let { e -> workerHandler.post { e.newField() } } }
         // Retour du scanner : le texte choisi s'écrit au curseur.
         com.didyme.touche.scan.Scanned.take(info.packageName)?.let { p -> afterFrame { writeScanned(p) } }
     }
@@ -646,11 +652,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             r?.autoCorrect?.let { final = it }
             // Une espace en trop au milieu d'un mot (« a vec ») : on recolle.
             if (r != null && !r.typedIsWord) wordBeforeSpace(ic, literal)?.let { prev ->
-                Engine.suggest?.joined(prev, literal, spaceMissed)?.let { final = it; joined = prev }
+                Engine.suggest?.let { e -> e.joined(prev, literal, spaceMissed)?.takeIf { !e.isRefused(literal, it, false) } }
+                    ?.let { final = it; joined = prev }
             }
         }
         keepAsTyped = null
-        if (missOn) checkResumed(literal, final)
+        if (fieldLearns) checkResumed(literal, final)
         joined?.let { prev ->
             ic.commitText("", 1)
             ic.deleteSurroundingText(prev.length + 1, 0)
@@ -660,7 +667,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val bar = if (missOn) barNow() else emptyList()
         val touches = if (missOn) touchesOf(typed) else ""
         lastCorrection = if (final != literal) Correction(literal, final, sep, bar, touches, joined) else null
-        lastCommit = if (missOn) Commit(literal, final, bar, touches, System.currentTimeMillis(),
+        lastCommit = if (fieldLearns) Commit(literal, final, bar, touches, System.currentTimeMillis(),
             if (sep == " " && missTouchPref) com.didyme.touche.predict.Misses.spaceTouch(lastSpaceX, lastSpaceY, view?.proximity()) else "") else null
         if (final != literal) Bench.corrected(literal, final)
         // Le modèle du toucher n'apprend que des mots tapés sans correction : une correction
@@ -718,6 +725,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             // ⌫ juste après une correction : on revient à ce qui avait été tapé, et on l'apprend.
             lastCorrection = null
             Bench.reverted(corr.typed, corr.final)
+            Engine.suggest?.let { e -> val learn = fieldLearns; workerHandler.post { e.refused(corr.typed, corr.final, learn) } }
             if (missOn) noteMiss(com.didyme.touche.predict.Miss(System.currentTimeMillis(), com.didyme.touche.predict.Miss.Kind.UNDONE,
                 corr.typed, corr.final, corr.typed, wordsBefore(corr.final.length + corr.sep.length), corr.bar, corr.touches))
             lastCommit = null
@@ -794,7 +802,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         ic.endBatchEdit()
         typed.set(word.replace('’', '\''))
         // ⌫ tenu appuyé va plus vite que la reprise : le mot peut déjà avoir perdu des lettres.
-        resumed = if (missOn) lastCommit?.takeIf {
+        resumed = if (fieldLearns) lastCommit?.takeIf {
             it.final.startsWith(word) && System.currentTimeMillis() - it.time < RETYPE_MS
         }.let { Resumed(word, it, cut = it != null && word.length < it.final.length) } else null
         // Revalidé tel quel (espace aussitôt), le mot n'est pas corrigé une 2ᵉ fois.
@@ -848,13 +856,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val literal = typed.toString()
         traced = null
         afterGesture = false
-        if (missOn) checkResumed(literal, text)
+        if (fieldLearns) checkResumed(literal, text)
         pendingEdits++
         ic.beginBatchEdit()
         ic.commitText(text, 1)
         ic.commitText(" ", 1)
         ic.endBatchEdit()
         if (typed.isNotEmpty() && text == literal && fieldLearns) Engine.user.insist(literal)
+        if (typed.isNotEmpty() && fieldLearns) Engine.suggest?.let { e -> workerHandler.post { e.picked(literal, text) } }
         committed(text, if (typed.isNotEmpty()) typed.copy() else null)
         typed.clear()
         generation++
@@ -2450,6 +2459,25 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         fun accepts(mime: String) = types.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
         val st = Media.stickers(this)
         if (panel == Panel.STICKERS) panelBack()
+        // WhatsApp annonce son propre type : envoyé ainsi, c'est un vrai sticker, pas une photo.
+        // (Comparaison exacte : « image/* » accepterait aussi ce type, que les autres apps ignorent.)
+        if (types.any { it.equals(WA_STICKER, ignoreCase = true) }) {
+            val wa = st.waVersion(g)
+            val src = st.file(g)
+            Thread {
+                val ok = wa.exists() || runCatching { com.didyme.touche.gif.StickerMaker.whatsapp(src, wa) }.getOrDefault(false)
+                main.post {
+                    if (currentInputEditorInfo !== ei) return@post
+                    if (ok) commitSticker(g, wa.name, WA_STICKER) else sendStickerPlain(g, ::accepts)
+                }
+            }.start()
+            return
+        }
+        sendStickerPlain(g, ::accepts)
+    }
+
+    private fun sendStickerPlain(g: com.didyme.touche.gif.MyGif, accepts: (String) -> Boolean) {
+        val st = Media.stickers(this)
         when {
             accepts(g.mime) -> commitSticker(g, g.fileName, g.mime)
             accepts("image/png") -> {

@@ -21,12 +21,13 @@ class GifProvider : ContentProvider() {
     private fun lookup(uri: Uri): Pair<File, String>? {
         val ctx = context ?: return null
         val name = uri.lastPathSegment ?: return null
-        // Un sticker : « sticker/id.webp », ou sa version PNG « sticker/id.p.png ».
+        // Un sticker : « sticker/id.webp », sa version PNG « sticker/id.p.png » ou WhatsApp « sticker/id.w.webp ».
         if (uri.pathSegments.size == 2 && uri.pathSegments[0] == "sticker") {
             val st = Media.stickers(ctx)
             for (g in st.all()) {
                 if (g.fileName == name) return st.file(g) to g.mime
                 if (g.id + MyGifs.PNG_VERSION == name) return st.pngVersion(g).takeIf { it.exists() }?.let { it to "image/png" }
+                if (g.id + MyGifs.WA_VERSION == name) return st.waVersion(g).takeIf { it.exists() }?.let { it to "image/webp" }
             }
             return null
         }

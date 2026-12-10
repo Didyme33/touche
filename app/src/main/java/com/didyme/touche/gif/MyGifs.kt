@@ -69,6 +69,9 @@ class MyGifs(val dir: File) {
     /** La version PNG d'un sticker, pour les apps qui refusent le WebP. */
     fun pngVersion(g: MyGif) = File(dir, g.id + PNG_VERSION)
 
+    /** La version WhatsApp d'un sticker (512 × 512, assez légère pour être un vrai sticker). */
+    fun waVersion(g: MyGif) = File(dir, g.id + WA_VERSION)
+
     /** Ce GIF gagne-t-il à être converti (animé, mais pas au format GIF) ? */
     fun needsGifVersion(g: MyGif) = g.mime == "image/webp" || g.mime == "video/mp4"
 
@@ -77,7 +80,7 @@ class MyGifs(val dir: File) {
         val g = get(id) ?: return false
         val tmp = File(dir, "$id.tmp")
         tmp.writeBytes(bytes)
-        pngVersion(g).delete(); gifVersion(g).delete()
+        pngVersion(g).delete(); gifVersion(g).delete(); waVersion(g).delete()
         return tmp.renameTo(file(g))
     }
 
@@ -137,6 +140,7 @@ class MyGifs(val dir: File) {
         val MIMES = arrayOf("image/gif", "image/webp", "video/mp4", "image/png")
         const val GIF_VERSION = ".v.gif"
         const val PNG_VERSION = ".p.png"
+        const val WA_VERSION = ".w.webp"
         /** Ce qu'on peut ranger dans Mes stickers. */
         val STICKER_MIMES = arrayOf("image/png", "image/webp")
 

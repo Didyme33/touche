@@ -7,7 +7,9 @@ package com.didyme.touche.predict
  * - les mots que vous employez souvent, qui montent dans les suggestions ;
  * - les enchaînements de mots que vous utilisez ;
  * - où tombe votre doigt sur chaque touche ;
- * - les mots que vous avez demandé d'oublier.
+ * - les mots que vous avez demandé d'oublier ;
+ * - les corrections que vous avez refusées (⌫ juste après), qui ne se font plus d'elles-mêmes ;
+ * - les fautes que vous corrigez vous-même (mot effacé puis retapé), que Touche corrige ensuite.
  */
 class UserWords {
     private val words = HashMap<String, Int>()
@@ -16,6 +18,10 @@ class UserWords {
     private val blocked = HashSet<String>()
     /** Par lettre : écart moyen du toucher au centre de la touche (en largeurs de touche), et nombre. */
     private val touch = HashMap<Char, FloatArray>()
+    /** « tapé\tcorrigé » (en minuscules) : nombre de fois où la correction a été défaite. */
+    private val refusals = HashMap<String, Int>()
+    /** Frappe (en minuscules) : le mot que vous mettez à sa place, et combien de fois. */
+    private val fixes = HashMap<String, Pair<String, Int>>()
 
     @Volatile var changes = 0
         private set
@@ -70,6 +76,54 @@ class UserWords {
         return minOf(2.5f, 0.6f * kotlin.math.ln(1f + n))
     }
 
+    /** Une frappe validée puis effacée (corrigée à la main) : elle ne compte plus comme un emploi. */
+    @Synchronized
+    fun retract(word: String) {
+        fun dec(m: HashMap<String, Int>) { val n = m[word] ?: return; if (n <= 1) m.remove(word) else m[word] = n - 1 }
+        dec(words); dec(usage)
+        changes++
+    }
+
+    /** La correction [typed] → [fixed] a été défaite. */
+    @Synchronized
+    fun refuse(typed: String, fixed: String) {
+        val k = typed.lowercase() + '\t' + fixed.lowercase()
+        refusals[k] = (refusals[k] ?: 0) + 1
+        if (refusals.size > MAX_PAIRS) refusals.remove(refusals.minByOrNull { it.value }!!.key)
+        // Une faute apprise dont la correction est défaite : on l'oublie.
+        if (fixes[typed.lowercase()]?.first.equals(fixed, ignoreCase = true)) fixes.remove(typed.lowercase())
+        changes++
+    }
+
+    /** La correction [typed] → [fixed], choisie dans la barre : un refus de moins. */
+    @Synchronized
+    fun accept(typed: String, fixed: String) {
+        val k = typed.lowercase() + '\t' + fixed.lowercase()
+        val n = refusals[k] ?: return
+        if (n <= 1) refusals.remove(k) else refusals[k] = n - 1
+        changes++
+    }
+
+    @Synchronized
+    fun refusals(typed: String, fixed: String) = refusals[typed.lowercase() + '\t' + fixed.lowercase()] ?: 0
+
+    /** Vous avez remplacé à la main la frappe [typed] par [fixed]. */
+    @Synchronized
+    fun fixed(typed: String, fixed: String) {
+        val t = typed.lowercase()
+        val old = fixes[t]
+        fixes[t] = fixed to if (old != null && old.first == fixed) old.second + 1 else 1
+        if (fixes.size > MAX_PAIRS) fixes.remove(fixes.minByOrNull { it.value.second }!!.key)
+        changes++
+    }
+
+    /** Le mot que vous mettez d'habitude à la place de [typed], et combien de fois. */
+    @Synchronized
+    fun fixOf(typed: String): Pair<String, Int>? = if (fixes.isEmpty()) null else fixes[typed.lowercase()]
+
+    val refusalCount: Int @Synchronized get() = refusals.size
+    val fixCount: Int @Synchronized get() = fixes.size
+
     @Synchronized
     fun touched(c: Char, dx: Float, dy: Float) {
         val t = touch.getOrPut(c) { FloatArray(3) }
@@ -94,7 +148,7 @@ class UserWords {
 
     @Synchronized
     fun clear() {
-        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); changes++
+        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); refusals.clear(); fixes.clear(); changes++
     }
 
     @Synchronized
@@ -110,7 +164,10 @@ class UserWords {
         pairs[prev.lowercase()]?.forEach { (w, c) -> if (c >= KNOWN) f(w, c) }
     }
 
-    /** Texte simple, une entrée par ligne : w (mot appris), u (usage), p (enchaînement), b (oublié), t (toucher). */
+    /**
+     * Texte simple, une entrée par ligne : w (mot appris), u (usage), p (enchaînement), b (oublié),
+     * t (toucher), r (correction refusée), f (faute corrigée à la main).
+     */
     @Synchronized
     fun serialize(): String = buildString {
         for ((w, c) in words) append("w\t").append(w).append('\t').append(c).append('\n')
@@ -118,11 +175,13 @@ class UserWords {
         for (w in blocked) append("b\t").append(w).append('\n')
         for ((c, t) in touch) append("t\t").append(c).append('\t').append(t[0]).append('\t').append(t[1]).append('\t').append(t[2]).append('\n')
         for ((p, m) in pairs) for ((w, c) in m) append("p\t").append(p).append('\t').append(w).append('\t').append(c).append('\n')
+        for ((k, n) in refusals) append("r\t").append(k).append('\t').append(n).append('\n')
+        for ((t, f) in fixes) append("f\t").append(t).append('\t').append(f.first).append('\t').append(f.second).append('\n')
     }
 
     @Synchronized
     fun load(text: String) {
-        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear()
+        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); refusals.clear(); fixes.clear()
         for (line in text.lineSequence()) {
             val f = line.split('\t')
             when {
@@ -132,6 +191,8 @@ class UserWords {
                 f.size == 5 && f[0] == "t" && f[1].length == 1 ->
                     touch[f[1][0]] = floatArrayOf(f[2].toFloat(), f[3].toFloat(), f[4].toFloat())
                 f.size == 4 && f[0] == "p" -> f[3].toIntOrNull()?.let { pairs.getOrPut(f[1]) { HashMap() }[f[2]] = it }
+                f.size == 4 && f[0] == "r" -> f[3].toIntOrNull()?.let { refusals[f[1] + '\t' + f[2]] = it }
+                f.size == 4 && f[0] == "f" -> f[3].toIntOrNull()?.let { fixes[f[1]] = f[2] to it }
             }
         }
     }
@@ -140,5 +201,6 @@ class UserWords {
         const val KNOWN = 2
         const val MAX_WORDS = 20000
         const val MAX_NEXT = 30
+        const val MAX_PAIRS = 500
     }
 }

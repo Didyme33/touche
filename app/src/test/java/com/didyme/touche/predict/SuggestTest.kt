@@ -272,4 +272,79 @@ class SuggestTest {
         println("forWord p50 %.2f p95 %.2f max %.2f ; pires : %s".format(sorted[sorted.size / 2], sorted[sorted.size * 95 / 100], sorted.last(), times.take(6).joinToString { "%s=%.1f".format(it.second, it.first) }))
         assertTrue("trop lent : $ms ms", ms < 15)
     }
+
+    /** Un moteur neuf (mêmes dictionnaires, rien d'appris), pour ne pas toucher aux autres tests. */
+    private fun fresh() = Suggest(engine.dicts, UserWords()).also { it.proximity = prox }
+
+    @Test fun refusedCorrectionIsNotRepeated() {
+        val e = fresh()
+        fun ac() = e.forWord(typeAs("bonjojr"), Context(null, false)).autoCorrect
+        assertEquals("bonjour", ac())
+        // ⌫ juste après : plus de correction dans ce champ…
+        e.refused("bonjojr", "bonjour", learn = true)
+        assertNull(ac())
+        // … mais de nouveau dans le suivant : un seul refus peut être un accident.
+        e.newField()
+        assertEquals("bonjour", ac())
+        // Deux refus : c'est fini, sauf si vous la choisissez vous-même dans la barre.
+        e.refused("bonjojr", "bonjour", learn = true)
+        e.newField()
+        assertNull(ac())
+        assertTrue(e.forWord(typeAs("bonjojr"), Context(null, false)).candidates.any { it.text == "bonjour" })
+        e.picked("bonjojr", "bonjour")
+        assertEquals("bonjour", ac())
+        // Hors apprentissage (mot de passe, navigation privée) : rien n'est gardé.
+        val f = fresh()
+        f.refused("bonjojr", "bonjour", learn = false); f.refused("bonjojr", "bonjour", learn = false)
+        f.newField()
+        assertEquals("bonjour", f.forWord(typeAs("bonjojr"), Context(null, false)).autoCorrect)
+    }
+
+    @Test fun refusedJoinIsNotRepeated() {
+        val e = fresh()
+        e.refused("vec", "avec", learn = false)
+        assertTrue(e.isRefused("vec", "avec", false))
+        e.newField()
+        assertTrue(!e.isRefused("vec", "avec", false))
+    }
+
+    @Test fun handFixIsLearned() {
+        val e = fresh()
+        fun r() = e.forWord(typeAs("sqlut"), Context(null, false))
+        assertEquals("salut", r().autoCorrect)
+        // Corrigé à la main en « salue » : proposé en tête, et « salut » n'est plus mis d'office.
+        e.fixedByHand("sqlut", "salut", "salue")
+        assertEquals("salue", r().candidates.first().text)
+        assertNull(r().autoCorrect)
+        // Une 2ᵉ fois : Touche le corrige seul.
+        e.fixedByHand("sqlut", "salut", "salue")
+        assertEquals("salue", r().autoCorrect)
+        assertEquals("Salue", e.forWord(typeAs2("Sqlut"), Context(null, true)).autoCorrect)
+        // Défaite ensuite par ⌫ : la faute apprise est oubliée.
+        e.refused("sqlut", "salue", learn = true)
+        e.newField()
+        assertTrue(r().autoCorrect != "salue")
+    }
+
+    @Test fun changedMindIsNotAFix() {
+        val e = fresh()
+        // Un vrai mot remplacé par un autre : pas une faute.
+        e.fixedByHand("chat", "chat", "chien"); e.fixedByHand("chat", "chat", "chien")
+        assertTrue(e.forWord(typeAs("chat"), Context(null, false)).autoCorrect == null)
+        // Trop loin de la frappe : un autre mot, pas une correction.
+        e.fixedByHand("bjrr", "bjrr", "bonjour"); e.fixedByHand("bjrr", "bjrr", "bonjour")
+        assertTrue(e.forWord(typeAs("bjrr"), Context(null, false)).autoCorrect != "bonjour")
+        // Retapé tel qu'avant la correction : compté comme un refus.
+        e.fixedByHand("bonjojr", "bonjour", "bonjojr"); e.fixedByHand("bonjojr", "bonjour", "bonjojr")
+        e.newField()
+        assertNull(e.forWord(typeAs("bonjojr"), Context(null, false)).autoCorrect)
+    }
+
+    @Test fun memoryIsSaved() {
+        val u = UserWords()
+        u.refuse("bonjojr", "bonjour"); u.fixed("sqlut", "salue"); u.fixed("sqlut", "salue")
+        val v = UserWords().also { it.load(u.serialize()) }
+        assertEquals(1, v.refusals("bonjojr", "bonjour"))
+        assertEquals("salue" to 2, v.fixOf("sqlut"))
+    }
 }
