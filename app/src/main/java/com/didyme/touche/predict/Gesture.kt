@@ -188,7 +188,7 @@ class GestureDecoder(private val s: Suggest) {
      * pourrait plus entrer dans le classement : il compte comme impossible, ce qui arrête le
      * calcul peu après la fin du préfixe. Rend le plus petit coût de [out] (INF : lettre hors du tracé).
      */
-    private fun step(g: Prepared, prev: FloatArray?, j0: Int, j: Int, out: FloatArray, from: Int, until: Int, budget: Float): Float {
+    private fun step(g: Prepared, prev: FloatArray?, j0: Int, j: Int, out: FloatArray, from: Int, until: Int, budget: Float, jp: Int = -1): Float {
         val n = g.n
         val loc = g.loc[j]
         var lo = INF
@@ -213,6 +213,11 @@ class GestureDecoder(private val s: Suggest) {
         val ax = g.kx[j0]; val ay = g.ky[j0]
         val dx = g.kx[j] - ax; val dy = g.ky[j] - ay
         val l2 = dx * dx + dy * dy
+        val len = sqrt(l2)
+        // Le dépassement n'est permis qu'avant j0, quand le mot y fait demi-tour (jp → j0 → j) :
+        // le doigt a filé au-delà de j0 avant de revenir.
+        val back = reversal(g, jp, j0, j)
+        val over = if (back > 0f) OVERSHOOT * back / len else 0f
         var run = INF    // meilleur coût en arrivant au point i depuis un point antérieur
         // Jusqu'au premier point fini du préfixe, rien n'est possible.
         for (i in 0..min(from, n - 1)) out[i] = INF
@@ -220,11 +225,14 @@ class GestureDecoder(private val s: Suggest) {
         while (i < n) {
             val k = i - 1
             if (k > until && run >= INF) break
-            // Écart du point k au segment j0 → j.
-            var t = ((g.px[k] - ax) * dx + (g.py[k] - ay) * dy) / l2
-            t = min(1f, max(0f, t))
-            val e = sqrt(sq(g.px[k] - ax - t * dx) + sq(g.py[k] - ay - t * dy))
-            val dev = if (e > TOLERANCE) DEV * sq(e - TOLERANCE) else 0f
+            // Écart du point k au segment j0 → j, prolongé de OVERSHOOT touche de chaque côté : un
+            // doigt dépasse souvent la touche avant de faire demi-tour (« autre » : a → au-delà du
+            // u → t). Le dépassement coûte OVER_DEV·d², bien moins qu'un écart de côté.
+            val t = ((g.px[k] - ax) * dx + (g.py[k] - ay) * dy) / l2
+            val tc = min(1f, max(-over, t))
+            val e = sqrt(sq(g.px[k] - ax - tc * dx) + sq(g.py[k] - ay - tc * dy))
+            val beyond = (if (tc < 0f) -tc else 0f) * len
+            val dev = (if (e > TOLERANCE) DEV * sq(e - TOLERANCE) else 0f) + OVER_DEV * beyond * beyond
             run = min(if (k <= until) prev[k] else INF, run + dev)
             if (run > budget) run = INF
             var v = if (loc[i] >= INF || run >= INF) INF else run + loc[i]
@@ -238,16 +246,44 @@ class GestureDecoder(private val s: Suggest) {
     }
 
     /** Coût du mot qui s'arrête là : sa dernière lettre doit tomber sur la fin du tracé. */
-    private fun end(g: Prepared, a: FloatArray, ideal: Float): Float {
+    private fun end(g: Prepared, a: FloatArray, ideal: Float, slack: Float): Float {
         var best = INF
         val last = g.n - 1
         for (i in last downTo max(0, last - END_POINTS)) best = min(best, a[i] + (last - i) * END_SKIP)
         // Un aller-retour court (« terre » / « te ») se voit surtout à la longueur du tracé.
         // Un tracé plus court que l'idéal est normal (virages coupés, demi-tours avant la touche) :
         // toléré en proportion du mot ; plus long, il ne l'est pas.
-        val diff = g.length - ideal
+        // [slack] : la longueur qu'ajoutent les dépassements aux demi-tours du mot.
+        val raw = g.length - ideal
+        val diff = if (raw > 0f) max(0f, raw - slack) else raw
         val gap = if (diff >= 0) diff - LENGTH_TOLERANCE else -diff - LENGTH_TOLERANCE - SHORT_FRAC * ideal
         return if (gap > 0) best + LENGTH * gap else best
+    }
+
+    /** Coût d'une lettre [s] sautée entre [j0] et [j] : la base, plus son écart au trait [j0] → [j]. */
+    private fun skipCost(g: Prepared, j0: Int, s: Int, j: Int): Float {
+        if (j == j0 || s == j) return INF
+        val dx = g.kx[j] - g.kx[j0]; val dy = g.ky[j] - g.ky[j0]
+        val l2 = dx * dx + dy * dy
+        val t = (((g.kx[s] - g.kx[j0]) * dx + (g.ky[s] - g.ky[j0]) * dy) / l2).coerceIn(0f, 1f)
+        val e2 = sq(g.kx[j0] + t * dx - g.kx[s]) + sq(g.ky[j0] + t * dy - g.ky[s])
+        if (e2 > SKIP_RADIUS * SKIP_RADIUS) return INF
+        return SKIP_BASE + SKIP_DIST * e2
+    }
+
+    /**
+     * Longueur de dépassement permise en ajoutant [j] après [jp] → [j0] : un demi-tour (« autre » :
+     * u → t après a → u) laisse le doigt aller jusqu'à OVERSHOOT au-delà, et revenir.
+     */
+    private fun turnSlack(g: Prepared, jp: Int, j0: Int, j: Int) = TURN_SLACK * OVERSHOOT * reversal(g, jp, j0, j)
+
+    /** Le demi-tour du mot en [j0] (de jp → j0 à j0 → j) : 0 en ligne droite ou en virage doux, 1 en demi-tour. */
+    private fun reversal(g: Prepared, jp: Int, j0: Int, j: Int): Float {
+        if (jp < 0 || j0 < 0 || jp == j0 || j0 == j) return 0f
+        val ax = g.kx[j0] - g.kx[jp]; val ay = g.ky[j0] - g.ky[jp]
+        val bx = g.kx[j] - g.kx[j0]; val by = g.ky[j] - g.ky[j0]
+        val cos = (ax * bx + ay * by) / sqrt((ax * ax + ay * ay) * (bx * bx + by * by))
+        return if (cos < -REVERSAL_MIN) (-cos - REVERSAL_MIN) / (1f - REVERSAL_MIN) else 0f
     }
 
     private fun hop(g: Prepared, j0: Int, j: Int) =
@@ -265,15 +301,16 @@ class GestureDecoder(private val s: Suggest) {
         val p = s.proximity ?: return ""
         val g = prepare(path, p) ?: return ""
         val sb = StringBuilder()
-        var prev: FloatArray? = null; var j0 = -1; var from = 0; var until = g.n - 1
+        var prev: FloatArray? = null; var j0 = -1; var jp = -1; var from = 0; var until = g.n - 1
         var a = FloatArray(g.n); var b = FloatArray(g.n)
         for (c in Dictionary.keyOf(word)) {
             val j = g.prox.index(c)
-            val lo = step(g, prev, j0, j, b, from, until, INF)
+            val lo = step(g, prev, j0, j, b, from, until, INF, jp)
             sb.append(c).append('=').append("%.1f".format(lo)).append("@").append(first).append('-').append(last).append(' ')
             if (lo >= INF) break
             from = first; until = last
-            val t = a; a = b; b = t; prev = a; j0 = j
+            val t = a; a = b; b = t; prev = a
+            if (j != j0) { jp = j0; j0 = j }
         }
         return sb.append("/").append(g.n).toString()
     }
@@ -282,20 +319,24 @@ class GestureDecoder(private val s: Suggest) {
     private fun align(g: Prepared, key: String): Float {
         var prev: FloatArray? = null
         var j0 = -1
+        var jp = -1
         var ideal = 0f
+        var slack = 0f
         var from = 0
         var until = g.n - 1
         var a = FloatArray(g.n); var b = FloatArray(g.n)
         for (c in key) {
             val j = g.prox.index(c)
             if (j < 0) return INF
-            if (step(g, prev, j0, j, b, from, until, INF) >= INF) return INF
+            if (step(g, prev, j0, j, b, from, until, INF, jp) >= INF) return INF
             from = first; until = last
             ideal += hop(g, j0, j)
+            slack += turnSlack(g, jp, j0, j)
             val t = a; a = b; b = t
-            prev = a; j0 = j
+            prev = a
+            if (j != j0) { jp = j0; j0 = j }
         }
-        return if (prev == null) INF else end(g, a, ideal)
+        return if (prev == null) INF else end(g, a, ideal, slack)
     }
 
     private fun search(di: Int, d: Dictionary, g: Prepared, prevWord: Int, langCost: Float, out: ArrayList<Raw>, threshold: Threshold, preview: Boolean) {
@@ -324,9 +365,13 @@ class GestureDecoder(private val s: Suggest) {
             }
         }
 
-        fun go(node: Int, a: FloatArray?, j0: Int, depth: Int, ideal: Float, from: Int, until: Int, apos: Int) {
-            if (a != null && d.listCount(node) > 0) {
-                val e = end(g, a, ideal)
+        /**
+         * [skip] : une lettre sautée en attente (touche), coupée par le doigt entre [j0] et la
+         * suivante ; [skips] : sauts déjà faits dans ce mot.
+         */
+        fun go(node: Int, a: FloatArray?, j0: Int, depth: Int, ideal: Float, from: Int, until: Int, apos: Int, skip: Int, skips: Int, jp: Int, slack: Float) {
+            if (a != null && skip < 0 && d.listCount(node) > 0) {
+                val e = end(g, a, ideal, slack)
                 if (e < INF) emit(node, e, apos)
             }
             if (depth >= MAX_DEPTH || preview && stopPreview) return
@@ -340,10 +385,15 @@ class GestureDecoder(private val s: Suggest) {
                 val j = g.prox.index(d.letter(ci))
                 if (j < 0) continue
                 val lmBound = LM_WEIGHT * max(0f, d.best(ci) - lmSlack) + langCost
-                val budget = threshold.value + SLACK - lmBound
-                val lo = step(g, a, j0, j, buf(depth, k), from, until, budget)
+                // Après une lettre sautée, ce qu'elle coûte : son écart au trait direct.
+                val pen = if (skip >= 0) skipCost(g, j0, skip, j) else 0f
+                if (pen >= INF) continue
+                val budget = threshold.value + SLACK - lmBound - pen
+                val out = buf(depth, k)
+                var lo = step(g, a, j0, j, out, from, until, budget, jp)
                 if (lo >= INF) continue
                 firsts[k] = first; lasts[k] = last
+                if (pen > 0f) { for (i in first..last) out[i] += pen; lo += pen }
                 val b = lo + lmBound
                 if (b > threshold.value + SLACK) continue
                 order[m] = k; bound[m] = b; m++
@@ -359,19 +409,35 @@ class GestureDecoder(private val s: Suggest) {
                 val k = order[x]
                 val ci = cs + k
                 val j = g.prox.index(d.letter(ci))
-                go(ci, buf(depth, k), j, depth + 1, ideal + hop(g, j0, j), firsts[k], lasts[k], apos)
+                // Une lettre doublée garde le virage d'avant.
+                val (np, ns) = if (j == j0) jp to slack else j0 to slack + turnSlack(g, jp, j0, j)
+                go(ci, buf(depth, k), j, depth + 1, ideal + hop(g, j0, j), firsts[k], lasts[k], apos, -1, skips, np, ns)
+            }
+            // Virage coupé : le doigt va droit de [j0] à la lettre d'après, sans passer par celle-ci
+            // (« toujours » : o → j sans revenir au u). Ni la première ni la dernière lettre.
+            if (a != null && skip < 0 && skips < MAX_SKIPS && depth >= 1 && SKIP_BASE < INF) {
+                var minA = INF
+                for (i in from..until) if (a[i] < minA) minA = a[i]
+                for (k in 0 until cc) {
+                    val ci = cs + k
+                    val j = g.prox.index(d.letter(ci))
+                    if (j < 0 || j == j0 || d.childCount(ci) == 0) continue
+                    val lmBound = LM_WEIGHT * max(0f, d.best(ci) - lmSlack) + langCost
+                    if (minA + SKIP_BASE + lmBound > threshold.value + SLACK) continue
+                    go(ci, a, j0, depth + 1, ideal, from, until, apos, j, skips + 1, jp, slack)
+                }
             }
             // Un détour par la touche apostrophe (« d » → ' → « appoint ») : on reprend les mêmes
             // enfants depuis cette touche, et seuls les mots qui ont une apostrophe ici restent.
-            if (apos < 0 && g.apos >= 0 && a != null && depth <= APOS_DEPTH && aposNodes[node]) {
+            if (apos < 0 && skip < 0 && g.apos >= 0 && a != null && depth <= APOS_DEPTH && aposNodes[node]) {
                 val lmBound = LM_WEIGHT * max(0f, d.best(node) - lmSlack) + langCost
                 val b = buf(depth, cc)
                 val lo = step(g, a, j0, g.apos, b, from, until, threshold.value + SLACK - lmBound)
                 if (lo < INF && lo + lmBound <= threshold.value + SLACK)
-                    go(node, b, g.apos, depth, ideal + hop(g, j0, g.apos), first, last, depth)
+                    go(node, b, g.apos, depth, ideal + hop(g, j0, g.apos), first, last, depth, -1, skips, j0, slack + turnSlack(g, jp, j0, g.apos))
             }
         }
-        go(0, null, -1, 0, 0f, 0, g.n - 1, -1)
+        go(0, null, -1, 0, 0f, 0, g.n - 1, -1, -1, 0, -1, 0f)
     }
 
     /** [word] a-t-il une apostrophe après ses [letters] premières lettres (« d'appoint », 1) ? */
@@ -436,6 +502,22 @@ class GestureDecoder(private val s: Suggest) {
         var TURN_POINTS = 2
         /** En deçà de ce virage (0 : ligne droite, 1 : demi-tour), pas d'avancée. */
         var TURN_MIN = 0.6f
+        /** Dépassement toléré au-delà des lettres d'un segment, en touches, et son coût OVER_DEV·d². */
+        var OVERSHOOT = 2f
+        var OVER_DEV = 0.1f
+        /** Longueur permise par demi-tour du mot : TURN_SLACK·OVERSHOOT (aller et retour). */
+        var TURN_SLACK = 0.5f
+        /** En deçà (−cos de l'angle), pas un demi-tour. */
+        var REVERSAL_MIN = 0.7f
+        /**
+         * Lettre sautée (virage coupé) : coût de base, plus SKIP_DIST·écart² au trait direct ; au plus
+         * tant d'écart, et de sauts par mot. Coupé (MAX_SKIPS = 0) : sur les tracés du Pixel (rapports
+         * 0.10.1-2), « toujours » ne sortait qu'une fois sur trois, pour un calcul deux fois plus long.
+         */
+        var SKIP_BASE = 2f
+        var SKIP_DIST = 4f
+        var SKIP_RADIUS = 1.2f
+        var MAX_SKIPS = 0
         /** Passage par la touche apostrophe : après au plus tant de lettres (« aujourd' » : 7). */
         var APOS_DEPTH = 10
     }
