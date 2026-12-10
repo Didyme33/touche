@@ -132,8 +132,11 @@ class GestureDecoder(private val s: Suggest) {
         // La touche apostrophe, s'il y en a une, vient après les lettres.
         val apos = if (p.aposX.isNaN()) -1 else letters
         val keys = if (apos < 0) letters else letters + 1
-        val kx = FloatArray(keys) { if (it == apos) p.aposX / p.keyWidth else s.cx(p, it) / p.keyWidth }
-        val ky = FloatArray(keys) { if (it == apos) p.aposY / p.rowHeight else s.cy(p, it) / p.rowHeight }
+        // Les centres des touches, sans les décalages appris à la frappe : un doigt qui glisse ne passe
+        // pas où il tape (rapport 0.10.1 : la rangée du haut tapée 0,2 touche plus bas, mais tracée
+        // par le haut ; décalée, « gisement » perdait contre « cisaillent »).
+        val kx = FloatArray(keys) { if (it == apos) p.aposX / p.keyWidth else p.xs[it] / p.keyWidth }
+        val ky = FloatArray(keys) { if (it == apos) p.aposY / p.rowHeight else p.ys[it] / p.rowHeight }
         // Un vrai doigt fait demi-tour avant la touche visée (au bord du clavier, jusqu'à 1,4 touche
         // avant) et se lève un peu avant la dernière : en un virage, la lettre peut se trouver plus
         // loin, dans le prolongement du mouvement. Pour chaque point, une « avancée » (ax, ay) : nulle
@@ -249,6 +252,31 @@ class GestureDecoder(private val s: Suggest) {
 
     private fun hop(g: Prepared, j0: Int, j: Int) =
         if (j0 < 0 || j0 == j) 0f else sqrt(sq(g.kx[j] - g.kx[j0]) + sq(g.ky[j] - g.ky[j0]))
+
+    /** Pour les tests : la forme d'un mot donné sur un tracé (INF : impossible). */
+    internal fun shapeOf(path: GesturePath, word: String): Float {
+        val p = s.proximity ?: return INF
+        val g = prepare(path, p) ?: return INF
+        return align(g, Dictionary.keyOf(word))
+    }
+
+    /** Pour les tests : le coût lettre par lettre (meilleur coût du préfixe après chaque lettre). */
+    internal fun trace(path: GesturePath, word: String): String {
+        val p = s.proximity ?: return ""
+        val g = prepare(path, p) ?: return ""
+        val sb = StringBuilder()
+        var prev: FloatArray? = null; var j0 = -1; var from = 0; var until = g.n - 1
+        var a = FloatArray(g.n); var b = FloatArray(g.n)
+        for (c in Dictionary.keyOf(word)) {
+            val j = g.prox.index(c)
+            val lo = step(g, prev, j0, j, b, from, until, INF)
+            sb.append(c).append('=').append("%.1f".format(lo)).append("@").append(first).append('-').append(last).append(' ')
+            if (lo >= INF) break
+            from = first; until = last
+            val t = a; a = b; b = t; prev = a; j0 = j
+        }
+        return sb.append("/").append(g.n).toString()
+    }
 
     /** Alignement d'une clé entière (mots appris). */
     private fun align(g: Prepared, key: String): Float {

@@ -206,6 +206,19 @@ class GestureTest {
     }
 
     /**
+     * Rapport 0.10.1 : les décalages appris à la frappe (rangée du haut tapée 0,2 touche plus bas)
+     * ne doivent pas déplacer les touches des gestes ; décalé, « gisement » devenait « cisaillent ».
+     */
+    @Test fun tapOffsetsDoNotMoveGestures() {
+        engine.proximity = proxFromReport(PIXEL_GEOMETRY)
+        try {
+            for (c in "azertyuiop") repeat(25) { engine.user.touched(c, 0f, 0.22f) }
+            for (c in "qsdfghjklm") repeat(25) { engine.user.touched(c, 0.1f, 0.1f) }
+            assertEquals("gisement", decoder.decode(GesturePath.decode(GISEMENT), Context(null, false)).first().text)
+        } finally { engine.proximity = prox; engine.user.clear() }
+    }
+
+    /**
      * Rejoue les tracés d'un rapport du banc (lignes « · mot → choisi : x,y x,y… », collées dans
      * build/gesture-replay.txt) avec la géométrie du Pixel : ce que le décodeur en tire, et pourquoi.
      */
@@ -215,18 +228,33 @@ class GestureTest {
         val lines = f.readLines()
         // La géométrie du téléphone, lue dans le rapport (« touche 99×137 px ; centres a=56,76 q=… w=… »).
         lines.firstOrNull { "centres" in it }?.let { g -> engine.proximity = proxFromReport(g) }
+        // Les décalages appris du téléphone (« a +0,12/+0,17 · … »), s'ils sont collés aussi.
+        val offsets = lines.firstOrNull { "décalages appris" in it }
+        if (offsets != null && System.getenv("REPLAY_OFFSETS") != null) {
+            Regex("([a-z]) ([+-]\\d,\\d+)/([+-]\\d,\\d+)").findAll(offsets).forEach { m ->
+                val c = m.groupValues[1][0]
+                val dx = m.groupValues[2].replace(',', '.').toFloat(); val dy = m.groupValues[3].replace(',', '.').toFloat()
+                repeat(25) { engine.user.touched(c, dx, dy) }
+            }
+            println("REJOUÉ avec les décalages appris")
+        }
         for (line in lines) {
             val i = line.indexOf(" : ")
             if (i < 0 || !line.substring(i + 3).trim().first().isDigit()) continue
             val label = line.substring(0, i).trim().removePrefix("·").trim()
             val path = GesturePath.decode(line.substring(i + 3))
             val c = decoder.decode(path, Context(null, false), 6)
+            if (" → " !in label) continue
             println("REJOUÉ $label (${path.size} points) : " + c.joinToString { "%s %.1f (forme %.1f)".format(it.text, it.total, it.match) })
+            for (w in "toujours,robbie,tobie,gisement,cisaillent".split(',').filter { it.isNotBlank() })
+                println("   $w : forme %.1f · %s".format(decoder.shapeOf(path, w), decoder.trace(path, w)))
         }
         engine.proximity = prox
+        engine.user.clear()
     }
 
     private val PIXEL_GEOMETRY = "touche 99×137 px ; centres a=56,76 q=56,213 w=205,351 p=951,76 m=951,213 '=802,351"
+    private val GISEMENT = "428,267 518,220 545,207 567,195 593,178 621,162 651,149 679,139 703,130 727,116 746,97 716,88 688,84 657,80 631,82 600,92 574,100 549,110 518,119 492,126 467,134 441,141 414,147 389,153 358,162 332,169 304,174 275,180 249,183 224,190 198,198 173,205 171,177 187,152 198,129 212,100 223,77 236,53 256,33 277,18 301,9 327,10 353,13 386,20 412,26 444,34 468,40 493,45 517,53 541,61 564,70 597,81 627,92 656,102 683,109 708,118 735,126 769,139 792,150 820,164 851,180 878,197 901,209 870,197 848,180 821,161 789,139 755,120 718,101 682,86 649,74 617,64 588,58 559,51 531,47 506,44 480,43 449,44 420,45 386,46 358,46 331,44 304,43 279,43 253,44 228,46 252,64 279,73 303,83 329,93 354,104 379,114 411,130 432,143 455,156 478,169 501,183 521,198 541,215 562,234 583,257 607,280 628,302 647,320 667,342 683,364 694,388 698,413 682,393 664,370 649,349 635,328 620,302 602,271 588,249 573,226 558,203 543,182 523,155 507,135 491,115 475,95 457,88"
     private val CLAVIER = "384,372 474,325 502,313 535,299 569,286 603,274 636,263 671,255 705,248 731,243 761,238 786,232 815,227 841,227 865,234 841,243 810,238 777,231 746,222 709,212 672,203 639,194 607,186 575,181 544,175 515,171 489,168 454,163 428,159 401,155 372,150 344,145 319,140 292,135 267,128 245,115 224,101 199,93 211,119 223,146 235,172 248,196 262,217 280,242 302,266 325,287 348,307 368,324 389,339 412,357 432,372 458,388 486,396 513,394 539,387 561,373 577,352 591,328 610,302 631,276 647,258 664,239 682,219 699,199 716,179 728,155 734,128 724,102 697,86 673,78 642,71 617,66 591,62 563,59 536,57 509,55 482,55 452,57 419,61 383,64 351,68 325,73 299,81 275,89 251,100 263,72 291,59 314,51 338,43 363,36 386,40"
 
     /** Les touches AZERTY d'après les centres du rapport (rangées régulières). */

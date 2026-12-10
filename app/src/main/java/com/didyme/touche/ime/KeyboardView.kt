@@ -889,10 +889,9 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         var left = p.x - tw / 2
         left = left.coerceIn(dp(4f), width - tw - dp(4f))
         rect.set(left, bottom - h, left + tw, bottom)
+        drawShadow(c, rect, h / 2)
         bubblePaint.color = theme.accent
-        bubblePaint.setShadowLayer(dp(8f), 0f, dp(3f), 0x59000000)
         c.drawRoundRect(rect, h / 2, h / 2, bubblePaint)
-        bubblePaint.clearShadowLayer()
         gestureText.color = theme.accentInk
         c.drawText(w, rect.centerX(), baseline(gestureText, rect.centerY()), gestureText)
     }
@@ -920,11 +919,36 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
 
     private fun bubble(c: Canvas, r: RectF) {
         val radius = dp(10f)
+        drawShadow(c, r, radius)
         bubblePaint.color = bubbleColor()
-        bubblePaint.setShadowLayer(dp(8f), 0f, dp(3f), 0x59000000)
         c.drawRoundRect(r, radius, radius, bubblePaint)
-        bubblePaint.clearShadowLayer()
     }
+
+    /**
+     * L'ombre floue des bulles, dessinée une fois par taille dans une image. Avec setShadowLayer,
+     * le GPU refaisait le flou à chaque image : 10 à 14 ms sur le Pixel pour l'aperçu de touche
+     * (rapport 0.10.1), quand une image en a 8.
+     */
+    private fun drawShadow(c: Canvas, r: RectF, radius: Float) {
+        val w = r.width().toInt().coerceAtLeast(1)
+        val h = r.height().toInt().coerceAtLeast(1)
+        val key = (w.toLong() shl 40) or (h.toLong() shl 20) or radius.toLong()
+        val pad = shadowPad
+        val bmp = shadowCache.getOrPut(key) {
+            if (shadowCache.size >= 24) shadowCache.clear()
+            android.graphics.Bitmap.createBitmap(w + 2 * pad, h + 2 * pad, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x59000000
+                    maskFilter = android.graphics.BlurMaskFilter(dp(8f), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                }
+                Canvas(b).drawRoundRect(RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat()), radius, radius, p)
+            }
+        }
+        c.drawBitmap(bmp, r.left - pad, r.top - pad + dp(3f), null)
+    }
+
+    private val shadowPad by lazy { kotlin.math.ceil(dp(8f) * 1.6f).toInt() }
+    private val shadowCache = HashMap<Long, android.graphics.Bitmap>()
 
     private fun drawPopup(c: Canvas, g: Geometry, top: Float) {
         val p = popupPtr ?: return
