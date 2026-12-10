@@ -98,9 +98,138 @@ class GestureDecoder(private val s: Suggest) {
                 if ((best[k]?.total ?: Float.MAX_VALUE) > total) best[k] = Candidate(word, total, shape, false, false)
             }
         }
+        if (s.user.shapeCount > 0) applyShapes(path, g, ctx, lc, best)
         return best.values.sortedBy { it.total }.take(max).map {
             if (capitalize && ctx.sentenceStart) Candidate(Suggest.capitalize(it.text), it.total, it.match, false, it.offensive) else it
         }
+    }
+
+    // --- Vos tracés --------------------------------------------------------------------------------
+
+    /**
+     * Le tracé ramené à [UserWords.SHAPE_POINTS] points à intervalles égaux, en unités de touche
+     * (x, y alternés) : la forme gardée pour un mot, et comparée aux tracés suivants.
+     */
+    fun shape(path: GesturePath): FloatArray? {
+        val p = s.proximity ?: return null
+        if (path.size < 2) return null
+        val n = UserWords.SHAPE_POINTS
+        var len = 0f
+        for (i in 1 until path.size) len += dist(path, i - 1, i, p)
+        val out = FloatArray(2 * n)
+        if (len < 1e-3f) {
+            for (k in 0 until n) { out[2 * k] = path.xs[0] / p.keyWidth; out[2 * k + 1] = path.ys[0] / p.rowHeight }
+            return out
+        }
+        var i = 1
+        var done = 0f
+        for (k in 0 until n) {
+            val target = len * k / (n - 1)
+            while (i < path.size - 1 && done + dist(path, i - 1, i, p) < target) { done += dist(path, i - 1, i, p); i++ }
+            val seg = dist(path, i - 1, i, p)
+            val f = if (seg > 0f) ((target - done) / seg).coerceIn(0f, 1f) else 0f
+            out[2 * k] = (path.xs[i - 1] + (path.xs[i] - path.xs[i - 1]) * f) / p.keyWidth
+            out[2 * k + 1] = (path.ys[i - 1] + (path.ys[i] - path.ys[i - 1]) * f) / p.rowHeight
+        }
+        return out
+    }
+
+    /** Le mot tel qu'il est gardé : en minuscules s'il s'écrit ainsi (« Autre » en début de phrase). */
+    private fun stored(word: String) = word.lowercase().takeIf { s.isKnownWord(it) } ?: word
+
+    /** [word] tracé ainsi, et gardé : sa forme est retenue. */
+    fun learnShape(word: String, shape: FloatArray) {
+        if (' ' in word || word.length < 2) return
+        s.user.addShape(stored(word), shape)
+    }
+
+    /** [word] tracé ainsi a été effacé ou remplacé : les formes gardées qui y ressemblent s'en vont. */
+    fun forgetShape(word: String, shape: FloatArray) = s.user.removeShapesNear(stored(word), shape, SHAPE_FORGET)
+
+    /**
+     * Un tracé effacé, puis [word] écrit à la place (tapé ou retracé) : si le tracé peut être
+     * celui de ce mot (toutes ses lettres près du tracé), sa forme est gardée pour ce mot.
+     */
+    fun learnErased(word: String, shape: FloatArray): Boolean {
+        val p = s.proximity ?: return false
+        if (' ' in word || word.length < 2 || !s.isKnownWord(word) && !s.isKnownWord(word.lowercase())) return false
+        val path = GesturePath(UserWords.SHAPE_POINTS)
+        for (k in 0 until UserWords.SHAPE_POINTS) path.add(shape[2 * k] * p.keyWidth, shape[2 * k + 1] * p.rowHeight)
+        val g = prepare(path, p) ?: return false
+        val key = Dictionary.keyOf(word)
+        val cost = align(g, key)
+        // Un virage coupé (« toujours » : o → j sans repasser par le u) n'a pas d'alignement :
+        // il suffit alors que le mot commence et finisse là où le tracé commence et finit.
+        if (!(cost <= ERASED_MAX) && !endsMatch(shape, key)) return false
+        s.user.addShape(stored(word), shape)
+        return true
+    }
+
+    /**
+     * Les mots dont vous avez déjà tracé une forme proche gagnent jusqu'à [SHAPE_GAIN] : votre
+     * façon de tracer ce mot (« autre » : bien au-delà du u avant de revenir) compte pour lui,
+     * sans passer devant un mot nettement mieux tracé.
+     */
+    private fun applyShapes(path: GesturePath, g: Prepared, ctx: Context, lc: FloatArray, best: HashMap<String, Candidate>) {
+        val cur = shape(path) ?: return
+        val near = HashMap<String, Float>()
+        s.user.forEachShape { w, sh ->
+            val d = matchDistance(cur, sh)
+            if (d < SHAPE_MATCH && d < (near[w] ?: INF)) near[w] = d
+        }
+        for ((w, d) in near) {
+            if (s.user.isBlocked(w)) continue
+            val gain = SHAPE_GAIN * (1f - d / SHAPE_MATCH)
+            val k = w.lowercase()
+            val c = best[k]
+            if (c != null) { best[k] = Candidate(c.text, c.total - gain, c.match, false, c.offensive); continue }
+            val key = Dictionary.keyOf(w)
+            // Pas d'alignement (virage coupé) : aussi bien tracé que le meilleur mot, moins un peu.
+            val fallback = if (endsMatch(cur, key)) (best.values.minOfOrNull { it.match } ?: 0f) + SHAPE_FALLBACK else INF
+            val shapeCost = minOf(align(g, key), fallback)
+            if (!shapeCost.isFinite()) continue
+            var lm = INF
+            var off = false
+            s.dicts.forEachIndexed { di, dict ->
+                val i = dict.find(w)
+                if (i >= 0) {
+                    val v = LM_WEIGHT * s.lm(dict, s.prevIndex(dict, ctx), i) + lc[di] + if (dict.isOffensive(i)) OFFENSIVE else 0f
+                    if (v < lm) { lm = v; off = dict.isOffensive(i) }
+                }
+            }
+            if (!lm.isFinite()) lm = LM_WEIGHT * (Suggest.USER_BASE - kotlin.math.ln(maxOf(1, s.user.count(w)).toFloat()))
+            best[k] = Candidate(w, shapeCost + lm - s.user.boost(w) - gain, shapeCost, false, off)
+        }
+    }
+
+    /** Le mot de clé [key] commence et finit-il là où la forme [shape] commence et finit ? */
+    private fun endsMatch(shape: FloatArray, key: String): Boolean {
+        val p = s.proximity ?: return false
+        val a = p.index(key.first()); val b = p.index(key.last())
+        if (a < 0 || b < 0) return false
+        val last = 2 * (UserWords.SHAPE_POINTS - 1)
+        fun near(j: Int, x: Float, y: Float): Boolean {
+            val dx = p.xs[j] / p.keyWidth - x; val dy = p.ys[j] / p.rowHeight - y
+            return dx * dx + dy * dy <= ENDS_NEAR * ENDS_NEAR
+        }
+        return near(a, shape[0], shape[1]) && near(b, shape[last], shape[last + 1])
+    }
+
+    /**
+     * Écart d'un tracé à une forme gardée : l'écart moyen, plus une part du plus grand. Deux mots
+     * qui ne diffèrent que d'une lettre (« bien » / « rien ») ont un écart moyen faible, mais
+     * un grand écart à cet endroit.
+     */
+    private fun matchDistance(a: FloatArray, b: FloatArray): Float {
+        var sum = 0f
+        var worst = 0f
+        for (i in 0 until UserWords.SHAPE_POINTS) {
+            val dx = a[2 * i] - b[2 * i]; val dy = a[2 * i + 1] - b[2 * i + 1]
+            val d = sqrt(dx * dx + dy * dy)
+            sum += d
+            if (d > worst) worst = d
+        }
+        return sum / UserWords.SHAPE_POINTS + SHAPE_MAX_WEIGHT * worst
     }
 
     // --- Préparation -----------------------------------------------------------------------------
@@ -492,6 +621,20 @@ class GestureDecoder(private val s: Suggest) {
         var OFFENSIVE = 4f
         var SLACK = 2f
         var KEEP = 6
+        /** Un tracé à moins de tant (écart moyen, en touches) d'une de vos formes pour un mot : ce mot gagne. */
+        var SHAPE_MATCH = 1.0f
+        /** Mot sans alignement sur le tracé : forme du meilleur mot, plus tant. */
+        var SHAPE_FALLBACK = 3f
+        /** Première et dernière lettres à moins de tant (en touches) du début et de la fin du tracé. */
+        var ENDS_NEAR = 1.0f
+        /** Formes oubliées avec un mot effacé : à moins de tant (écart moyen) du tracé. */
+        var SHAPE_FORGET = 0.5f
+        /** Ce qu'il gagne au plus (forme identique), en nats. */
+        var SHAPE_GAIN = 10f
+        /** Part du plus grand écart dans [matchDistance]. */
+        var SHAPE_MAX_WEIGHT = 0.4f
+        /** Un tracé effacé n'est gardé pour le mot écrit ensuite que s'il s'y aligne à moins de tant. */
+        var ERASED_MAX = 30f
         var DECODE = 16
         var MAX_DEPTH = 30
         /** Virage : la lettre peut être jusqu'à tant de touches plus loin que le point du demi-tour. */

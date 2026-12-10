@@ -338,4 +338,114 @@ class GestureTest {
         sentences()
         assertTrue(fr.first > 0.7f && en.first > 0.7f)
     }
+
+    /**
+     * Tracés appris : présent si build/gesture-shapes existe. SHAPE_CONFIGS = « écart:gain,… ».
+     * 1. Tracés du Pixel (build/gesture-replay.txt) : chaque tracé raté de « autre » et « toujours »,
+     *    décodé après avoir appris les autres (comme si on les avait effacés puis retapés).
+     * 2. Banc : 400 mots appris d'un tracé chacun, puis 5 000 mots retracés autrement ; les mots
+     *    appris doivent gagner, les autres ne pas perdre.
+     */
+    @Test fun shapeCompare() {
+        if (!java.io.File("build/gesture-shapes").exists()) return
+        val configs = (System.getenv("SHAPE_CONFIGS") ?: "0.6:6").split(',').map { c -> c.split(':').map { it.toFloat() } }
+        val f = java.io.File("build/gesture-replay.txt")
+        val lines = if (f.exists()) f.readLines() else emptyList()
+        val geo = lines.firstOrNull { "centres" in it }
+        val traces = lines.mapNotNull { line ->
+            val i = line.indexOf(" : ")
+            if (i < 0 || !line.substring(i + 3).trim().first().isDigit()) return@mapNotNull null
+            line.substring(0, i).trim().removePrefix("·").trim().substringBefore(" →") to GesturePath.decode(line.substring(i + 3))
+        }.toMap()
+        val groups = mapOf("autre" to listOf("aime", "allez", "aille", "aie"), "toujours" to listOf("robots", "Robbie", "Tobie"))
+        // Les endroits de début et de fin des tracés de « toujours » (contrôle d'[endsMatch]).
+        geo?.let { g -> val pr = proxFromReport(g); for (nm in listOf("robots", "Robbie", "Tobie")) traces[nm]?.let { t ->
+            println("  $nm : début %.1f,%.1f fin %.1f,%.1f · t %.1f,%.1f s %.1f,%.1f".format(t.xs[0] / pr.keyWidth, t.ys[0] / pr.rowHeight,
+                t.xs[t.size - 1] / pr.keyWidth, t.ys[t.size - 1] / pr.rowHeight, pr.xs[pr.index('t')] / pr.keyWidth, pr.ys[pr.index('t')] / pr.rowHeight,
+                pr.xs[pr.index('s')] / pr.keyWidth, pr.ys[pr.index('s')] / pr.rowHeight)) } }
+        val n = System.getenv("SHAPE_N")?.toInt() ?: 5000
+        for (cfg in configs) {
+            GestureDecoder.SHAPE_MATCH = cfg[0]; GestureDecoder.SHAPE_GAIN = cfg[1]; GestureDecoder.SHAPE_MAX_WEIGHT = cfg.getOrElse(2) { 0f }
+            println("FORMES écart ${cfg[0]} gain ${cfg[1]} part du max ${cfg.getOrElse(2) { 0f }}")
+            if (geo != null) for ((word, names) in groups) {
+                val ranks = names.filter { it in traces }.map { name ->
+                    val e = Suggest(engine.dicts, UserWords()).also { it.proximity = proxFromReport(geo) }
+                    val costs = names.filter { it != name && it in traces }.map { o ->
+                        val sh = e.gestures.shape(traces.getValue(o))!!
+                        e.gestures.learnErased(word, sh)
+                    }
+                    val c = e.gestures.decode(traces.getValue(name), Context(null, false), 6)
+                    val r = c.indexOfFirst { it.text == word }
+                    "$name→${c.first().text}" + (if (r > 0) " ($word ${r + 1}ᵉ)" else if (r < 0) " ($word absent)" else "") + " appris ${costs.count { it }}/${costs.size}"
+                }
+                println("  $word : " + ranks.joinToString(" · "))
+            }
+            // Banc synthétique.
+            val e = Suggest(engine.dicts, UserWords()).also { it.proximity = prox }
+            val words = common("fr", n)
+            val learned = words.shuffled(Random(7)).take(400).toSet()
+            val rnd0 = Random(99)
+            for (w in learned) e.gestures.learnShape(w, e.gestures.shape(trace(w, rnd0, 0.35f, short = 0.6f))!!)
+            var hitL = 0; var hitO = 0; var baseL = 0; var baseO = 0
+            val rnd = Random(42)
+            val times = ArrayList<Double>()
+            val lost = ArrayList<String>()
+            for (w in words) {
+                val t = trace(w, rnd, 0.3f, short = 0.6f)
+                val key = Dictionary.keyOf(w)
+                val a = System.nanoTime()
+                val got = e.gestures.decode(t, Context(null, false), 1).firstOrNull()?.let { Dictionary.keyOf(it.text) }
+                times += (System.nanoTime() - a) / 1e6
+                val base = decoder.decode(t, Context(null, false), 1).firstOrNull()?.let { Dictionary.keyOf(it.text) }
+                if (w in learned) { if (got == key) hitL++; if (base == key) baseL++ } else { if (got == key) hitO++; if (base == key) baseO++
+                    if (base == key && got != key && lost.size < 25) lost += "$w→$got" }
+            }
+            times.sort()
+            val nl = learned.size; val no = words.size - nl
+            println("  banc : mots appris %.1f %% (sans : %.1f %%) · autres %.1f %% (sans : %.1f %%) · p95 %.2f ms".format(
+                100f * hitL / nl, 100f * baseL / nl, 100f * hitO / no, 100f * baseO / no, times[times.size * 95 / 100]))
+            println("  perdus : " + lost.joinToString(" "))
+        }
+        GestureDecoder.SHAPE_MATCH = 1.0f; GestureDecoder.SHAPE_GAIN = 10f; GestureDecoder.SHAPE_MAX_WEIGHT = 0.4f
+    }
+
+    // Tracés ratés du Pixel (rapport 0.10.2) : « autre » lu « aime » et « allez », « toujours » lu « robots » et « Tobie ».
+    private val AUTRE_AIME = "55,87 145,105 171,106 199,106 226,106 261,106 297,106 334,105 370,105 405,105 439,103 477,101 511,98 541,95 568,94 597,95 624,97 650,102 677,108 703,117 728,126 754,135 780,147 803,157 782,141 757,133 725,125 699,119 671,113 642,104 613,95 580,86 548,77 516,69 486,63 458,58 431,54 404,51 377,50 352,52 325,61 299,69 272,76 246,82 221,70 217,66"
+    private val AUTRE_ALLEZ = "49,76 145,73 173,74 202,74 231,73 262,72 295,72 322,72 356,76 387,79 415,82 441,86 468,91 492,98 517,104 550,110 587,116 616,120 646,125 676,131 703,137 737,147 768,155 793,159 767,156 739,149 714,144 685,138 657,134 628,128 596,122 569,117 541,113 509,106 483,101 456,94 429,91 401,89 374,88 349,87 323,91 298,94 273,96 248,95 223,100 208,99"
+    private val TOUJOURS_ROBOTS = "423,64 515,84 544,84 569,81 604,75 634,70 664,66 690,63 725,63 750,65 779,67 810,71 837,74 853,97 842,124 824,149 805,172 788,191 770,210 751,232 733,250 713,268 693,286 669,297 643,294 633,271 646,247 666,229 684,210 694,187 700,159 717,137 727,112 705,92 681,74 651,59 620,50 595,48 569,48 542,51 516,55 491,55 463,52 435,51 408,53 383,56 358,61 336,75 318,92 300,112 283,132 264,152 246,170 227,188 206,202 189,204"
+    private val TOUJOURS_TOBIE = "451,70 539,88 566,84 589,75 620,67 644,64 678,61 713,59 747,59 773,60 798,63 823,64 849,72 857,96 841,124 824,143 806,165 788,188 769,214 750,239 732,257 712,275 692,291 677,270 680,244 689,217 700,192 711,164 719,138 730,116 713,95 684,89 648,83 621,79 590,76 556,74 530,71 497,66 461,60 436,56 403,52 373,51 344,55 316,65 294,79 279,104 260,125 242,143 222,165 205,183 185,202 174,208"
+
+    /** Votre façon de tracer un mot, apprise d'un tracé effacé puis réécrit, sert au tracé suivant. */
+    @Test fun learnedShapes() {
+        val e = Suggest(engine.dicts, UserWords()).also { it.proximity = proxFromReport(PIXEL_GEOMETRY) }
+        val g = e.gestures
+        fun first(t: String) = g.decode(GesturePath.decode(t), Context(null, false)).first().text
+        assertTrue(first(AUTRE_ALLEZ) != "autre")
+        assertTrue(first(TOUJOURS_TOBIE) != "toujours")
+        // « aime » tracé, effacé, puis « autre » écrit : la prochaine fois, c'est « autre ».
+        assertTrue(g.learnErased("autre", g.shape(GesturePath.decode(AUTRE_AIME))!!))
+        assertEquals("autre", first(AUTRE_ALLEZ))
+        // « toujours » : le virage o → j est coupé (pas d'alignement), mais début et fin concordent.
+        assertTrue(g.learnErased("toujours", g.shape(GesturePath.decode(TOUJOURS_ROBOTS))!!))
+        assertEquals("toujours", first(TOUJOURS_TOBIE))
+        // Un tracé qui ne peut pas être celui du mot (ni début ni fin) n'est pas appris.
+        assertTrue(!g.learnErased("bonjour", g.shape(GesturePath.decode(AUTRE_AIME))!!))
+        // Gardé dans le fichier des mots appris.
+        val again = Suggest(engine.dicts, UserWords().also { it.load(e.user.serialize()) }).also { it.proximity = e.proximity }
+        assertEquals("autre", again.gestures.decode(GesturePath.decode(AUTRE_ALLEZ), Context(null, false)).first().text)
+        // « autre » effacé à son tour sur ce tracé : la forme s'en va.
+        g.forgetShape("autre", g.shape(GesturePath.decode(AUTRE_AIME))!!)
+        assertTrue(first(AUTRE_ALLEZ) != "autre")
+    }
+
+    /** Une forme apprise ne prend pas la place d'un mot bien tracé qui n'a rien à voir. */
+    @Test fun learnedShapeLeavesOthers() {
+        val e = Suggest(engine.dicts, UserWords()).also { it.proximity = prox }
+        val rnd = Random(3)
+        for (w in listOf("autre", "toujours", "maison", "bonjour")) e.gestures.learnShape(w, e.gestures.shape(trace(w, rnd))!!)
+        for (w in listOf("aime", "allez", "tous", "raison", "jour", "merci", "demain")) {
+            val t = trace(w, Random(11))
+            assertEquals(w, Dictionary.keyOf(e.gestures.decode(t, Context(null, false)).first().text).let { k -> if (k == Dictionary.keyOf(w)) w else k })
+        }
+    }
 }

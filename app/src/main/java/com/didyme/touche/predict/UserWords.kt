@@ -9,7 +9,8 @@ package com.didyme.touche.predict
  * - où tombe votre doigt sur chaque touche ;
  * - les mots que vous avez demandé d'oublier ;
  * - les corrections que vous avez refusées (⌫ juste après), qui ne se font plus d'elles-mêmes ;
- * - les fautes que vous corrigez vous-même (mot effacé puis retapé), que Touche corrige ensuite.
+ * - les fautes que vous corrigez vous-même (mot effacé puis retapé), que Touche corrige ensuite ;
+ * - la forme de vos tracés, par mot (quelques-uns chacun), pour reconnaître votre façon de tracer.
  */
 class UserWords {
     private val words = HashMap<String, Int>()
@@ -22,6 +23,8 @@ class UserWords {
     private val refusals = HashMap<String, Int>()
     /** Frappe (en minuscules) : le mot que vous mettez à sa place, et combien de fois. */
     private val fixes = HashMap<String, Pair<String, Int>>()
+    /** Vos tracés gardés, par mot : [SHAPE_POINTS] points (x, y alternés), en unités de touche. Le plus récent à la fin. */
+    private val shapes = LinkedHashMap<String, ArrayList<FloatArray>>(64, 0.75f, true)
 
     @Volatile var changes = 0
         private set
@@ -121,6 +124,40 @@ class UserWords {
     @Synchronized
     fun fixOf(typed: String): Pair<String, Int>? = if (fixes.isEmpty()) null else fixes[typed.lowercase()]
 
+    /**
+     * Garde la forme d'un tracé de [word]. Une forme presque pareille déjà gardée est remplacée
+     * (c'est la même habitude) ; au plus [SHAPES_PER_WORD] par mot et [MAX_SHAPE_WORDS] mots.
+     */
+    @Synchronized
+    fun addShape(word: String, shape: FloatArray) {
+        if (shape.size != 2 * SHAPE_POINTS) return
+        val l = shapes.getOrPut(word) { ArrayList() }
+        l.removeAll { shapeDistance(it, shape) < SHAPE_SAME }
+        l += shape
+        while (l.size > SHAPES_PER_WORD) l.removeAt(0)
+        while (shapes.size > MAX_SHAPE_WORDS) shapes.remove(shapes.keys.first())
+        changes++
+    }
+
+    /** Oublie les formes de [word] proches de [shape] (le mot tracé a été effacé ou remplacé). */
+    @Synchronized
+    fun removeShapesNear(word: String, shape: FloatArray, within: Float) {
+        val l = shapes[word] ?: return
+        if (l.removeAll { shapeDistance(it, shape) < within }) changes++
+        if (l.isEmpty()) shapes.remove(word)
+    }
+
+    @Synchronized
+    fun forEachShape(f: (String, FloatArray) -> Unit) {
+        for ((w, l) in shapes.entries.toList()) for (sh in l) f(w, sh)
+    }
+
+    val shapeCount: Int @Synchronized get() = shapes.values.sumOf { it.size }
+
+    /** Nombre de fois où [word] a été validé (appris ou employé). */
+    @Synchronized
+    fun count(word: String) = usage[word] ?: words[word] ?: 0
+
     val refusalCount: Int @Synchronized get() = refusals.size
     val fixCount: Int @Synchronized get() = fixes.size
 
@@ -148,7 +185,7 @@ class UserWords {
 
     @Synchronized
     fun clear() {
-        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); refusals.clear(); fixes.clear(); changes++
+        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); refusals.clear(); fixes.clear(); shapes.clear(); changes++
     }
 
     @Synchronized
@@ -166,7 +203,7 @@ class UserWords {
 
     /**
      * Texte simple, une entrée par ligne : w (mot appris), u (usage), p (enchaînement), b (oublié),
-     * t (toucher), r (correction refusée), f (faute corrigée à la main).
+     * t (toucher), r (correction refusée), f (faute corrigée à la main), g (forme d'un tracé).
      */
     @Synchronized
     fun serialize(): String = buildString {
@@ -177,11 +214,16 @@ class UserWords {
         for ((p, m) in pairs) for ((w, c) in m) append("p\t").append(p).append('\t').append(w).append('\t').append(c).append('\n')
         for ((k, n) in refusals) append("r\t").append(k).append('\t').append(n).append('\n')
         for ((t, f) in fixes) append("f\t").append(t).append('\t').append(f.first).append('\t').append(f.second).append('\n')
+        for ((w, l) in shapes) for (sh in l) {
+            append("g\t").append(w).append('\t')
+            for (i in sh.indices) { if (i > 0) append(' '); append(Math.round(sh[i] * 100) / 100f) }
+            append('\n')
+        }
     }
 
     @Synchronized
     fun load(text: String) {
-        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); refusals.clear(); fixes.clear()
+        words.clear(); usage.clear(); pairs.clear(); blocked.clear(); touch.clear(); refusals.clear(); fixes.clear(); shapes.clear()
         for (line in text.lineSequence()) {
             val f = line.split('\t')
             when {
@@ -193,6 +235,8 @@ class UserWords {
                 f.size == 4 && f[0] == "p" -> f[3].toIntOrNull()?.let { pairs.getOrPut(f[1]) { HashMap() }[f[2]] = it }
                 f.size == 4 && f[0] == "r" -> f[3].toIntOrNull()?.let { refusals[f[1] + '\t' + f[2]] = it }
                 f.size == 4 && f[0] == "f" -> f[3].toIntOrNull()?.let { fixes[f[1]] = f[2] to it }
+                f.size == 3 && f[0] == "g" -> f[2].split(' ').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 2 * SHAPE_POINTS }
+                    ?.let { shapes.getOrPut(f[1]) { ArrayList() } += it.toFloatArray() }
             }
         }
     }
@@ -202,5 +246,20 @@ class UserWords {
         const val MAX_WORDS = 20000
         const val MAX_NEXT = 30
         const val MAX_PAIRS = 500
+        const val SHAPE_POINTS = 32
+        const val SHAPES_PER_WORD = 3
+        const val MAX_SHAPE_WORDS = 300
+        /** Deux formes plus proches que ça (écart moyen, en touches) : la même. */
+        const val SHAPE_SAME = 0.12f
+
+        /** Écart moyen, en touches, entre deux formes de [SHAPE_POINTS] points. */
+        fun shapeDistance(a: FloatArray, b: FloatArray): Float {
+            var sum = 0f
+            for (i in 0 until SHAPE_POINTS) {
+                val dx = a[2 * i] - b[2 * i]; val dy = a[2 * i + 1] - b[2 * i + 1]
+                sum += kotlin.math.sqrt(dx * dx + dy * dy)
+            }
+            return sum / SHAPE_POINTS
+        }
     }
 }

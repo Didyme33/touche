@@ -50,6 +50,8 @@ private const val CLIP_PREFIX = "\u0001coller:"
 private const val UNDO_PREFIX = "\u0001annuler"
 /** Le type des vrais stickers de WhatsApp. */
 private const val WA_STICKER = "image/webp.wasticker"
+/** Un mot tracé effacé : le mot écrit dans ce délai est celui qu'on voulait tracer. */
+private const val ERASED_TRACE_MS = 20_000L
 /** Choix de l'appui long sur la barre, carnet allumé. */
 private const val MISS_PREFIX = "\u0001raté"
 private const val FORGET_PREFIX = "\u0001oublier:"
@@ -378,7 +380,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             resumeAsk = false
             afterFrame { openAsk() }
         }
-        if (!restarting) { rwUndo = null; Engine.suggest?.let { e -> workerHandler.post { e.newField() } } }
+        if (!restarting) { rwUndo = null; erasedTrace = null; Engine.suggest?.let { e -> workerHandler.post { e.newField() } } }
         // Retour du scanner : le texte choisi s'écrit au curseur.
         com.didyme.touche.scan.Scanned.take(info.packageName)?.let { p -> afterFrame { writeScanned(p) } }
     }
@@ -684,7 +686,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val engine = Engine.suggest
         val prev = prevWord
         val learn = fieldLearns
+        // Un tracé effacé juste avant, puis ce mot écrit autrement : sa forme est gardée pour lui.
+        val erased = erasedTrace?.takeIf { SystemClock.uptimeMillis() - erasedAt < ERASED_TRACE_MS && !it.word.equals(word, ignoreCase = true) }
+        erasedTrace = null
         if (engine != null) workerHandler.post {
+            if (learn && erased?.shape != null) engine.gestures.learnErased(word, erased.shape)
             engine.committed(word, prev, learn)
             if (learn && from != null) engine.learnTouch(from, word)
         }
@@ -705,14 +711,18 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val ei = currentInputEditorInfo
         spaceAfterWord = false
         val tr = traced
-        traced = null
+        val eraseTraced = tr != null && tr.shown && typed.isEmpty() && prefs.gestureDeleteWord
+        // Le mot tracé effacé n'est pas « gardé » : il est remplacé plus bas par sa version effacée.
+        if (!eraseTraced) traced = null
         afterGesture = false
-        if (tr != null && tr.shown && typed.isEmpty() && prefs.gestureDeleteWord) {
+        if (tr != null && eraseTraced) {
             // ⌫ juste après un geste : tout le mot tracé s'en va ; la barre garde les autres choix.
             pendingEdits++
             ic.deleteSurroundingText(tr.word.length + if (tr.space) 1 else 0, 0)
             if (!tr.changed) { Bench.gesturesChanged++; Bench.gestureChanged(tr.word, null, tr.trace) }
-            traced = Traced(tr.word, tr.alts, tr.prev, tr.sentenceStart, tr.space, shown = false, changed = true, trace = tr.trace)
+            traced = Traced(tr.word, tr.alts, tr.prev, tr.sentenceStart, tr.space, shown = false, changed = true, trace = tr.trace, shape = tr.shape)
+            // Le mot tracé n'était pas le bon : ses formes proches de ce tracé s'en vont.
+            tr.shape?.let { sh -> Engine.suggest?.let { e -> if (fieldLearns) workerHandler.post { e.gestures.forgetShape(tr.word, sh) } } }
             prevWord = tr.prev
             sentenceStart = tr.sentenceStart
             lastCorrection = null
@@ -2545,8 +2555,35 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val shown: Boolean = true, val changed: Boolean = false,
         /** Le tracé, en texte (pour le banc, s'il est changé ensuite). */
         val trace: String = "",
+        /** Sa forme, gardée pour le mot s'il reste (voir [settleTraced]). */
+        val shape: FloatArray? = null,
     )
+    /** Remplacé par un autre geste ou par autre chose : le mot tracé est réglé ([settleTraced]). */
     private var traced: Traced? = null
+        set(v) {
+            val old = field
+            field = v
+            if (old?.shape != null && v?.shape !== old.shape) settleTraced(old)
+        }
+    /** Un mot tracé puis effacé : le mot écrit juste après était peut-être celui qu'on traçait. */
+    private var erasedTrace: Traced? = null
+    private var erasedAt = 0L
+
+    /**
+     * On est passé à autre chose après un geste. Resté dans le champ, sa forme est apprise pour
+     * le mot ; effacé, ses formes proches sont oubliées pour ce mot, et le tracé attend le mot
+     * écrit ensuite ([committed]).
+     */
+    private fun settleTraced(t: Traced) {
+        if (!fieldLearns) return
+        val e = Engine.suggest ?: return
+        val sh = t.shape ?: return
+        if (t.shown) workerHandler.post { e.gestures.learnShape(t.word, sh) }
+        else {
+            erasedTrace = t
+            erasedAt = SystemClock.uptimeMillis()
+        }
+    }
     /** Juste après un mot tracé : le mot suivant, tracé ou tapé, prend une espace devant. */
     private var afterGesture = false
     private var gestureSeq = 0
@@ -2599,6 +2636,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** Le geste levé dont le mot n'est pas encore écrit : une frappe qui arrive avant l'attend. */
     private var gestureTask: FutureTask<List<String>>? = null
     private var gestureTrace = ""
+    private var gestureShape: FloatArray? = null
     private var gestureT0 = 0L
 
     override fun gestureEnd(path: com.didyme.touche.predict.GesturePath) {
@@ -2608,6 +2646,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Le tracé en texte, gardé avec le mot : s'il est changé, le banc le montre pour le rejouer.
         engine.proximity?.let { p ->
             gestureTrace = path.encode(p.keyWidth / 4)
+            gestureShape = engine.gestures.shape(path)
             if (Bench.gestureGeometry.isEmpty()) Bench.gestureGeometry = buildString {
                 append("touche ${p.keyWidth.toInt()}×${p.rowHeight.toInt()} px ; centres")
                 for (c in "aqwpm") { val j = p.index(c); if (j >= 0) append(" $c=${p.xs[j].toInt()},${p.ys[j].toInt()}") }
@@ -2678,7 +2717,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val start = sentenceStart
         ic.commitText(word, 1)
         ic.endBatchEdit()
-        traced = Traced(word, alts, prev, start, spaced, trace = gestureTrace)
+        traced = Traced(word, alts, prev, start, spaced, trace = gestureTrace, shape = gestureShape)
         afterGesture = true
         lastCorrection = null
         autoSpace = false
@@ -2714,7 +2753,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         ic.endBatchEdit()
         if (!t.changed) { Bench.gesturesChanged++; Bench.gestureChanged(t.word, w, t.trace) }
         else if (!t.shown) Bench.gestureRechosen(t.word, w)
-        traced = Traced(w, (listOf(t.word) + t.alts).filter { it != w }, t.prev, t.sentenceStart, t.space, shown = true, changed = true, trace = t.trace)
+        traced = Traced(w, (listOf(t.word) + t.alts).filter { it != w }, t.prev, t.sentenceStart, t.space, shown = true, changed = true, trace = t.trace, shape = t.shape)
+        if (t.shown) t.shape?.let { sh -> Engine.suggest?.let { e -> if (fieldLearns) workerHandler.post { e.gestures.forgetShape(t.word, sh) } } }
         afterGesture = true
         // Le bon mot est appris avec son contexte.
         prevWord = t.prev
