@@ -126,11 +126,20 @@ object Icons {
         addRoundRect(13.5f, 13.5f, 19.5f, 19.5f, 1.8f, 1.8f, Path.Direction.CW)
     }
 
+    /** Roue crantée : huit dents trapézoïdales sur une couronne, et le moyeu. */
     val settings = Path().apply {
+        val outer = 9.6f; val inner = 7.1f
+        fun at(r: Float, deg: Double) = floatArrayOf(
+            12f + r * Math.cos(Math.toRadians(deg)).toFloat(), 12f + r * Math.sin(Math.toRadians(deg)).toFloat(),
+        )
+        for (k in 0 until 8) {
+            val a = k * 45.0 - 90
+            val p0 = at(inner, a - 13.5); val p1 = at(outer, a - 8); val p2 = at(outer, a + 8); val p3 = at(inner, a + 13.5)
+            if (k == 0) moveTo(p0[0], p0[1]) else lineTo(p0[0], p0[1])
+            lineTo(p1[0], p1[1]); lineTo(p2[0], p2[1]); lineTo(p3[0], p3[1])
+            arcTo(12f - inner, 12f - inner, 12f + inner, 12f + inner, (a + 13.5).toFloat(), 18f, false)
+        }
+        close()
         addCircle(12f, 12f, 3f, Path.Direction.CW)
-        moveTo(12f, 2.5f); lineTo(12f, 5.5f); moveTo(12f, 18.5f); lineTo(12f, 21.5f)
-        moveTo(2.5f, 12f); lineTo(5.5f, 12f); moveTo(18.5f, 12f); lineTo(21.5f, 12f)
-        moveTo(5.3f, 5.3f); lineTo(7.4f, 7.4f); moveTo(16.6f, 16.6f); lineTo(18.7f, 18.7f)
-        moveTo(5.3f, 18.7f); lineTo(7.4f, 16.6f); moveTo(16.6f, 7.4f); lineTo(18.7f, 5.3f)
     }
 }
