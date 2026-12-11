@@ -490,6 +490,7 @@ Verbatim et Glyphe : indispensable pour la permission « signature » de Réserv
 
 ## Licences et sources
 
+- Code de Touche : GNU GPL v3 (`LICENSE`). Les données et polices ci-dessous gardent leur propre licence.
 - Emoji : liste Unicode 16 (`emoji-test.txt`) et annotations CLDR fr/en (Unicode License v3),
   via `dict-src/build_emoji.py`.
 - Stickers de départ : images Noto Emoji de Google (Apache 2.0,
