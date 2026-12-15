@@ -12,8 +12,8 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 57
-        versionName = "0.10.7"
+        versionCode = 58
+        versionName = "0.10.8"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
@@ -65,6 +65,13 @@ kotlin {
 // Trois moteurs : sherpa-onnx (fichier local, le même que Verbatim) pour la dictée, LiteRT-LM (le
 // moteur des résumés de Verbatim) pour la reformulation, LiteRT pour le scanner. Aucune bibliothèque réseau ; Touche n'a pas
 // la permission Réseau.
+
+// LiteRT 2.x tire les bibliothèques Google Play (livraison de modèles par le Play Store,
+// AiPackModelProvider) : jamais utilisées ici, et elles ajoutaient des services au manifeste.
+configurations.configureEach {
+    exclude(group = "com.google.android.play")
+    exclude(group = "com.google.android.gms")
+}
 dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
