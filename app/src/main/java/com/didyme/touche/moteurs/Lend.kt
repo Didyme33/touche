@@ -16,7 +16,8 @@ object Lend {
     @Synchronized fun dir(ctx: Context, m: ModelSpec, purpose: String): String {
         val libs = when (m.engine) {
             "bergamot" -> listOf("bergamot-jni")
-            "litert" -> listOf("litertlm_jni")
+            // Depuis LiteRT-LM 0.20, les poids externes sont lus par libLiteRt.so : on la branche aussi.
+            "litert" -> listOf("LiteRt", "litertlm_jni")
             else -> listOf("onnxruntime", "sherpa-onnx-jni")
         }
         for (lib in libs) if (hooked.add(lib)) { System.loadLibrary(lib); ReserveFs.hook("lib$lib.so") }

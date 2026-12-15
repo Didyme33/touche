@@ -48,7 +48,7 @@ import kotlin.math.max
  */
 class ScanActivity : Activity(), LifecycleOwner {
     private val registry = LifecycleRegistry(this)
-    override fun getLifecycle(): Lifecycle = registry
+    override val lifecycle: Lifecycle get() = registry
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
