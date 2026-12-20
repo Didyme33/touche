@@ -1,5 +1,6 @@
 package com.didyme.touche.predict
 
+import com.didyme.touche.L
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,11 +25,13 @@ data class Miss(
     /** Ce que vous vouliez écrire, ajouté à la main dans le carnet. */
     val note: String = "",
 ) {
-    enum class Kind(val code: String, val label: String) {
-        UNDONE("annulée", "Correction annulée"),
-        RETYPED("retapé", "Mot retapé"),
-        SPACE("espace", "Espace effacée"),
-        FLAGGED("signalé", "Signalé"),
+    enum class Kind(val code: String, private val fr: String, private val en: String) {
+        UNDONE("annulée", "Correction annulée", "Correction undone"),
+        RETYPED("retapé", "Mot retapé", "Word retyped"),
+        SPACE("espace", "Espace effacée", "Space deleted"),
+        FLAGGED("signalé", "Signalé", "Reported");
+
+        val label: String get() = L(fr, en)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.didyme.touche.ime
 
+import com.didyme.touche.L
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -90,7 +91,7 @@ abstract class Panel(context: Context, protected val theme: KeyboardTheme, prote
         orientation = HORIZONTAL
         background = rounded(theme.key, 9f)
         setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
-        listOf("Mes GIF" to false, "Klipy" to true).forEach { (name, isKlipy) ->
+        listOf(L("Mes GIF", "My GIFs") to false, "Klipy" to true).forEach { (name, isKlipy) ->
             val on = isKlipy == klipy
             addView(label(name, 13f, on).apply {
                 setPadding(dp(10f), 0, dp(10f), 0)
@@ -115,7 +116,7 @@ abstract class Panel(context: Context, protected val theme: KeyboardTheme, prote
         orientation = HORIZONTAL
         background = rounded(theme.key, 14f)
         setPadding(dp(2f), dp(2f), dp(2f), dp(2f))
-        listOf("Reformuler" to false, "Demander" to true).forEach { (name, isAsk) ->
+        listOf(L("Reformuler", "Rewrite") to false, L("Demander", "Ask") to true).forEach { (name, isAsk) ->
             val on = isAsk == ask
             addView(label(name, 12.5f, on).apply {
                 setPadding(dp(11f), 0, dp(11f), 0)
@@ -260,9 +261,9 @@ class EmojiPanel(
         addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(bottomBar(
             barKey("ABC", 1.5f) { host.panelBack() },
-            barKey("Rechercher", 3f) { host.startEmojiSearch() },
+            barKey(L("Rechercher", "Search"), 3f) { host.startEmojiSearch() },
             barKey("Stickers", 2f) { host.openStickers() },
-            barKey("Mes GIF", 2f) { host.openGifs() },
+            barKey(L("Mes GIF", "My GIFs"), 2f) { host.openGifs() },
             barKey("⌫", 1.5f) { host.panelDelete() },
         ))
         select(if (recents().isEmpty()) 1 else 0)
@@ -287,8 +288,8 @@ class ClipPanel(context: Context, theme: KeyboardTheme, host: PanelHost, clips: 
             orientation = HORIZONTAL
             setPadding(dp(12f), 0, dp(6f), 0)
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("Presse-papiers", 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(label("Tout effacer", 13f).apply {
+            addView(label(L("Presse-papiers", "Clipboard"), 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(label(L("Tout effacer", "Clear all"), 13f).apply {
                 setTextColor(theme.accent)
                 setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
                 setOnClickListener { host.clearClips() }
@@ -296,7 +297,7 @@ class ClipPanel(context: Context, theme: KeyboardTheme, host: PanelHost, clips: 
         }
         addView(head, LayoutParams(LayoutParams.MATCH_PARENT, dp(40f)))
         if (clips.isEmpty()) {
-            addView(label("Copiez un texte : il apparaîtra ici pendant une heure.\nAppui long pour l'épingler et le garder.", 14f).apply {
+            addView(label(L("Copiez un texte : il apparaîtra ici pendant une heure.\nAppui long pour l'épingler et le garder.", "Copy some text: it will appear here for an hour.\nLong-press to pin it and keep it."), 14f).apply {
                 setTextColor(theme.legendMuted)
             }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
@@ -382,7 +383,7 @@ class GifPanel(
     init {
         val row = LinearLayout(context).apply { orientation = HORIZONTAL; setPadding(if (stickers) dp(6f) else 0, dp(6f), dp(6f), dp(6f)) }
         (listOf<String?>(null) + keywords.take(20)).forEach { k ->
-            val chip = label(k ?: "Tous", 13f).apply {
+            val chip = label(k ?: L("Tous", "All"), 13f).apply {
                 setPadding(dp(12f), 0, dp(12f), 0)
                 layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply { marginEnd = dp(6f) }
                 setOnClickListener { choose(k, this) }
@@ -400,8 +401,8 @@ class GifPanel(
             addView(gifHeader(klipy = false, chipsView))
         }
         if (all.isEmpty()) {
-            addView(label((if (stickers) "Aucun sticker pour l'instant." else "Aucun GIF pour l'instant.") +
-                "\nDepuis n'importe quelle app : Partager → Ajouter à Touche.", 14f).apply {
+            addView(label((if (stickers) L("Aucun sticker pour l'instant.", "No stickers yet.") else L("Aucun GIF pour l'instant.", "No GIFs yet.")) +
+                L("\nDepuis n'importe quelle app : Partager → Ajouter à Touche.", "\nFrom any app: Share → Add to Touche."), 14f).apply {
                 setTextColor(theme.legendMuted)
             }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         } else {
@@ -416,12 +417,12 @@ class GifPanel(
         addView(if (stickers) bottomBar(
             barKey("ABC", 1.5f) { host.panelBack() },
             barKey("Emoji", 2f) { host.openEmojiPanel() },
-            barKey("Mes GIF", 2f) { host.openGifs() },
-            barKey("Gérer", 2.5f) { host.manageStickers() },
+            barKey(L("Mes GIF", "My GIFs"), 2f) { host.openGifs() },
+            barKey(L("Gérer", "Manage"), 2.5f) { host.manageStickers() },
         ) else bottomBar(
             barKey("ABC", 1.5f) { host.panelBack() },
             barKey("Emoji", 2f) { host.openEmojiPanel() },
-            barKey("Gérer mes GIF", 4f) { host.manageGifs() },
+            barKey(L("Gérer mes GIF", "Manage my GIFs"), 4f) { host.manageGifs() },
         ))
         chips.firstOrNull()?.let { choose(null, it) }
     }

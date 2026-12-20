@@ -7,6 +7,11 @@ import android.content.SharedPreferences
 class Prefs(context: Context) {
     val sp: SharedPreferences = context.getSharedPreferences("touche", Context.MODE_PRIVATE)
 
+    /** Langue de l'interface : « auto » (celle du téléphone), « fr » ou « en ». */
+    var uiLang: String
+        get() = sp.getString("uiLang", "auto") ?: "auto"
+        set(v) { sp.edit().putString("uiLang", v).apply(); com.didyme.touche.Lang.set(com.didyme.touche.Lang.parse(v)) }
+
     var vibrate: Boolean
         get() = sp.getBoolean(KEY_VIBRATE, true)
         set(v) = sp.edit().putBoolean(KEY_VIBRATE, v).apply()

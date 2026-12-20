@@ -1,5 +1,6 @@
 package com.didyme.touche.gif
 
+import com.didyme.touche.L
 import android.content.Context
 import android.graphics.ImageDecoder
 import android.graphics.drawable.Drawable
@@ -42,14 +43,14 @@ object KlipyClient {
             val r = try {
                 val b = ctx.contentResolver.call(base, "page", query, Bundle().apply { putInt("page", page) }) ?: Bundle()
                 read(b)
-            } catch (e: Exception) { Page(emptyList(), false, "missing", "Touche GIF ne répond pas") }
+            } catch (e: Exception) { Page(emptyList(), false, "missing", L("Touche GIF ne répond pas", "Touche GIF is not responding")) }
             done(r)
         }
     }
 
     private fun read(b: Bundle): Page {
         b.getString("error")?.let { return Page(emptyList(), false, it, b.getString("message")) }
-        val ids = b.getStringArray("ids") ?: return Page(emptyList(), false, "format", "Réponse vide")
+        val ids = b.getStringArray("ids") ?: return Page(emptyList(), false, "format", L("Réponse vide", "Empty answer"))
         val titles = b.getStringArray("titles")!!; val th = b.getStringArray("thumbs")!!
         val tw = b.getIntArray("thumbW")!!; val tH = b.getIntArray("thumbH")!!
         val gifs = b.getStringArray("gifs")!!; val webps = b.getStringArray("webps")!!

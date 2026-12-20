@@ -1,5 +1,6 @@
 package com.didyme.touche.ui
 
+import com.didyme.touche.L
 import android.app.Activity
 import android.content.Intent
 import android.graphics.ImageDecoder
@@ -25,6 +26,11 @@ import com.didyme.touche.gif.WebpAnim
  * copiés dans l'espace privé du clavier, sans réseau.
  */
 class AddGifActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
     private var sources: List<Pair<Uri, String>> = emptyList()
     private var sticker = false
     private val density get() = resources.displayMetrics.density
@@ -41,7 +47,7 @@ class AddGifActivity : Activity() {
         val store = if (sticker) Media.stickers(this) else Media.gifs(this)
         val existing = editId?.let { store.get(it) }
         if (existing != null) {
-            findViewById<TextView>(R.id.title).text = if (sticker) "Modifier le sticker" else "Modifier le GIF"
+            findViewById<TextView>(R.id.title).text = if (sticker) L("Modifier le sticker", "Edit the sticker") else L("Modifier le GIF", "Edit the GIF")
             keywords.setText(existing.keywords.joinToString(", "))
             suggest.isChecked = existing.suggest
             show(Uri.fromFile(store.file(existing)), existing.mime)
@@ -54,7 +60,7 @@ class AddGifActivity : Activity() {
                 .filter { it.second in MyGifs.MIMES }
             when {
                 sources.isEmpty() -> {
-                    info.text = "Ce fichier n'est ni un GIF, ni une image PNG ou WebP, ni une vidéo MP4."
+                    info.text = L("Ce fichier n'est ni un GIF, ni une image PNG ou WebP, ni une vidéo MP4.", "This file is not a GIF, a PNG or WebP image, or an MP4 video.")
                     save.isEnabled = false
                 }
                 else -> {
@@ -74,10 +80,10 @@ class AddGifActivity : Activity() {
         findViewById<TextView>(R.id.cancel).setOnClickListener { finish() }
         save.setOnClickListener {
             val words = keywords.text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            if (words.isEmpty()) { info.text = "Ajoutez au moins un mot clé (« bravo », « bonne nuit »…)."; return@setOnClickListener }
+            if (words.isEmpty()) { info.text = L("Ajoutez au moins un mot clé (« bravo », « bonne nuit »…).", "Add at least one keyword (“bravo”, “good night”…)."); return@setOnClickListener }
             if (existing != null) { store.update(existing.id, words, suggest.isChecked); finish(); return@setOnClickListener }
             save.isEnabled = false
-            info.text = "Ajout…"
+            info.text = L("Ajout…", "Adding…")
             val asSticker = sticker
             val on = suggest.isChecked
             Thread {
@@ -85,8 +91,8 @@ class AddGifActivity : Activity() {
                 runOnUiThread {
                     if (failed == 0) { finish(); return@runOnUiThread }
                     save.isEnabled = true
-                    info.text = if (failed == sources.size) "Fichier refusé (plus de 15 Mo, ou illisible)."
-                        else "${sources.size - failed} ajoutés ; $failed refusés (plus de 15 Mo, ou illisibles)."
+                    info.text = if (failed == sources.size) L("Fichier refusé (plus de 15 Mo, ou illisible).", "File refused (over 15 MB, or unreadable).")
+                        else L("${sources.size - failed} ajoutés ; $failed refusés (plus de 15 Mo, ou illisibles).", "${sources.size - failed} added; $failed refused (over 15 MB, or unreadable).")
                     sources = emptyList()
                 }
             }.start()
@@ -111,12 +117,12 @@ class AddGifActivity : Activity() {
         val n = sources.size
         findViewById<TextView>(R.id.title).text = when {
             n > 1 && s -> "$n stickers"
-            n > 1 -> "$n GIF"
-            else -> "Ajouter à Touche"
+            n > 1 -> L("$n GIF", "$n GIFs")
+            else -> L("Ajouter à Touche", "Add to Touche")
         }
         findViewById<TextView>(R.id.info).text = if (s)
-            "Les bords transparents sont rognés et l'image mise à 512 × 512 px (un WebP animé est gardé tel quel). Copiée dans l'espace privé de Touche ; rien ne part sur le réseau."
-            else "Le fichier est copié dans l'espace privé de Touche. Rien ne part sur le réseau."
+            L("Les bords transparents sont rognés et l'image mise à 512 × 512 px (un WebP animé est gardé tel quel). Copiée dans l'espace privé de Touche ; rien ne part sur le réseau.", "Transparent edges are trimmed and the image resized to 512 × 512 px (an animated WebP is kept as is). Copied into Touche's private storage; nothing goes over the network.")
+            else L("Le fichier est copié dans l'espace privé de Touche. Rien ne part sur le réseau.", "The file is copied into Touche's private storage. Nothing goes over the network.")
     }
 
     /** Un WebP animé (sa place naturelle est Mes GIF). */

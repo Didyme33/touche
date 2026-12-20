@@ -1,5 +1,6 @@
 package com.didyme.touche.moteurs
 
+import com.didyme.touche.L
 import android.app.Service
 import android.content.Intent
 import android.os.Bundle
@@ -100,7 +101,7 @@ class EngineService : Service() {
             // Le message d'origine est recyclé au retour de handleMessage : le fil de Gemma travaille sur une copie.
             Msg.REWRITE_PREPARE -> onGemma(msg) { m ->
                 if (rewriter.gpuInterrupted()) return@onGemma reply(m, Msg.REWRITE_ERROR, Bundle().apply {
-                    putString("error", "La première préparation du GPU a été interrompue par le pilote graphique. Réessayez : c'est réglé.")
+                    putString("error", L("La première préparation du GPU a été interrompue par le pilote graphique. Réessayez : c'est réglé.", "The graphics driver interrupted the GPU's first preparation. Try again: it is fixed now."))
                 })
                 rewriter.prepare(m.data.getBoolean("gpu"))
                 reply(m, Msg.REWRITE_READY, Bundle())

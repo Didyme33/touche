@@ -1,5 +1,6 @@
 package com.didyme.touche.ime
 
+import com.didyme.touche.L
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.SharedPreferences
@@ -61,7 +62,7 @@ private const val RETYPE_MS = 10_000L
 /** Le mot au bout d'un texte (lettres, apostrophes, traits d'union). */
 private val WORD_END = Regex("[\\p{L}'’-]+$")
 /** Les onglets du bandeau de question, comme ceux des panneaux de Gemma. */
-private val GEMMA_TABS = listOf("Reformuler", "Demander")
+private val GEMMA_TABS get() = listOf(L("Reformuler", "Rewrite"), L("Demander", "Ask"))
 /** Les réponses de Gemma aux questions ont leurs propres numéros (ceux de la reformulation restent petits). */
 const val ASK_SEQ = 1_000_000
 /** Le texte joint à une question : comme pour la reformulation. */
@@ -853,7 +854,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             text == MISS_PREFIX -> {
                 flagged?.let { noteMiss(it.copy(time = System.currentTimeMillis())) }
                 flagged = null
-                flash("Raté noté ✓")
+                flash(L("Raté noté ✓", "Miss logged ✓"))
                 return
             }
             text.startsWith(FORGET_PREFIX) -> { flagged = null; forget(text.removePrefix(FORGET_PREFIX)); return }
@@ -971,7 +972,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Juste après « Remplacer » : un toucher remet le texte d'origine.
         if (rwUndo != null && panel == Panel.NONE && bandEditor == null) {
             slotText[1] = UNDO_PREFIX
-            v.setSuggestions(arrayOf(null, "↶ Annuler", null), 1)
+            v.setSuggestions(arrayOf(null, L("↶ Annuler", "↶ Undo"), null), 1)
             return
         }
         // Une copie toute récente est proposée au centre de la barre, une fois.
@@ -979,7 +980,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val c = Media.clips.recent(System.currentTimeMillis(), CLIP_OFFER_MS)
             if (c != null && c.time > clipOffered) {
                 slotText[1] = CLIP_PREFIX + c.text
-                v.setSuggestions(arrayOf(null, "Coller « ${c.text.trim().take(40)} »", null), 1)
+                v.setSuggestions(arrayOf(null, L("Coller « ${c.text.trim().take(40)} »", "Paste “${c.text.trim().take(40)}”"), null), 1)
                 return
             }
         }
@@ -1005,7 +1006,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                     var k = 0
                     for (i in intArrayOf(0, 2)) if (slotText[i] == null && k < rest.size) slotText[i] = rest[k++]
                     for (i in 0..2) texts[i] = slotText[i]
-                    if (center != literal) texts[0] = "« $literal »"
+                    if (center != literal) texts[0] = L("« $literal »", "“$literal”")
                     // Un de vos mots clés de GIF (ou de sticker) : la vignette prend la case de gauche.
                     val gif = gifFor(literal)
                     val hit = gif ?: stickerFor(literal)
@@ -1178,7 +1179,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** ↵ : Gemma traduit tout le bandeau ; la traduction s'écrit dans le champ au fil de l'eau. */
     private fun translateWithGemma(content: String) {
-        if (content.length > com.didyme.touche.moteurs.Rewriter.MAX_CHARS) { trNote = "trop long pour Gemma"; renderBand(); return }
+        if (content.length > com.didyme.touche.moteurs.Rewriter.MAX_CHARS) { trNote = L("trop long pour Gemma", "too long for Gemma"); renderBand(); return }
         trSeq++
         trRunning = true
         trFor = content
@@ -1189,7 +1190,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun gemmaInstruction() =
-        "Traduis ce message en ${langName(bandTgt).lowercase()} (il est écrit en ${langName(bandSrc).lowercase()}). " +
+        "Traduis ce message en ${langNameFr(bandTgt).lowercase()} (il est écrit en ${langNameFr(bandSrc).lowercase()}). " +
             "Écris comme une personne dont c'est la langue maternelle : naturel et idiomatique, même ton et même registre " +
             "(un message familier reste familier). Garde la ponctuation, les emoji, les noms et les chiffres. " +
             "Réponds uniquement par la traduction."
@@ -1251,26 +1252,26 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (askBand) { renderAskBand(e); return }
         if (consigne) {
             view?.band = if (klipyBand) KeyboardView.Band("Klipy", "Search KLIPY", e.content, e.cursor, e.composingStart, e.composingEnd,
-                "↵ cherche · ✕ revient", null, null, languages = false)
-            else KeyboardView.Band("✦ Consigne", "Par exemple : en anglais, ton détendu", e.content, e.cursor, e.composingStart, e.composingEnd,
-                "↵ reformule · ✕ revient", null, null, languages = false)
+                L("↵ cherche · ✕ revient", "↵ searches · ✕ goes back"), null, null, languages = false)
+            else KeyboardView.Band(L("✦ Consigne", "✦ Instruction"), L("Par exemple : en anglais, ton détendu", "For example: in French, relaxed tone"), e.content, e.cursor, e.composingStart, e.composingEnd,
+                L("↵ reformule · ✕ revient", "↵ rewrites · ✕ goes back"), null, null, languages = false)
             return
         }
         val note = when {
             bandMissing.isNotEmpty() -> bandInstallNote()
             bandGemma -> when {
                 trNote != null -> trNote
-                trRunning -> if (validateWhenTranslated) "Gemma traduit… puis valide" else "Gemma traduit…"
-                bandShown.isNotEmpty() && trFor == e.content -> "↵ valide · Gemma"
-                bandShown.isNotEmpty() -> "texte modifié : ↵ retraduit"
+                trRunning -> if (validateWhenTranslated) L("Gemma traduit… puis valide", "Gemma is translating… then confirms") else L("Gemma traduit…", "Gemma is translating…")
+                bandShown.isNotEmpty() && trFor == e.content -> L("↵ valide · Gemma", "↵ confirms · Gemma")
+                bandShown.isNotEmpty() -> L("texte modifié : ↵ retraduit", "text changed: ↵ translates again")
                 e.content.isBlank() -> currentInputEditorInfo?.packageName?.let(::appLabel)
-                else -> "↵ traduit avec Gemma"
+                else -> L("↵ traduit avec Gemma", "↵ translates with Gemma")
             }
             else -> currentInputEditorInfo?.packageName?.let(::appLabel)
         }
         view?.band = KeyboardView.Band(
-            "${bandSrc.uppercase()} → ${bandTgt.uppercase()}", "Écrivez en ${langName(bandSrc).lowercase()}…", e.content, e.cursor, e.composingStart, e.composingEnd,
-            note, cardText, cardText?.let { "Texte copié · ${langName(bandTgt).lowercase()} → ${langName(bandSrc).lowercase()}" },
+            "${bandSrc.uppercase()} → ${bandTgt.uppercase()}", L("Écrivez en ${langName(bandSrc).lowercase()}…", "Write in ${langName(bandSrc)}…"), e.content, e.cursor, e.composingStart, e.composingEnd,
+            note, cardText, cardText?.let { L("Texte copié · ${langName(bandTgt).lowercase()} → ${langName(bandSrc).lowercase()}", "Copied text · ${langName(bandTgt)} → ${langName(bandSrc)}") },
         )
     }
 
@@ -1315,15 +1316,23 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         currentInputEditorInfo?.packageName?.let { pkg -> prefs.translateTo = prefs.translateTo + (pkg to (if (bandReversed) "<" else "") + bandForeign) }
     }
 
-    private fun pairName() = "du ${langName(bandSrc).lowercase()} vers le ${langName(bandTgt).lowercase()}"
+    private fun pairName() = "du ${langNameFr(bandSrc).lowercase()} vers le ${langNameFr(bandTgt).lowercase()}"
 
     // --- Langues et modèles (Réserve) ------------------------------------------------------------
 
     private val LANGS = listOf("fr", "en", "es", "de", "it", "pt", "nl", "pl", "cs", "uk", "ru")
-    private fun langName(c: String) = mapOf(
+    /** Le nom d'une langue, dans la langue de l'interface. */
+    private fun langName(c: String) = (if (com.didyme.touche.Lang.french) NAMES_FR else NAMES_EN)[c] ?: c
+    /** En français, toujours : pour les consignes à Gemma et les demandes à Réserve. */
+    private fun langNameFr(c: String) = NAMES_FR[c] ?: c
+    private val NAMES_FR = mapOf(
         "fr" to "Français", "en" to "Anglais", "es" to "Espagnol", "de" to "Allemand", "it" to "Italien", "pt" to "Portugais",
         "nl" to "Néerlandais", "pl" to "Polonais", "cs" to "Tchèque", "uk" to "Ukrainien", "ru" to "Russe",
-    )[c] ?: c
+    )
+    private val NAMES_EN = mapOf(
+        "fr" to "French", "en" to "English", "es" to "Spanish", "de" to "German", "it" to "Italian", "pt" to "Portuguese",
+        "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech", "uk" to "Ukrainian", "ru" to "Russian",
+    )
 
     private fun catalog() = com.didyme.touche.moteurs.Catalog.get(this)
     private fun installed(): Set<String> = com.didyme.touche.moteurs.Models.installed(this)
@@ -1332,7 +1341,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun dictationMissing(lang: String) =
         com.didyme.touche.moteurs.Catalog.dictation(catalog(), lang).filterNot { it in installed() }
     private fun sizeOf(ids: List<String>) = ids.sumOf { catalog()[it]?.sizeBytes ?: 0L }
-    private fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f Go".format(java.util.Locale.FRANCE, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} Mo"
+    private fun mo(bytes: Long) = com.didyme.touche.sizeLabel(bytes)
 
     /**
      * Ouvre la feuille de Réserve pour installer [ids] ; false si Réserve n'est pas là. Version
@@ -1384,13 +1393,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
      * « Télécharger », puis la progression (un nouveau toucher arrête).
      */
     private fun needAction(ids: List<String>): String {
-        if (viaReserve()) return if (com.didyme.reserve.client.Reserve.available(this)) "Installer avec Réserve" else "Réserve n'est pas installée"
+        if (viaReserve()) return if (com.didyme.reserve.client.Reserve.available(this)) L("Installer avec Réserve", "Install with Réserve") else L("Réserve n'est pas installée", "Réserve is not installed")
         val st = ids.mapNotNull { downloads!!.snapshot()[it] }
-        st.firstNotNullOfOrNull { it.error }?.let { return "Réessayer (${it.take(60)})" }
-        if (st.isEmpty()) return "Télécharger · ${mo(sizeOf(ids))}"
-        if (st.any { it.waitingNetwork }) return "En attente du réseau · toucher pour arrêter"
+        st.firstNotNullOfOrNull { it.error }?.let { return L("Réessayer", "Try again") + " (${it.take(60)})" }
+        if (st.isEmpty()) return L("Télécharger · ", "Download · ") + mo(sizeOf(ids))
+        if (st.any { it.waitingNetwork }) return L("En attente du réseau · toucher pour arrêter", "Waiting for the network · tap to stop")
         val pct = 100 * st.sumOf { it.done } / sizeOf(ids).coerceAtLeast(1)
-        return "Téléchargement · $pct % · toucher pour arrêter"
+        return L("Téléchargement · $pct % · toucher pour arrêter", "Downloading · $pct% · tap to stop")
     }
 
     /**
@@ -1425,10 +1434,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun bandInstallNote(): String {
         val st = bandMissing.mapNotNull { downloads?.snapshot()?.get(it) }
         return when {
-            viaReserve() || st.isEmpty() -> "à installer : touchez la langue"
-            st.any { it.error != null } -> "échec du téléchargement : touchez la langue"
-            st.any { it.waitingNetwork } -> "téléchargement : en attente du réseau"
-            else -> "téléchargement · ${100 * st.sumOf { it.done } / sizeOf(bandMissing).coerceAtLeast(1)} %"
+            viaReserve() || st.isEmpty() -> L("à installer : touchez la langue", "to install: tap the language")
+            st.any { it.error != null } -> L("échec du téléchargement : touchez la langue", "download failed: tap the language")
+            st.any { it.waitingNetwork } -> L("téléchargement : en attente du réseau", "download: waiting for the network")
+            else -> (100 * st.sumOf { it.done } / sizeOf(bandMissing).coerceAtLeast(1)).let { L("téléchargement · $it %", "downloading · $it%") }
         }
     }
 
@@ -1439,17 +1448,17 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val items = LANGS.filter { it != "fr" }.map { c ->
                 val pair = if (bandReversed) c to "fr" else "fr" to c
                 val miss = com.didyme.touche.moteurs.Catalog.translation(catalog(), pair.first, pair.second).filterNot { it in inst }
-                LangItem(c, langName(c), if (miss.isEmpty()) "prêt" else mo(sizeOf(miss)), c == bandForeign)
+                LangItem(c, langName(c), if (miss.isEmpty()) L("prêt", "ready") else mo(sizeOf(miss)), c == bandForeign)
             }
-            if (bandReversed) LangPanel(this, theme, this, "Écrire en", "traduit en français", items, "Retenu pour cette app") { c -> pickTranslation(c) }
-            else LangPanel(this, theme, this, "Traduire en", "depuis le français", items, "Retenu pour cette app") { c -> pickTranslation(c) }
+            if (bandReversed) LangPanel(this, theme, this, L("Écrire en", "Write in"), L("traduit en français", "translated into French"), items, L("Retenu pour cette app", "Remembered for this app")) { c -> pickTranslation(c) }
+            else LangPanel(this, theme, this, L("Traduire en", "Translate into"), L("depuis le français", "from French"), items, L("Retenu pour cette app", "Remembered for this app")) { c -> pickTranslation(c) }
         } else {
             val items = LANGS.map { c ->
                 val miss = com.didyme.touche.moteurs.Catalog.dictation(catalog(), c).filterNot { it in inst }
                 val live = "kroko-$c" in catalog()
-                LangItem(c, langName(c), if (miss.isEmpty()) (if (live) "direct" else "prêt") else mo(sizeOf(miss)), c == prefs.dictationLang)
+                LangItem(c, langName(c), if (miss.isEmpty()) (if (live) L("direct", "live") else L("prêt", "ready")) else mo(sizeOf(miss)), c == prefs.dictationLang)
             }
-            LangPanel(this, theme, this, "Langue de la dictée", "direct : FR, EN, DE, ES", items, null) { c -> prefs.dictationLang = c; openPanel(Panel.DICTATION) }
+            LangPanel(this, theme, this, L("Langue de la dictée", "Dictation language"), L("direct : FR, EN, DE, ES", "live: FR, EN, DE, ES"), items, null) { c -> prefs.dictationLang = c; openPanel(Panel.DICTATION) }
         }
     }
 
@@ -1525,12 +1534,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val p = RewritePanel(this, theme, this, rewriteHost, com.didyme.touche.moteurs.Rewriter.STYLES.toList(), prefs.rewriteRecent)
         rwPanel = p
         rwKey = null; rwResult = null; rwReady = false
-        val src = rwSource ?: run { p.showError("Rien à reformuler : écrivez ou sélectionnez un texte."); return p }
+        val src = rwSource ?: run { p.showError(L("Rien à reformuler : écrivez ou sélectionnez un texte.", "Nothing to rewrite: type or select some text.")); return p }
         val words = src.text.split(Regex("\\s+")).count { it.isNotEmpty() }
-        p.setMeta("${if (src.whole) "Tout le champ" else "Sélection"} · $words mot${if (words > 1) "s" else ""}")
+        p.setMeta((if (src.whole) L("Tout le champ", "Whole field") else L("Sélection", "Selection")) + " · " + L("$words mot${if (words > 1) "s" else ""}", "$words word${if (words > 1) "s" else ""}"))
         val max = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
         when {
-            src.text.length > max -> p.showError("Ce texte est trop long pour Gemma (${src.text.length} caractères, $max au plus). Sélectionnez-en une partie.")
+            src.text.length > max -> p.showError(L("Ce texte est trop long pour Gemma (${src.text.length} caractères, $max au plus). Sélectionnez-en une partie.", "This text is too long for Gemma (${src.text.length} characters, $max at most). Select part of it."))
             rewriteMissing() -> showRewriteMissing(p)
             else -> {
                 // Gemma se charge pendant que l'on choisit un style.
@@ -1551,10 +1560,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
     }
 
-    private fun gemmaNeedTitle() = if (viaReserve()) "Gemma 4 E2B s'installe dans Réserve" else "Gemma 4 E2B se télécharge une fois"
+    private fun gemmaNeedTitle() = if (viaReserve()) L("Gemma 4 E2B s'installe dans Réserve", "Gemma 4 E2B installs in Réserve") else L("Gemma 4 E2B se télécharge une fois", "Gemma 4 E2B downloads once")
     private fun gemmaNeedBody() =
-        if (viaReserve()) "Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo)."
-        else "Depuis Hugging Face, vérifié, puis gardé sur le téléphone. Touche y ajoute sa propre préparation du modèle (environ 790 Mo)."
+        if (viaReserve()) L("Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
+            "The model behind Verbatim's summaries: already there if you use it. Touche also keeps its own preparation of the model (about 790 MB).")
+        else L("Depuis Hugging Face, vérifié, puis gardé sur le téléphone. Touche y ajoute sa propre préparation du modèle (environ 790 Mo).",
+            "From Hugging Face, checked, then kept on the phone. Touche adds its own preparation of the model (about 790 MB).")
 
     /**
      * La consigne envoyée à Gemma. Il transforme volontiers une question en affirmation, et un
@@ -1574,7 +1585,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val previous = rwResult.takeIf { variant > 0 }
         rwKey = key; rwInstruction = instruction; rwVariant = variant; rwResult = null
         p.select(key)
-        p.showWaiting(if (rwReady) "Gemma écrit…" else "Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).")
+        p.showWaiting(if (rwReady) L("Gemma écrit…", "Gemma is writing…") else L("Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).", "Preparing Gemma… a few seconds (a bit longer the very first time)."))
         engines.rewrite(rwSeq, src.text, fullInstruction(src, instruction, previous), variant, prefs.rewriteGpu)
     }
 
@@ -1636,8 +1647,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     // la dernière copie). La conversation vit dans `:moteurs` tant que le panneau est ouvert ; rien
     // n'est gardé ensuite, ni ici ni là-bas.
 
-    private enum class AskWith(val chip: String, val label: String) {
-        NONE("Rien", ""), SELECTION("Sélection", "la sélection"), FIELD("Champ", "le champ"), COPY("Copie", "la dernière copie"),
+    /** Le texte joint : puce, nom affiché, et nom donné à Gemma (en français, comme ses consignes). */
+    private enum class AskWith(private val chipFr: String, private val chipEn: String, val prompt: String, private val labelEn: String) {
+        NONE("Rien", "None", "", ""), SELECTION("Sélection", "Selection", "la sélection", "the selection"),
+        FIELD("Champ", "Field", "le champ", "the field"), COPY("Copie", "Copy", "la dernière copie", "the last copy");
+
+        val chip: String get() = L(chipFr, chipEn)
+        val label: String get() = L(prompt, labelEn)
     }
 
     private var askPanel: AskPanel? = null
@@ -1693,15 +1709,15 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val first = askTurns.isEmpty() || askLost
         val att = if (first) askTexts[askWith] else null
         view?.band = KeyboardView.Band(
-            "Demander à Gemma", if (first) "Votre question…" else "Votre question de suite…", e.content, e.cursor, e.composingStart, e.composingEnd,
-            if (first) null else "suite de l'échange", att, att?.let { "Texte joint · ${askWith.label} · ${words(it)}" }, languages = false,
+            L("Demander à Gemma", "Ask Gemma"), if (first) L("Votre question…", "Your question…") else L("Votre question de suite…", "Your follow-up question…"), e.content, e.cursor, e.composingStart, e.composingEnd,
+            if (first) null else L("suite de l'échange", "follow-up"), att, att?.let { L("Texte joint · ", "Attached text · ") + "${askWith.label} · ${words(it)}" }, languages = false,
             chips = if (first) AskWith.entries.map { it.chip } else null, chipOn = askWith.ordinal,
             chipsOff = AskWith.entries.filter { it != AskWith.NONE && it !in askTexts }.map { it.ordinal }.toSet(),
             tabs = GEMMA_TABS, tabOn = 1, tabsOff = if (askCanRewrite()) emptySet() else setOf(0),
         )
     }
 
-    private fun words(t: String): String { val n = t.split(Regex("\\s+")).count { it.isNotEmpty() }; return "$n mot${if (n > 1) "s" else ""}" }
+    private fun words(t: String): String { val n = t.split(Regex("\\s+")).count { it.isNotEmpty() }; return L("$n mot${if (n > 1) "s" else ""}", "$n word${if (n > 1) "s" else ""}") }
 
     /** Du texte à reformuler : la sélection ou le champ, lus à l'ouverture. */
     private fun askCanRewrite() = AskWith.SELECTION in askTexts || AskWith.FIELD in askTexts
@@ -1719,7 +1735,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (!askBand) return
         val w = AskWith.entries.getOrNull(index) ?: return
         val t = askTexts[w]
-        if (t != null && t.length > ASK_MAX_ATTACHED) { flash("Trop long pour Gemma : ${t.length} caractères, $ASK_MAX_ATTACHED au plus"); return }
+        if (t != null && t.length > ASK_MAX_ATTACHED) { flash(L("Trop long pour Gemma : ${t.length} caractères, $ASK_MAX_ATTACHED au plus", "Too long for Gemma: ${t.length} characters, $ASK_MAX_ATTACHED at most")); return }
         askWith = w
         renderBand()
     }
@@ -1743,7 +1759,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Une question de suite trop longue pour le contexte : on repart d'une nouvelle conversation.
         val q = askPending
         if (q != null && askTurns.isNotEmpty() && askLength() + q.length > askBudget()) {
-            flash("Échange trop long pour Gemma : nouvelle question")
+            flash(L("Échange trop long pour Gemma : nouvelle question", "Exchange too long for Gemma: new question"))
             askEnd()
         }
         if (askTurns.isEmpty() || askLost) askSentWith = askWith.takeIf { it in askTexts } ?: AskWith.NONE
@@ -1759,11 +1775,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun askMeta() {
         val att = askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE }
         val n = askTurns.size + (if (askPending != null) 1 else 0)
-        askPanel?.setMeta((if (att != null) "Avec ${askSentWith.label} · ${words(att)}" else "Sans texte") +
-            if (n > 1) " · $n échanges" else "")
+        askPanel?.setMeta((if (att != null) L("Avec ", "With ") + "${askSentWith.label} · ${words(att)}" else L("Sans texte", "No text")) +
+            if (n > 1) L(" · $n échanges", " · $n exchanges") else "")
     }
 
-    private fun askFoot(ms: Long?) = unitLabel() + (if (ms != null) " · ${"%.1f".format(java.util.Locale.FRANCE, ms / 1000f)} s" else "") + " · HORS LIGNE, PEUT SE TROMPER"
+    private fun askFoot(ms: Long?) = unitLabel() + (if (ms != null) " · ${"%.1f".format(com.didyme.touche.Lang.locale, ms / 1000f)} s" else "") + L(" · HORS LIGNE, PEUT SE TROMPER", " · OFFLINE, MAY BE WRONG")
 
     /** Ce que la conversation occupe déjà (caractères). */
     private fun askLength() = (askTexts[askSentWith]?.takeIf { askSentWith != AskWith.NONE }?.length ?: 0) + askTurns.sumOf { it.first.length + (it.second?.length ?: 0) }
@@ -1781,10 +1797,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         askTurns += question to null
         askMeta()
         p.addQuestion(question)
-        p.showWaiting(if (rwReady) "Gemma écrit…" else "Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).")
+        p.showWaiting(if (rwReady) L("Gemma écrit…", "Gemma is writing…") else L("Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).", "Preparing Gemma… a few seconds (a bit longer the very first time)."))
         val att = if (fresh) askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE } else null
         val date = if (prefs.askDate) java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", java.util.Locale.FRANCE)) else null
-        engines.ask(askSeq, question, att, askSentWith.label, fresh, !prefs.askDetailed, date, prefs.rewriteGpu)
+        engines.ask(askSeq, question, att, askSentWith.prompt, fresh, !prefs.askDetailed, date, prefs.rewriteGpu)
     }
 
     private fun onAnswer(text: String, done: Boolean, ms: Long) {
@@ -1797,7 +1813,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun onAskError(error: String) {
         askLost = true
         if (askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askTurns.removeAt(askTurns.size - 1)
-        askPanel?.showError("Gemma n'a pas pu répondre : ${error.take(160)}")
+        askPanel?.showError(L("Gemma n'a pas pu répondre : ", "Gemma could not answer: ") + error.take(160))
     }
 
     /** Fin de l'échange : `:moteurs` oublie la conversation. */
@@ -1833,7 +1849,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         rwUndo = RwUndo(at, out, "")
         askTexts[AskWith.FIELD] = out
         askPanel?.setRewriteOff(false)
-        flash("Réponse insérée")
+        flash(L("Réponse insérée", "Answer inserted"))
     }
 
     private val askHost = object : AskHost {
@@ -1842,7 +1858,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val out = askTurns.lastOrNull()?.second ?: return
             (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                 .setPrimaryClip(android.content.ClipData.newPlainText("Touche", out))
-            flash("Réponse copiée")
+            flash(L("Réponse copiée", "Answer copied"))
         }
         override fun askFollowUp() {
             askFollowing = true
@@ -1853,7 +1869,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         override fun askBack() = panelBack()
         override fun askToRewrite() {
             rwSource = readSource()
-            if (rwSource == null) { flash("Rien à reformuler : écrivez ou sélectionnez un texte"); return }
+            if (rwSource == null) { flash(L("Rien à reformuler : écrivez ou sélectionnez un texte", "Nothing to rewrite: type or select some text")); return }
             closePanel()
             openPanel(Panel.REWRITE)
         }
@@ -1900,7 +1916,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                     }
                     "nokey" -> p.showNeed(missing = false)
                     "missing" -> p.showNeed(missing = true)
-                    else -> p.showError(r.message ?: "Klipy ne répond pas")
+                    else -> p.showError(r.message ?: L("Klipy ne répond pas", "Klipy is not responding"))
                 }
             }
         }
@@ -1934,30 +1950,30 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val types = ei.contentMimeTypes ?: emptyArray()
             fun accepts(mime: String) = types.any { android.content.ClipDescription.compareMimeTypes(mime, it) }
             val gif = accepts("image/gif")
-            if (!gif && !(accepts("image/webp") && item.webp.isNotEmpty())) { flash("Pas de GIF dans ce champ"); return }
+            if (!gif && !(accepts("image/webp") && item.webp.isNotEmpty())) { flash(L("Pas de GIF dans ce champ", "No GIFs in this field")); return }
             panelBack()
-            flash("Envoi du GIF…")
+            flash(L("Envoi du GIF…", "Sending the GIF…"))
             val field = ei.fieldId to ei.packageName
             com.didyme.touche.gif.KlipyClient.fetch(this@ToucheService, item, gif) { file ->
                 main.post {
                     val now = currentInputEditorInfo
                     // Le champ a changé entre-temps : on n'envoie rien ailleurs.
                     if (now == null || (now.fieldId to now.packageName) != field) { file?.delete(); return@post }
-                    if (file == null) { flash("Klipy ne répond pas"); return@post }
+                    if (file == null) { flash(L("Klipy ne répond pas", "Klipy is not responding")); return@post }
                     val ic = currentInputConnection ?: return@post
                     val mime = if (file.name.endsWith(".gif")) "image/gif" else "image/webp"
                     val uri = android.net.Uri.parse("content://$packageName.gifs/${file.name}")
                     val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(item.title.ifEmpty { "GIF" }, arrayOf(mime)))
                     if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
                     val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
-                    if (ok) { com.didyme.touche.gif.KlipyClient.sent(this@ToucheService); showSuggestions() } else flash("GIF refusé par l'app")
+                    if (ok) { com.didyme.touche.gif.KlipyClient.sent(this@ToucheService); showSuggestions() } else flash(L("GIF refusé par l'app", "GIF refused by the app"))
                 }
             }
         }
 
         override fun klipyOpenApp() {
             val i = packageManager.getLaunchIntentForPackage(com.didyme.touche.gif.KlipyClient.PACKAGE)
-            if (i == null) { flash("Touche GIF n'est pas installée"); return }
+            if (i == null) { flash(L("Touche GIF n'est pas installée", "Touche GIF is not installed")); return }
             closePanel()
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -2059,7 +2075,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val out = rwResult ?: return
             (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                 .setPrimaryClip(android.content.ClipData.newPlainText("Touche", out))
-            flash("Proposition copiée")
+            flash(L("Proposition copiée", "Suggestion copied"))
         }
         override fun rewriteBack() = panelBack()
         override fun rewriteToAsk() { closePanel(); openAsk() }
@@ -2102,7 +2118,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val p = dictPanel ?: return
         val lang = prefs.dictationLang
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            p.showNeed("Touche a besoin du micro", "Seulement pendant la dictée. Le son ne quitte jamais le téléphone" + if (BuildConfig.AUTONOMOUS) "." else " : Touche n'a pas la permission Réseau.", null, "Autoriser le micro") {
+            p.showNeed(L("Touche a besoin du micro", "Touche needs the microphone"), L("Seulement pendant la dictée. Le son ne quitte jamais le téléphone", "Only during dictation. The sound never leaves the phone") + if (BuildConfig.AUTONOMOUS) "." else L(" : Touche n'a pas la permission Réseau.", ": Touche has no Network permission."), null, L("Autoriser le micro", "Allow the microphone")) {
                 resumeDictation = true
                 startActivity(Intent(this, com.didyme.touche.ui.MicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -2117,7 +2133,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         dictStart = SystemClock.elapsedRealtime()
         prefs.lastDictation = System.currentTimeMillis()
         engines.startDictation(lang)
-        p.showMic(true, "J'écoute · préparation…")
+        p.showMic(true, L("J'écoute · préparation…", "Listening · preparing…"))
         record()
     }
 
@@ -2129,12 +2145,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val show = { showDictationMissing(missing) }
         val ready = { startDictation() }
         p.showNeed(
-            "La dictée en ${langName(lang).lowercase()} " + if (reserve) "s'installe dans Réserve" else "se télécharge une fois",
-            (if ("kroko-$lang" in catalog()) "Kroko écrit pendant que vous parlez, Parakeet relit chaque phrase." else "Parakeet écrit chaque phrase à la pause.") +
-                if (reserve) " Déjà là si Verbatim s'en sert." else " Depuis Hugging Face, vérifiés, puis gardés sur le téléphone.",
+            L("La dictée en ${langName(lang).lowercase()} ", "${langName(lang)} dictation ") + if (reserve) L("s'installe dans Réserve", "installs in Réserve") else L("se télécharge une fois", "downloads once"),
+            (if ("kroko-$lang" in catalog()) L("Kroko écrit pendant que vous parlez, Parakeet relit chaque phrase.", "Kroko writes while you speak, Parakeet rereads each sentence.")
+                else L("Parakeet écrit chaque phrase à la pause.", "Parakeet writes each sentence at the pause.")) +
+                if (reserve) L(" Déjà là si Verbatim s'en sert.", " Already there if Verbatim uses it.") else L(" Depuis Hugging Face, vérifiés, puis gardés sur le téléphone.", " From Hugging Face, checked, then kept on the phone."),
             missing.joinToString(" · ") { "${catalog()[it]?.let { m -> if (m.id.startsWith("kroko")) "Kroko" else "Parakeet v3" }} ${mo(sizeOf(listOf(it)))}" },
             needLabel(missing, alive, show, ready),
-        ) { if (onNeed(missing, "Pour dicter en ${langName(lang).lowercase()}", alive, show, ready)) resumeDictation = true }
+        ) { if (onNeed(missing, "Pour dicter en ${langNameFr(lang).lowercase()}", alive, show, ready)) resumeDictation = true }
     }
 
     private fun stopDictation() {
@@ -2156,7 +2173,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             } catch (e: Exception) { null }
             if (rec == null || rec.state != android.media.AudioRecord.STATE_INITIALIZED) {
                 recording = false
-                main.post { dictPanel?.showMic(false, "Micro indisponible") }
+                main.post { dictPanel?.showMic(false, L("Micro indisponible", "Microphone unavailable")) }
                 return@Thread
             }
             rec.startRecording()
@@ -2212,7 +2229,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             if (recording) {
                 recording = false
                 engines.stopDictation()
-                dictPanel?.showMic(false, "Touchez pour reprendre")
+                dictPanel?.showMic(false, L("Touchez pour reprendre", "Tap to resume"))
             } else startDictation()
         }
         override fun dictationLanguages() {
@@ -2241,7 +2258,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         override fun onMissing(ids: List<String>) {
             rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it); return } }
             askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it); return } }
-            if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) "Gemma manque : installez-le dans Réserve" else "Gemma manque : ✦ Reformuler le télécharge"; renderBand(); return }
+            if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) L("Gemma manque : installez-le dans Réserve", "Gemma is missing: install it in Réserve") else L("Gemma manque : ✦ Reformuler le télécharge", "Gemma is missing: ✦ Rewrite downloads it"); renderBand(); return }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }
@@ -2255,7 +2272,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             p.setLanguage(prefs.dictationLang, langName(prefs.dictationLang), live)
             val ms = SystemClock.elapsedRealtime() - dictStart
             // Une préparation longue est affichée : c'est l'information utile pour l'améliorer.
-            p.showMic(true, if (ms < 1000) "J'écoute · touchez pour arrêter" else "J'écoute · préparée en ${String.format(java.util.Locale.FRANCE, "%.1f", ms / 1000f)} s · touchez pour arrêter")
+            p.showMic(true, if (ms < 1000) L("J'écoute · touchez pour arrêter", "Listening · tap to stop") else L("J'écoute · préparée en ", "Listening · ready in ") + String.format(com.didyme.touche.Lang.locale, "%.1f", ms / 1000f) + L(" s · touchez pour arrêter", " s · tap to stop"))
             android.util.Log.i("Touche", "dictée : micro → prête en $ms ms")
             record()
         }
@@ -2265,8 +2282,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         override fun onDone() { if (dictPartial.isNotEmpty()) dictationText("", true) }
         override fun onRewriteReady() {
             rwReady = true
-            if (askPanel != null && askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askPanel?.showWaiting("Gemma écrit…")
-            if (rwKey != null && rwResult == null) rwPanel?.showWaiting("Gemma écrit…")
+            if (askPanel != null && askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askPanel?.showWaiting(L("Gemma écrit…", "Gemma is writing…"))
+            if (rwKey != null && rwResult == null) rwPanel?.showWaiting(L("Gemma écrit…", "Gemma is writing…"))
         }
         override fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {
             if (seq == trSeq && trRunning) { onGemmaTranslation(text, done); return }
@@ -2276,7 +2293,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             rwReady = true
             val fitted = fitExcerpt(text)
             if (done) rwResult = fitted
-            p.showResult(fitted, done, unitLabel() + if (done) " · ${"%.1f".format(java.util.Locale.FRANCE, ms / 1000f)} s" else " · sur le téléphone")
+            p.showResult(fitted, done, unitLabel() + if (done) " · ${"%.1f".format(com.didyme.touche.Lang.locale, ms / 1000f)} s" else L(" · sur le téléphone", " · on the phone"))
         }
         override fun onRewriteError(seq: Int, error: String) {
             if (trRunning && (seq == trSeq || seq == 0)) {
@@ -2286,7 +2303,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             }
             if (seq == askSeq || (seq == 0 && panel == Panel.ASK)) { onAskError(error); return }
             if (seq != 0 && seq != rwSeq) return
-            rwPanel?.showError("Gemma n'a pas pu répondre : ${error.take(160)}")
+            rwPanel?.showError(L("Gemma n'a pas pu répondre : ", "Gemma could not answer: ") + error.take(160))
         }
     }
 
@@ -2307,11 +2324,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.tools = null
     }
 
-    private enum class Tool(val icon: android.graphics.Path, val label: String, val fresh: Boolean) {
-        GEMMA(Icons.spark, "Gemma", false),
-        CLIPS(Icons.clipboard, "Copies", false), GIFS(Icons.gif, "GIF", false),
-        TRANSLATE(Icons.translate, "Traduire", false), DICTATE(Icons.mic, "Dictée", false),
-        SCAN(Icons.scan, "Scanner", false), SETTINGS(Icons.settings, "Réglages", false),
+    private enum class Tool(val icon: android.graphics.Path, private val fr: String, private val en: String, val fresh: Boolean) {
+        GEMMA(Icons.spark, "Gemma", "Gemma", false),
+        CLIPS(Icons.clipboard, "Copies", "Copies", false), GIFS(Icons.gif, "GIF", "GIF", false),
+        TRANSLATE(Icons.translate, "Traduire", "Translate", false), DICTATE(Icons.mic, "Dictée", "Dictation", false),
+        SCAN(Icons.scan, "Scanner", "Scanner", false), SETTINGS(Icons.settings, "Réglages", "Settings", false);
+
+        val label: String get() = L(fr, en)
     }
     /** Pas de Gemma dans un mot de passe ni un champ de chiffres. */
     private val TOOLS get() = Tool.entries.filter { fieldMic || bandEditor != null || it != Tool.GEMMA }
@@ -2516,7 +2535,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             gifs.needsGifVersion(g) && accepts("image/gif") -> {
                 val ready = gifs.gifVersion(g)
                 if (ready.exists()) { commitGif(g, "${g.id}${com.didyme.touche.gif.MyGifs.GIF_VERSION}", "image/gif"); return }
-                flash("Préparation du GIF…")
+                flash(L("Préparation du GIF…", "Preparing the GIF…"))
                 val field = ei.fieldId to ei.packageName
                 Media.prepareGif(this, g) { file ->
                     main.post {
@@ -2526,13 +2545,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                             now == null || (now.fieldId to now.packageName) != field -> {}
                             file != null -> { commitGif(g, file.name, "image/gif"); showSuggestions() }
                             accepts(g.mime) -> { commitGif(g, g.fileName, g.mime); showSuggestions() }
-                            else -> flash("Conversion impossible")
+                            else -> flash(L("Conversion impossible", "Conversion failed"))
                         }
                     }
                 }
             }
             accepts(g.mime) -> commitGif(g, g.fileName, g.mime)
-            else -> flash("Pas de GIF dans ce champ")
+            else -> flash(L("Pas de GIF dans ce champ", "No GIFs in this field"))
         }
     }
 
@@ -2542,7 +2561,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(g.keywords.firstOrNull() ?: "GIF", arrayOf(mime)))
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
-        if (ok) Media.gifs(this).used(g.id) else flash("GIF refusé par l'app")
+        if (ok) Media.gifs(this).used(g.id) else flash(L("GIF refusé par l'app", "GIF refused by the app"))
     }
 
     override fun manageGifs() {
@@ -2590,9 +2609,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             accepts("image/png") -> {
                 val png = st.pngVersion(g)
                 if (png.exists() || com.didyme.touche.gif.StickerMaker.png(st.file(g), png)) commitSticker(g, png.name, "image/png")
-                else flash("Conversion impossible")
+                else flash(L("Conversion impossible", "Conversion failed"))
             }
-            else -> flash("Pas d'image dans ce champ")
+            else -> flash(L("Pas d'image dans ce champ", "No images in this field"))
         }
     }
 
@@ -2602,7 +2621,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val info = android.view.inputmethod.InputContentInfo(uri, android.content.ClipDescription(g.keywords.firstOrNull() ?: "Sticker", arrayOf(mime)))
         if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
         val ok = ic.commitContent(info, android.view.inputmethod.InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
-        if (ok) Media.stickers(this).used(g.id) else flash("Sticker refusé par l'app")
+        if (ok) Media.stickers(this).used(g.id) else flash(L("Sticker refusé par l'app", "Sticker refused by the app"))
     }
 
     override fun manageStickers() {
@@ -2628,12 +2647,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         slotText[0] = MISS_PREFIX
         slotText[1] = if (forgettable) FORGET_PREFIX + text else null
         slotText[2] = BACK_PREFIX
-        view?.setSuggestions(arrayOf("⚑ Signaler un raté", if (forgettable) "Oublier « $text »" else null, "Retour"), 0)
+        view?.setSuggestions(arrayOf(L("⚑ Signaler un raté", "⚑ Report a miss"), if (forgettable) L("Oublier « $text »", "Forget “$text”") else null, L("Retour", "Back")), 0)
     }
 
     private fun forget(text: String) {
         Engine.user.forget(text)
-        view?.setSuggestions(arrayOf(null, "« $text » oublié", null), -1)
+        view?.setSuggestions(arrayOf(null, L("« $text » oublié", "“$text” forgotten"), null), -1)
         slotText.fill(null)
     }
 

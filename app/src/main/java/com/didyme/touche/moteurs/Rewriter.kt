@@ -1,5 +1,6 @@
 package com.didyme.touche.moteurs
 
+import com.didyme.touche.L
 import android.content.Context
 import android.util.Log
 import com.google.ai.edge.litertlm.Backend
@@ -70,7 +71,7 @@ class Rewriter(private val ctx: Context) {
      * [variant] > 0 : une autre version (tirage différent).
      */
     fun rewrite(text: String, instruction: String, variant: Int, onText: (String) -> Unit): String {
-        val e = engine ?: error("Gemma n'est pas chargé")
+        val e = engine ?: error(L("Gemma n'est pas chargé", "Gemma is not loaded"))
         val config = ConversationConfig(
             systemInstruction = Contents.of(SYSTEM),
             samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = if (variant == 0) 0.4 else 0.8, seed = 1234 + variant * 7919),
@@ -107,7 +108,7 @@ class Rewriter(private val ctx: Context) {
      * [fresh] : nouvelle conversation. [date] : la date du jour, en toutes lettres, ou null.
      */
     fun ask(question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, onText: (String) -> Unit): String {
-        val e = engine ?: error("Gemma n'est pas chargé")
+        val e = engine ?: error(L("Gemma n'est pas chargé", "Gemma is not loaded"))
         if (fresh || asking == null) {
             endAsk()
             asking = e.createConversation(ConversationConfig(
@@ -179,13 +180,13 @@ class Rewriter(private val ctx: Context) {
             .replace(Regex("(?m)^#{1,6}\\s+"), "")
             .replace(Regex("(?m)^(\\s*)[*•]\\s+"), "$1- ")
 
-        /** Les styles du panneau, et leur consigne. */
-        val STYLES = linkedMapOf(
-            "Corriger" to "Corrige l'orthographe, la grammaire, les accents et la ponctuation, sans changer les mots, le ton ni le sens.",
-            "Plus pro" to "Réécris ce message dans un registre professionnel et courtois, clair et concis.",
-            "Plus court" to "Raccourcis ce message en gardant l'essentiel et le ton.",
-            "Chaleureux" to "Réécris ce message sur un ton chaleureux et amical, naturel.",
-            "Résumer" to "Résume ce texte en quelques phrases.",
+        /** Les styles du panneau (libellé dans la langue de l'interface), et leur consigne à Gemma (en français). */
+        val STYLES get() = linkedMapOf(
+            L("Corriger", "Fix") to "Corrige l'orthographe, la grammaire, les accents et la ponctuation, sans changer les mots, le ton ni le sens.",
+            L("Plus pro", "More formal") to "Réécris ce message dans un registre professionnel et courtois, clair et concis.",
+            L("Plus court", "Shorter") to "Raccourcis ce message en gardant l'essentiel et le ton.",
+            L("Chaleureux", "Warmer") to "Réécris ce message sur un ton chaleureux et amical, naturel.",
+            L("Résumer", "Summarize") to "Résume ce texte en quelques phrases.",
         )
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */

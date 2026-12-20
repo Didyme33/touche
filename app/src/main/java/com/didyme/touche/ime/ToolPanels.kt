@@ -1,5 +1,6 @@
 package com.didyme.touche.ime
 
+import com.didyme.touche.L
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -107,14 +108,14 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14f), 0, dp(14f), 0)
-            addView(label("Dictée", 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(label(L("Dictée", "Dictation"), 15f, true).apply { gravity = Gravity.START }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             addView(meta)
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(40f)))
         addView(middle, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(bottomBar(
             barKey("ABC", 1.3f) { d.dictationBack() },
             lang,
-            barKey("⌫ Mot", 1.3f) { d.dictationDeleteWord() },
+            barKey(L("⌫ Mot", "⌫ Word"), 1.3f) { d.dictationDeleteWord() },
             barKey("⏎", 1.1f) { d.dictationEnter() }.apply { textSize = 20f },
         ))
         mic.setOnClickListener { d.dictationMic() }
@@ -122,7 +123,7 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
 
     fun setLanguage(code: String, name: String, live: Boolean) {
         lang.text = code.uppercase() + " ▾"
-        meta.text = (name + if (live) " · en direct" else " · à chaque pause").uppercase()
+        meta.text = (name + if (live) L(" · en direct", " · live") else L(" · à chaque pause", " · at each pause")).uppercase()
     }
 
     /** Écoute (ou prête à écouter) : onde, micro, état. */
@@ -206,7 +207,7 @@ class DictationPanel(context: Context, theme: KeyboardTheme, host: PanelHost, pr
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         private val path: Path = Icons.mic
-        init { isClickable = true; contentDescription = "Micro" }
+        init { isClickable = true; contentDescription = L("Micro", "Microphone") }
         override fun onDraw(c: Canvas) {
             val cx = width / 2f; val cy = height / 2f
             val d = resources.displayMetrics.density
@@ -254,11 +255,11 @@ class RewritePanel(
     private val result = label("", 14.5f).apply { gravity = Gravity.START; setTextIsSelectable(false) }
     private val resultBox = android.widget.ScrollView(context)
     private val foot = label("", 10.5f).apply { setTextColor(theme.legendMuted); gravity = Gravity.START or Gravity.CENTER_VERTICAL }
-    private val again = label("↺ Autre version", 12f, true).apply { setTextColor(theme.accent); setPadding(dp(10f), 0, dp(4f), 0) }
+    private val again = label(L("↺ Autre version", "↺ Another version"), 12f, true).apply { setTextColor(theme.accent); setPadding(dp(10f), 0, dp(4f), 0) }
     private val actions = listOf(
-        barKey("Copier", 1.2f) { r.rewriteCopy() },
-        barKey("Insérer", 1.2f) { r.rewriteInsert() },
-        barKey("Remplacer", 1.6f, accent = true) { r.rewriteReplace() },
+        barKey(L("Copier", "Copy"), 1.2f) { r.rewriteCopy() },
+        barKey(L("Insérer", "Insert"), 1.2f) { r.rewriteInsert() },
+        barKey(L("Remplacer", "Replace"), 1.6f, accent = true) { r.rewriteReplace() },
     )
 
     init {
@@ -271,8 +272,8 @@ class RewritePanel(
             addView(meta)
         }, LayoutParams(LayoutParams.MATCH_PARENT, dp(30f)))
         styles.forEach { (k, instr) -> chip(k, k) { r.rewriteWith(k, instr) } }
-        chip("Consigne…", "") { r.rewriteConsigne() }
-        recent.forEach { c -> chip("« ${c.take(22)}${if (c.length > 22) "…" else ""} »", c) { r.rewriteWith(c, c) } }
+        chip(L("Consigne…", "Instruction…"), "") { r.rewriteConsigne() }
+        recent.forEach { c -> chip(L("« ", "“") + c.take(22) + (if (c.length > 22) "…" else "") + L(" »", "”"), c) { r.rewriteWith(c, c) } }
         addView(chips, LayoutParams(LayoutParams.MATCH_PARENT, dp(36f)))
         addView(scroll2, LayoutParams(LayoutParams.MATCH_PARENT, dp(36f)))
         resultBox.addView(result)
@@ -328,7 +329,7 @@ class RewritePanel(
     /** Rien de choisi encore. */
     fun showIdle() {
         showResultBox()
-        result.text = "Choisissez un style. Le champ ne change qu'au toucher de « Remplacer »."
+        result.text = L("Choisissez un style. Le champ ne change qu'au toucher de « Remplacer ».", "Choose a style. The field only changes when you tap “Replace”.")
         result.setTextColor(theme.legendMuted)
         foot.text = ""
         enableActions(false)
@@ -425,9 +426,9 @@ class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private 
     private val scroll = android.widget.ScrollView(context).apply { addView(thread) }
     private val foot = label("", 10.5f).apply { setTextColor(theme.legendMuted) }
     private val actions = listOf(
-        barKey("Copier", 1.2f) { a.askCopy() },
-        barKey("Suite…", 1.2f) { a.askFollowUp() },
-        barKey("Insérer", 1.5f, accent = true) { a.askInsert() },
+        barKey(L("Copier", "Copy"), 1.2f) { a.askCopy() },
+        barKey(L("Suite…", "Follow up…"), 1.2f) { a.askFollowUp() },
+        barKey(L("Insérer", "Insert"), 1.5f, accent = true) { a.askInsert() },
     )
     private var last: TextView? = null
 
@@ -461,7 +462,7 @@ class AskPanel(context: Context, theme: KeyboardTheme, host: PanelHost, private 
             orientation = VERTICAL
             background = rounded(theme.key, 10f)
             setPadding(dp(11f), dp(7f), dp(11f), dp(7f))
-            addView(label("TEXTE JOINT · ${name.uppercase()}", 9.5f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); letterSpacing = 0.06f })
+            addView(label(L("TEXTE JOINT · ", "ATTACHED TEXT · ") + name.uppercase(), 9.5f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); letterSpacing = 0.06f })
             addView(label(text, 12.5f).apply { gravity = Gravity.START; setTextColor(theme.legendMuted); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6f) })
     }

@@ -1,5 +1,6 @@
 package com.didyme.touche.ui
 
+import com.didyme.touche.L
 import android.app.Activity
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
@@ -19,6 +20,11 @@ import com.didyme.touche.R
  * de quoi vérifier qu'un GIF de « Mes GIF » arrive bien animé.
  */
 class TryActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_try)
@@ -47,9 +53,9 @@ class TryActivity : Activity() {
             image.setImageDrawable(d)
             val animated = d is AnimatedImageDrawable
             (d as? AnimatedImageDrawable)?.start()
-            info.text = "Reçu : $mime · $w × $h · ${size / 1024} Ko · " + if (animated) "animé ✓" else "image fixe"
+            info.text = L("Reçu : ", "Received: ") + "$mime · $w × $h · ${size / 1024} " + L("Ko · ", "KB · ") + if (animated) L("animé ✓", "animated ✓") else L("image fixe", "still image")
         } catch (e: Exception) {
-            info.text = "Reçu : $mime · illisible (${e.javaClass.simpleName})"
+            info.text = L("Reçu : ", "Received: ") + "$mime · " + L("illisible", "unreadable") + " (${e.javaClass.simpleName})"
         }
     }
 }

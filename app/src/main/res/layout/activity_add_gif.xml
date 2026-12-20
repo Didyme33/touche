@@ -13,7 +13,7 @@
             style="@style/Touche.Heading"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Ajouter à Touche" />
+            android:text="@string/ui_ajouter_a_touche" />
         <LinearLayout
             android:id="@+id/kindRow"
             android:layout_width="match_parent"
@@ -27,16 +27,16 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Ranger dans" />
+                android:text="@string/ui_ranger_dans" />
             <TextView
                 android:id="@+id/kindSticker"
                 style="@style/Touche.Button"
-                android:text="Stickers" />
+                android:text="@string/ui_stickers" />
             <TextView
                 android:id="@+id/kindGif"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginStart="6dp"
-                android:text="Mes GIF" />
+                android:text="@string/ui_mes_gif" />
         </LinearLayout>
         <ImageView
             android:id="@+id/preview"
@@ -62,7 +62,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Mots clés, séparés par des virgules" />
+            android:text="@string/ui_mots_cles_separes_par_des" />
         <EditText
             android:id="@+id/keywords"
             android:layout_width="match_parent"
@@ -70,7 +70,7 @@
             android:layout_marginTop="6dp"
             android:background="@drawable/field"
             android:fontFamily="@font/atkinson_next"
-            android:hint="bravo, génial, champion"
+            android:hint="@string/ui_bravo_genial_champion"
             android:inputType="text"
             android:padding="12dp"
             android:textColor="@color/ink"
@@ -79,14 +79,14 @@
             android:id="@+id/suggest"
             style="@style/Touche.Switch"
             android:layout_marginTop="8dp"
-            android:text="Proposer en écrivant (la vignette apparaît quand vous tapez un mot clé)" />
+            android:text="@string/ui_proposer_en_ecrivant_la_vignette" />
         <TextView
             android:id="@+id/info"
             style="@style/Touche.Muted"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="Le fichier est copié dans l'espace privé de Touche. Rien ne part sur le réseau." />
+            android:text="@string/ui_le_fichier_est_copie_dans" />
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -95,17 +95,17 @@
             <TextView
                 android:id="@+id/save"
                 style="@style/Touche.Button"
-                android:text="Enregistrer" />
+                android:text="@string/ui_enregistrer" />
             <TextView
                 android:id="@+id/cancel"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginStart="8dp"
-                android:text="Annuler" />
+                android:text="@string/ui_annuler" />
             <TextView
                 android:id="@+id/delete"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginStart="8dp"
-                android:text="Supprimer"
+                android:text="@string/ui_supprimer"
                 android:textColor="@color/risk"
                 android:visibility="gone" />
         </LinearLayout>

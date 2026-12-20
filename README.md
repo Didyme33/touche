@@ -39,6 +39,15 @@ Empreinte SHA-256 du certificat de signature, affichée par Obtainium sur la fic
 `B7:40:FE:EE:D7:AD:22:89:50:0B:9E:36:4A:0F:8E:DF:F1:C4:1A:1C:B6:E6:61:DB:0C:7F:3B:91:9E:ED:E8:B5`.
 Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : désinstaller une telle version avant d'installer la nouvelle.
 
+## Français ou anglais (v0.12)
+
+L'interface (réglages, panneaux du clavier, scanner, messages) est en français sur un téléphone en
+français, en anglais sinon ; l'un ou l'autre peut être imposé dans Réglages › Apparence › Langue de
+l'interface. La frappe ne change pas : AZERTY, prédiction français + anglais. Les consignes données
+à Gemma restent en français (il répond dans la langue du texte). Les textes des écrans XML sont dans
+`res/values` (anglais) et `res/values-fr` ; ceux du code passent par `L(fr, en)` (`Lang.kt`).
+Touche GIF et le rapport du banc restent en français.
+
 ## Confidentialité
 
 - **Aucune permission Réseau** dans la version avec Réserve. `INTERNET` est retirée du manifeste

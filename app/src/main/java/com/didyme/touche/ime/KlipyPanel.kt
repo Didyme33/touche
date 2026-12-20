@@ -1,5 +1,6 @@
 package com.didyme.touche.ime
 
+import com.didyme.touche.L
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Outline
@@ -78,7 +79,7 @@ class KlipyPanel(context: Context, theme: KeyboardTheme, host: PanelHost, privat
             setTextColor(if (query.isEmpty()) theme.legendMuted else theme.legend)
         }
         search.addView(searchText, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        search.addView(label(if (query.isEmpty()) "TENDANCES" else "RECHERCHE", 9.5f).apply { setTextColor(theme.legendMuted); letterSpacing = 0.06f })
+        search.addView(label(if (query.isEmpty()) L("TENDANCES", "TRENDING") else L("RECHERCHE", "SEARCH"), 9.5f).apply { setTextColor(theme.legendMuted); letterSpacing = 0.06f })
         addView(gifHeader(klipy = true, search))
 
         grid.numColumns = 3
@@ -107,15 +108,16 @@ class KlipyPanel(context: Context, theme: KeyboardTheme, host: PanelHost, privat
                 layoutParams = LayoutParams(0, LayoutParams.MATCH_PARENT, 1.3f)
             },
         ))
-        showNote("Chargement…")
+        showNote(L("Chargement…", "Loading…"))
     }
 
     private fun showNote(text: String) { note.text = text; note.visibility = View.VISIBLE; grid.visibility = View.INVISIBLE }
 
     /** Touche GIF manque, ou n'a pas encore de clé. */
     fun showNeed(missing: Boolean) {
-        showNote(if (missing) "Klipy passe par Touche GIF, une petite app à part : c'est elle qui a le réseau, le clavier n'en a pas.\n\nInstallez-la, puis collez-y votre clé Klipy."
-            else "Touche GIF n'a pas encore de clé Klipy.\n\nTouchez « Touche GIF » en bas pour la coller.")
+        showNote(if (missing) L("Klipy passe par Touche GIF, une petite app à part : c'est elle qui a le réseau, le clavier n'en a pas.\n\nInstallez-la, puis collez-y votre clé Klipy.",
+                "Klipy goes through Touche GIF, a small separate app: it has the network, the keyboard does not.\n\nInstall it, then paste your Klipy key into it.")
+            else L("Touche GIF n'a pas encore de clé Klipy.\n\nTouchez « Touche GIF » en bas pour la coller.", "Touche GIF has no Klipy key yet.\n\nTap “Touche GIF” at the bottom to paste it."))
     }
 
     fun showError(message: String) { loading = false; if (items.isEmpty()) showNote(message) }
@@ -124,7 +126,7 @@ class KlipyPanel(context: Context, theme: KeyboardTheme, host: PanelHost, privat
         items = if (append) items + page else page
         hasNext = more
         loading = false
-        if (items.isEmpty()) showNote("Aucun GIF trouvé.")
+        if (items.isEmpty()) showNote(L("Aucun GIF trouvé.", "No GIFs found."))
         else { note.visibility = View.GONE; grid.visibility = View.VISIBLE; adapter.notifyDataSetChanged() }
     }
 

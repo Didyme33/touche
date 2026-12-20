@@ -13,13 +13,13 @@
         style="@style/Touche.Heading"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Champ d'essai" />
+        android:text="@string/ui_champ_d_essai" />
 
     <TextView
         style="@style/Touche.Muted"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Tapez vite pendant une minute, puis revenez dans Touche pour copier le rapport. Ce champ tourne à part, comme une vraie app : les mesures sont justes." />
+        android:text="@string/ui_tapez_vite_pendant_une_minute_2" />
 
     <LinearLayout
         android:id="@+id/received"
@@ -54,7 +54,7 @@
         android:background="@drawable/field"
         android:fontFamily="@font/atkinson_next"
         android:gravity="top"
-        android:hint="Tapez ici…"
+        android:hint="@string/ui_tapez_ici"
         android:inputType="textMultiLine|textCapSentences"
         android:padding="12dp"
         android:textColor="@color/ink"

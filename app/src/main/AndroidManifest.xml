@@ -15,14 +15,14 @@
          au cas où Touche serait installée avant Réserve. -->
     <permission
         android:name="com.didyme.reserve.permission.MODELS"
-        android:label="Emprunter les modèles de Réserve"
+        android:label="@string/reserve_permission_label"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.didyme.reserve.permission.MODELS" />
     <!-- Chercher sur Klipy par Touche GIF (même clé). Déclarée aussi ici, au cas où Touche serait
          installée avant Touche GIF. -->
     <permission
         android:name="com.didyme.touchegif.permission.KLIPY"
-        android:label="Chercher des GIF sur Klipy avec Touche GIF"
+        android:label="@string/klipy_permission_label"
         android:protectionLevel="signature" />
     <uses-permission android:name="com.didyme.touchegif.permission.KLIPY" />
 
@@ -32,6 +32,7 @@
     </queries>
 
     <application
+        android:name=".ToucheApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -55,19 +56,19 @@
         <activity
             android:name=".ui.TryActivity"
             android:exported="false"
-            android:label="Champ d'essai"
+            android:label="@string/test_field_label"
             android:process=":essai"
             android:windowSoftInputMode="adjustResize|stateVisible" />
 
         <activity
             android:name=".ui.CarnetActivity"
             android:exported="false"
-            android:label="Carnet des ratés" />
+            android:label="@string/misses_label" />
 
         <activity
             android:name=".ui.AddGifActivity"
             android:exported="true"
-            android:label="Ajouter à Touche">
+            android:label="@string/share_add">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -82,7 +83,7 @@
         <activity
             android:name=".ui.GifsActivity"
             android:exported="false"
-            android:label="Mes GIF" />
+            android:label="@string/my_gifs_label" />
 
         <provider
             android:name=".gif.GifProvider"

@@ -1,5 +1,6 @@
 package com.didyme.touche.scan
 
+import com.didyme.touche.L
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
@@ -47,6 +48,11 @@ import kotlin.math.max
  * Ouvert par le clavier, qui écrit le texte au retour ([Scanned]).
  */
 class ScanActivity : Activity(), LifecycleOwner {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
     private val registry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = registry
 
@@ -108,7 +114,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_CAMERA) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
-        else camNote.apply { text = "Caméra refusée : choisissez une image avec le bouton de gauche."; visibility = View.VISIBLE }
+        else camNote.apply { text = L("Caméra refusée : choisissez une image avec le bouton de gauche.", "Camera refused: choose an image with the left button."); visibility = View.VISIBLE }
     }
 
     @Deprecated("Deprecated in Java")
@@ -145,7 +151,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         bottom.addView(View(this).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFFFFFF.toInt()); setStroke(dp(5f), 0x66FFFFFF) }
-            contentDescription = "Prendre la photo"
+            contentDescription = L("Prendre la photo", "Take the photo")
             setOnClickListener { takePhoto() }
         }, LinearLayout.LayoutParams(dp(72f), dp(72f)))
         bottom.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -175,7 +181,7 @@ class ScanActivity : Activity(), LifecycleOwner {
     }
 
     private fun noCamera() {
-        camNote.text = "Pas de caméra disponible : choisissez une image avec le bouton de gauche."
+        camNote.text = L("Pas de caméra disponible : choisissez une image avec le bouton de gauche.", "No camera available: choose an image with the left button.")
         camNote.visibility = View.VISIBLE
     }
 
@@ -241,7 +247,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         bar.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(TextView(context).apply { text = "Scanner"; setTextColor(theme.legend); textSize = 16f; paint.isFakeBoldText = true })
-            addView(TextView(context).apply { text = "Touchez ou glissez sur les mots · deux doigts pour zoomer"; setTextColor(theme.legendMuted); textSize = 11.5f })
+            addView(TextView(context).apply { text = L("Touchez ou glissez sur les mots · deux doigts pour zoomer", "Tap or slide over the words · two fingers to zoom"); setTextColor(theme.legendMuted); textSize = 11.5f })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         readLayer.addView(bar)
         scan = ScanView(this, theme.accent).apply { onChange = ::updateChoice }
@@ -251,8 +257,8 @@ class ScanActivity : Activity(), LifecycleOwner {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         count = TextView(this).apply { setTextColor(theme.legendMuted); textSize = 10.5f; letterSpacing = 0.06f; typeface = android.graphics.Typeface.MONOSPACE }
         row.addView(count, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(chip("Tout") { scan.selectAll(true) })
-        row.addView(chip("Aucun") { scan.selectAll(false) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6f) })
+        row.addView(chip(L("Tout", "All")) { scan.selectAll(true) })
+        row.addView(chip(L("Aucun", "None")) { scan.selectAll(false) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6f) })
         panel.addView(row)
         result = TextView(this).apply {
             setTextColor(theme.legend); textSize = 14f; maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -260,7 +266,7 @@ class ScanActivity : Activity(), LifecycleOwner {
         }
         panel.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8f) })
         val buttons = LinearLayout(this)
-        listOf("Insérer" to { finishWith(false) }, "Traduire et insérer" to { finishWith(true) }, "Copier" to { copy() }).forEachIndexed { i, (label, act) ->
+        listOf(L("Insérer", "Insert") to { finishWith(false) }, L("Traduire et insérer", "Translate and insert") to { finishWith(true) }, L("Copier", "Copy") to { copy() }).forEachIndexed { i, (label, act) ->
             val b = TextView(this).apply {
                 text = label; gravity = Gravity.CENTER; textSize = 13.5f; minHeight = dp(46f)
                 setPadding(dp(6f), 0, dp(6f), 0)
@@ -286,7 +292,7 @@ class ScanActivity : Activity(), LifecycleOwner {
             readLayer.visibility = View.VISIBLE
             scan.bitmap = b
             scan.busy = true
-            count.text = "LECTURE…"
+            count.text = L("LECTURE…", "READING…")
             result.text = ""
             foot.text = ""
             updateButtons()
@@ -300,12 +306,12 @@ class ScanActivity : Activity(), LifecycleOwner {
                     scan.layout = res.layout
                     // Peu de texte : tout est pris d'office ; sinon on choisit.
                     if (res.layout.words.size in 1..12) scan.selectAll(true)
-                    foot.text = "PADDLEOCR · ${"%.1f".format(java.util.Locale.FRANCE, res.readMs / 1000f)} S · SUR LE TÉLÉPHONE · PHOTO NON ENREGISTRÉE"
+                    foot.text = "PADDLEOCR · ${"%.1f".format(com.didyme.touche.Lang.locale, res.readMs / 1000f)} S · " + L("SUR LE TÉLÉPHONE · PHOTO NON ENREGISTRÉE", "ON THE PHONE · PHOTO NOT SAVED")
                     Log.i("Touche", "scanner : ${res.layout.words.size} mots, ${b.width}×${b.height}, chargement ${res.loadMs} ms, lecture ${res.readMs} ms")
                     updateChoice()
                 }.onFailure { e ->
                     Log.w("Touche", "scanner : lecture impossible", e)
-                    count.text = "LECTURE IMPOSSIBLE"
+                    count.text = L("LECTURE IMPOSSIBLE", "COULD NOT READ")
                     result.text = e.message ?: e.toString()
                 }
             }
@@ -315,11 +321,11 @@ class ScanActivity : Activity(), LifecycleOwner {
     private fun updateChoice() {
         val n = scan.layout?.words?.size ?: 0
         count.text = when {
-            n == 0 -> "AUCUN TEXTE TROUVÉ"
-            else -> "${scan.selectedCount} MOT${if (scan.selectedCount > 1) "S" else ""} SUR $n"
+            n == 0 -> L("AUCUN TEXTE TROUVÉ", "NO TEXT FOUND")
+            else -> L("${scan.selectedCount} MOT${if (scan.selectedCount > 1) "S" else ""} SUR $n", "${scan.selectedCount} WORD${if (scan.selectedCount > 1) "S" else ""} OF $n")
         }
         val t = scan.selectedText()
-        result.text = t.ifEmpty { if (n == 0) "Essayez une photo plus nette, ou plus près du texte." else "Touchez les mots à garder." }
+        result.text = t.ifEmpty { if (n == 0) L("Essayez une photo plus nette, ou plus près du texte.", "Try a sharper photo, or closer to the text.") else L("Touchez les mots à garder.", "Tap the words to keep.") }
         result.setTextColor(if (t.isEmpty()) theme.legendMuted else theme.legend)
         updateButtons()
     }
@@ -333,7 +339,7 @@ class ScanActivity : Activity(), LifecycleOwner {
 
     private fun copy() {
         val cm = getSystemService(ClipboardManager::class.java)
-        cm.setPrimaryClip(ClipData.newPlainText("Texte scanné", scan.selectedText()))
+        cm.setPrimaryClip(ClipData.newPlainText(L("Texte scanné", "Scanned text"), scan.selectedText()))
         finish()
     }
 

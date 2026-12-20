@@ -1,5 +1,6 @@
 package com.didyme.touche.ui
 
+import com.didyme.touche.L
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -19,6 +20,11 @@ import com.didyme.touche.predict.Miss
 
 /** Le carnet des ratés : les plus récents d'abord ; toucher pour écrire ce que vous vouliez. */
 class CarnetActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
     private var items: List<Miss> = emptyList()
     private lateinit var empty: TextView
     private lateinit var help: TextView
@@ -44,7 +50,7 @@ class CarnetActivity : Activity() {
             val all = Carnet.get(this).all()
             runOnUiThread {
                 items = all
-                help.text = "${all.size} raté${if (all.size > 1) "s" else ""} · toucher pour ajouter ce que vous vouliez écrire, ou supprimer."
+                help.text = L("${all.size} raté${if (all.size > 1) "s" else ""} · toucher pour ajouter ce que vous vouliez écrire, ou supprimer.", "${all.size} miss${if (all.size > 1) "es" else ""} · tap to add what you meant to write, or delete.")
                 empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
                 adapter.notifyDataSetChanged()
             }
@@ -53,7 +59,7 @@ class CarnetActivity : Activity() {
 
     private fun edit(m: Miss) {
         val field = EditText(this).apply {
-            setText(m.note); hint = "Ce que je voulais écrire"
+            setText(m.note); hint = L("Ce que je voulais écrire", "What I meant to write")
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine()
         }
@@ -62,9 +68,9 @@ class CarnetActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle(m.typed.ifEmpty { m.kind.label })
             .setView(box)
-            .setPositiveButton("Enregistrer") { _, _ -> change { Carnet.get(this).setNote(m.time, field.text.toString()) } }
-            .setNeutralButton("Supprimer") { _, _ -> change { Carnet.get(this).delete(m.time) } }
-            .setNegativeButton("Annuler", null)
+            .setPositiveButton(L("Enregistrer", "Save")) { _, _ -> change { Carnet.get(this).setNote(m.time, field.text.toString()) } }
+            .setNeutralButton(L("Supprimer", "Delete")) { _, _ -> change { Carnet.get(this).delete(m.time) } }
+            .setNegativeButton(L("Annuler", "Cancel"), null)
             .show()
     }
 
@@ -85,12 +91,12 @@ class CarnetActivity : Activity() {
                 append(m.typed)
                 if (m.proposed.isNotEmpty()) append(" → ").append(m.proposed)
                 if (m.final.isNotEmpty() && m.final != m.typed) append(" → ").append(m.final)
-                if (m.kind == Miss.Kind.UNDONE) append("  (annulé)")
-                if (m.note.isNotEmpty()) append("   (voulu : ").append(m.note).append(')')
+                if (m.kind == Miss.Kind.UNDONE) append(L("  (annulé)", "  (undone)"))
+                if (m.note.isNotEmpty()) append(L("   (voulu : ", "   (meant: ")).append(m.note).append(')')
             }
             v.findViewById<TextView>(R.id.ctx).text = buildString {
                 append("« ").append(m.before.ifEmpty { "" }).append(" … »")
-                if (m.bar.isNotEmpty()) append(" · barre : ").append(m.bar.joinToString(" · "))
+                if (m.bar.isNotEmpty()) append(L(" · barre : ", " · bar: ")).append(m.bar.joinToString(" · "))
             }
             return v
         }
@@ -103,9 +109,9 @@ class CarnetActivity : Activity() {
                 val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
                 val text = Carnet.get(ctx).export(version, System.currentTimeMillis())
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_SUBJECT, "Touche, carnet des ratés")
+                    .putExtra(Intent.EXTRA_SUBJECT, L("Touche, carnet des ratés", "Touche, misses log"))
                     .putExtra(Intent.EXTRA_TEXT, text)
-                val chooser = Intent.createChooser(send, "Exporter le carnet").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val chooser = Intent.createChooser(send, L("Exporter le carnet", "Export the log")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 android.os.Handler(android.os.Looper.getMainLooper()).post { ctx.startActivity(chooser) }
             }.start()
         }

@@ -1,5 +1,6 @@
 package com.didyme.touche.ime
 
+import com.didyme.touche.L
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -718,7 +719,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         stripBoldText.color = theme.legend
         stripBoldText.textSize = 16f * scaled
         stripBoldText.textAlign = Paint.Align.LEFT
-        val shown = if (q.isEmpty()) "Rechercher…" else q
+        val shown = if (q.isEmpty()) L("Rechercher…", "Search…") else q
         if (q.isEmpty()) stripBoldText.color = theme.legendMuted
         val w = searchQueryW - dp(12f)
         val n = stripBoldText.breakText(shown, false, w, null)
@@ -740,7 +741,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         if (searchResults.isEmpty() && q.isNotEmpty()) {
             stripText.color = theme.legendMuted
             stripText.textSize = 14f * scaled
-            c.drawText("Aucun emoji", dp(48f) + searchQueryW + dp(60f), baseline(stripText, cy), stripText)
+            c.drawText(L("Aucun emoji", "No emoji"), dp(48f) + searchQueryW + dp(60f), baseline(stripText, cy), stripText)
         }
     }
 
@@ -1361,7 +1362,7 @@ class KeyboardView(context: Context, private val host: Host) : View(context) {
         const val BAND_TAB = 400
         /** Hauteur de la rangée de pastilles du bandeau (dp). */
         const val CHIPS_H = 30f
-        const val CHIPS_LABEL = "Avec :"
+        val CHIPS_LABEL get() = L("Avec :", "With:")
         const val STRIP_LONG_PRESS_MS = 500L
         const val LONG_PRESS_MS = 300L
         const val REPEAT_START_MS = 400L

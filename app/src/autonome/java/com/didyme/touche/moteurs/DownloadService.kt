@@ -1,5 +1,7 @@
 package com.didyme.touche.moteurs
 
+import com.didyme.touche.L
+import com.didyme.touche.sizeLabel
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,9 +28,9 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Téléchargement des modèles", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(CHANNEL, L("Téléchargement des modèles", "Model downloads"), NotificationManager.IMPORTANCE_LOW),
         )
-        startForeground(ID, build("Préparation…", 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        startForeground(ID, build(L("Préparation…", "Preparing…"), 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         downloads.addListener(listener)
     }
 
@@ -51,9 +53,9 @@ class DownloadService : Service() {
         val (id, d) = active.entries.firstOrNull { it.value.running }?.toPair() ?: active.entries.first().toPair()
         val m = catalog[id] ?: return
         val text = when {
-            d.waitingNetwork -> "En attente du réseau"
-            d.running -> "${mo(d.done)} sur ${mo(m.sizeBytes)}"
-            else -> "En attente"
+            d.waitingNetwork -> L("En attente du réseau", "Waiting for the network")
+            d.running -> sizeLabel(d.done) + L(" sur ", " of ") + sizeLabel(m.sizeBytes)
+            else -> L("En attente", "Waiting")
         }
         val title = m.name + if (active.size > 1) " (+${active.size - 1})" else ""
         getSystemService(NotificationManager::class.java).notify(ID, build("$title · $text", d.done, m.sizeBytes))
@@ -63,7 +65,7 @@ class DownloadService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Touche télécharge un modèle")
+            .setContentTitle(L("Touche télécharge un modèle", "Touche is downloading a model"))
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -71,8 +73,6 @@ class DownloadService : Service() {
             .apply { if (total > 0) setProgress(1000, (done * 1000 / total).toInt(), false) }
             .build()
     }
-
-    private fun mo(b: Long) = if (b >= 1_000_000_000) "%.1f Go".format(java.util.Locale.FRANCE, b / 1e9) else "${b / 1_000_000} Mo"
 
     private companion object {
         const val CHANNEL = "downloads"

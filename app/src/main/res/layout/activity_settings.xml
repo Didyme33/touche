@@ -33,7 +33,7 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Activer Touche" />
+                android:text="@string/ui_activer_touche" />
             <TextView
                 android:id="@+id/status"
                 android:layout_width="match_parent"
@@ -46,12 +46,12 @@
                 <TextView
                     android:id="@+id/enable"
                     style="@style/Touche.Button"
-                    android:text="Activer dans Android" />
+                    android:text="@string/ui_activer_dans_android" />
                 <TextView
                     android:id="@+id/pick"
                     style="@style/Touche.Button.Outline"
                     android:layout_marginStart="8dp"
-                    android:text="Choisir Touche" />
+                    android:text="@string/ui_choisir_touche" />
             </LinearLayout>
         </LinearLayout>
 
@@ -61,25 +61,25 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Apparence" />
+                android:text="@string/ui_apparence" />
             <ImageView
                 android:id="@+id/lookPreview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:adjustViewBounds="true"
-                android:contentDescription="Aperçu du clavier avec les réglages choisis" />
+                android:contentDescription="@string/ui_apercu_du_clavier_avec_les" />
             <TextView
                 android:id="@+id/lookTry"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="10dp"
-                android:text="Essayer le clavier" />
+                android:text="@string/ui_essayer_le_clavier" />
             <TextView
                 style="@style/Touche.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Thème" />
+                android:text="@string/ui_theme" />
             <LinearLayout
                 android:id="@+id/paletteGrid"
                 android:layout_width="match_parent"
@@ -91,7 +91,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Mode" />
+                android:text="@string/ui_mode" />
             <RadioGroup
                 android:id="@+id/theme"
                 android:layout_width="match_parent"
@@ -100,22 +100,45 @@
                 <RadioButton
                     android:id="@+id/themeSystem"
                     style="@style/Touche.Radio"
-                    android:text="Système" />
+                    android:text="@string/ui_systeme" />
                 <RadioButton
                     android:id="@+id/themeLight"
                     style="@style/Touche.Radio"
-                    android:text="Clair" />
+                    android:text="@string/ui_clair" />
                 <RadioButton
                     android:id="@+id/themeDark"
                     style="@style/Touche.Radio"
-                    android:text="Sombre" />
+                    android:text="@string/ui_sombre" />
             </RadioGroup>
             <TextView
                 style="@style/Touche.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Couleur d'accent" />
+                android:text="@string/ui_lang_title" />
+            <RadioGroup
+                android:id="@+id/uiLang"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <RadioButton
+                    android:id="@+id/uiLangAuto"
+                    style="@style/Touche.Radio" />
+                <RadioButton
+                    android:id="@+id/uiLangFr"
+                    style="@style/Touche.Radio"
+                    android:text="Français" />
+                <RadioButton
+                    android:id="@+id/uiLangEn"
+                    style="@style/Touche.Radio"
+                    android:text="English" />
+            </RadioGroup>
+            <TextView
+                style="@style/Touche.Body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/ui_couleur_d_accent" />
             <LinearLayout
                 android:id="@+id/accentRow"
                 android:layout_width="match_parent"
@@ -127,13 +150,13 @@
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Ce thème a sa propre couleur d'accent." />
+                android:text="@string/ui_ce_theme_a_sa_propre" />
             <TextView
                 style="@style/Touche.Body"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Style des touches" />
+                android:text="@string/ui_style_des_touches" />
             <LinearLayout
                 android:id="@+id/styleGrid"
                 android:layout_width="match_parent"
@@ -145,7 +168,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Coins" />
+                android:text="@string/ui_coins" />
             <LinearLayout
                 android:id="@+id/radiusGrid"
                 android:layout_width="match_parent"
@@ -157,7 +180,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Police des touches" />
+                android:text="@string/ui_police_des_touches" />
             <LinearLayout
                 android:id="@+id/fontGrid"
                 android:layout_width="match_parent"
@@ -169,7 +192,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Taille des lettres" />
+                android:text="@string/ui_taille_des_lettres" />
             <RadioGroup
                 android:id="@+id/letterSize"
                 android:layout_width="match_parent"
@@ -178,20 +201,20 @@
                 <RadioButton
                     android:id="@+id/sizeSmall"
                     style="@style/Touche.Radio"
-                    android:text="Petite" />
+                    android:text="@string/ui_petite" />
                 <RadioButton
                     android:id="@+id/sizeNormal"
                     style="@style/Touche.Radio"
-                    android:text="Normale" />
+                    android:text="@string/ui_normale" />
                 <RadioButton
                     android:id="@+id/sizeLarge"
                     style="@style/Touche.Radio"
-                    android:text="Grande" />
+                    android:text="@string/ui_grande" />
             </RadioGroup>
             <Switch
                 android:id="@+id/digits"
                 style="@style/Touche.Switch"
-                android:text="Chiffres sur la première rangée" />
+                android:text="@string/ui_chiffres_sur_la_premiere_rangee" />
         </LinearLayout>
 
         <!-- Essayer + banc -->
@@ -200,17 +223,17 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Banc de fluidité" />
+                android:text="@string/ui_banc_de_fluidite" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Tapez vite pendant une minute dans le champ d'essai ou dans n'importe quelle app, puis revenez copier le rapport. Les mesures restent sur le téléphone. Le rapport cite vos 20 dernières corrections (mot tapé → mot mis) : relisez-le avant de le partager." />
+                android:text="@string/ui_tapez_vite_pendant_une_minute" />
             <TextView
                 android:id="@+id/openTry"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="12dp"
-                android:text="Ouvrir le champ d'essai" />
+                android:text="@string/ui_ouvrir_le_champ_d_essai" />
             <TextView
                 android:id="@+id/report"
                 android:layout_width="match_parent"
@@ -227,12 +250,12 @@
                 <TextView
                     android:id="@+id/copy"
                     style="@style/Touche.Button"
-                    android:text="Copier le rapport" />
+                    android:text="@string/ui_copier_le_rapport" />
                 <TextView
                     android:id="@+id/clear"
                     style="@style/Touche.Button.Outline"
                     android:layout_marginStart="8dp"
-                    android:text="Effacer les mesures" />
+                    android:text="@string/ui_effacer_les_mesures" />
             </LinearLayout>
         </LinearLayout>
 
@@ -242,28 +265,28 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Prédiction" />
+                android:text="@string/ui_prediction" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Français et anglais en même temps, sans changer de clavier. Dictionnaires embarqués, rien n'est téléchargé." />
+                android:text="@string/ui_francais_et_anglais_en_meme" />
             <Switch
                 android:id="@+id/suggestions"
                 style="@style/Touche.Switch"
-                android:text="Suggestions au-dessus du clavier" />
+                android:text="@string/ui_suggestions_au_dessus_du_clavier" />
             <Switch
                 android:id="@+id/autoCorrect"
                 style="@style/Touche.Switch"
-                android:text="Correction automatique (⌫ juste après l'annule)" />
+                android:text="@string/ui_correction_automatique_juste_apres_l" />
             <Switch
                 android:id="@+id/doubleSpace"
                 style="@style/Touche.Switch"
-                android:text="Deux espaces = un point" />
+                android:text="@string/ui_deux_espaces_un_point" />
             <Switch
                 android:id="@+id/learn"
                 style="@style/Touche.Switch"
-                android:text="Apprendre les mots que je tape" />
+                android:text="@string/ui_apprendre_les_mots_que_je" />
             <TextView
                 android:id="@+id/learned"
                 style="@style/Touche.Muted"
@@ -274,7 +297,7 @@
                 android:id="@+id/forget"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="10dp"
-                android:text="Effacer les mots appris" />
+                android:text="@string/ui_effacer_les_mots_appris" />
         </LinearLayout>
 
         <!-- Carnet des ratés -->
@@ -283,20 +306,20 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Carnet des ratés" />
+                android:text="@string/ui_carnet_des_rates" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Pour trouver ce qui cloche dans la prédiction, le clavier note les corrections annulées, les mots effacés puis retapés et les espaces effacées au milieu d'un mot. Pour signaler un raté sur le moment : toucher longtemps la barre de suggestions. Seuls le mot en cause, les 2 mots d'avant et la barre sont gardés, chiffrés, 30 jours et 300 ratés au plus. Jamais dans un mot de passe ni en navigation privée." />
+                android:text="@string/ui_pour_trouver_ce_qui_cloche" />
             <Switch
                 android:id="@+id/missLog"
                 style="@style/Touche.Switch"
-                android:text="Noter les ratés" />
+                android:text="@string/ui_noter_les_rates" />
             <Switch
                 android:id="@+id/missTouches"
                 style="@style/Touche.Switch"
-                android:text="Noter aussi où le doigt a touché chaque lettre" />
+                android:text="@string/ui_noter_aussi_ou_le_doigt" />
             <TextView
                 android:id="@+id/missCount"
                 style="@style/Touche.Muted"
@@ -311,17 +334,17 @@
                 <TextView
                     android:id="@+id/missOpen"
                     style="@style/Touche.Button"
-                    android:text="Ouvrir" />
+                    android:text="@string/ui_ouvrir" />
                 <TextView
                     android:id="@+id/missExport"
                     style="@style/Touche.Button.Outline"
                     android:layout_marginStart="8dp"
-                    android:text="Exporter" />
+                    android:text="@string/ui_exporter" />
                 <TextView
                     android:id="@+id/missClear"
                     style="@style/Touche.Button.Outline"
                     android:layout_marginStart="8dp"
-                    android:text="Effacer" />
+                    android:text="@string/ui_effacer" />
             </LinearLayout>
         </LinearLayout>
 
@@ -331,28 +354,28 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Saisie gestuelle" />
+                android:text="@string/ui_saisie_gestuelle" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Glissez d'une lettre à l'autre sans lever le doigt : le mot s'écrit au lever. Le geste commence après une touche parcourue ; taper ne change pas." />
+                android:text="@string/ui_glissez_d_une_lettre_a" />
             <Switch
                 android:id="@+id/gestures"
                 style="@style/Touche.Switch"
-                android:text="Écrire en glissant" />
+                android:text="@string/ui_ecrire_en_glissant" />
             <Switch
                 android:id="@+id/gestureTrace"
                 style="@style/Touche.Switch"
-                android:text="Afficher le tracé" />
+                android:text="@string/ui_afficher_le_trace" />
             <Switch
                 android:id="@+id/gesturePreview"
                 style="@style/Touche.Switch"
-                android:text="Mot deviné au-dessus du doigt" />
+                android:text="@string/ui_mot_devine_au_dessus_du" />
             <Switch
                 android:id="@+id/gestureDelete"
                 style="@style/Touche.Switch"
-                android:text="⌫ enlève tout le mot tracé (juste après le geste)" />
+                android:text="@string/ui_enleve_tout_le_mot_trace" />
         </LinearLayout>
 
         <!-- Médias -->
@@ -361,16 +384,16 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Emoji, presse-papiers, GIF, stickers" />
+                android:text="@string/ui_emoji_presse_papiers_gif_stickers" />
             <Switch
                 android:id="@+id/clipHistory"
                 style="@style/Touche.Switch"
-                android:text="Historique du presse-papiers (1 heure, chiffré ; jamais les mots de passe)" />
+                android:text="@string/ui_historique_du_presse_papiers_1" />
             <TextView
                 android:id="@+id/clearClips"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="6dp"
-                android:text="Effacer l'historique" />
+                android:text="@string/ui_effacer_l_historique" />
             <TextView
                 android:id="@+id/gifCount"
                 style="@style/Touche.Muted"
@@ -380,12 +403,12 @@
             <Switch
                 android:id="@+id/gifColon"
                 style="@style/Touche.Switch"
-                android:text="Proposer mes GIF et stickers seulement après « : » (« :bravo »)" />
+                android:text="@string/ui_proposer_mes_gif_et_stickers" />
             <TextView
                 android:id="@+id/manageGifs"
                 style="@style/Touche.Button"
                 android:layout_marginTop="6dp"
-                android:text="Gérer mes GIF" />
+                android:text="@string/ui_gerer_mes_gif" />
             <TextView
                 android:id="@+id/stickerCount"
                 style="@style/Touche.Muted"
@@ -396,7 +419,7 @@
                 android:id="@+id/manageStickers"
                 style="@style/Touche.Button"
                 android:layout_marginTop="6dp"
-                android:text="Gérer mes stickers" />
+                android:text="@string/ui_gerer_mes_stickers" />
         </LinearLayout>
 
         <!-- Dictée et traduction -->
@@ -405,33 +428,33 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Dictée et traduction" />
+                android:text="@string/ui_dictee_et_traduction" />
             <Switch
                 android:id="@+id/micInStrip"
                 style="@style/Touche.Switch"
-                android:text="Micro à droite des suggestions" />
+                android:text="@string/ui_micro_a_droite_des_suggestions" />
             <Switch
                 android:id="@+id/dictationReady"
                 style="@style/Touche.Switch"
-                android:text="Dictée toujours prête" />
+                android:text="@string/ui_dictee_toujours_prete" />
             <Switch
                 android:id="@+id/dictationDiag"
                 style="@style/Touche.Switch"
-                android:text="Diagnostic : moteurs en direct pendant la dictée (Kroko, Silero, Parakeet)" />
+                android:text="@string/ui_diagnostic_moteurs_en_direct_pendant" />
             <Switch
                 android:id="@+id/translateGemma"
                 style="@style/Touche.Switch"
-                android:text="Traduire avec Gemma" />
+                android:text="@string/ui_traduire_avec_gemma" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="↵ traduit tout le message, un second ↵ le valide : plus naturel, environ 2 s. Sans : Bergamot traduit en direct pendant la frappe." />
+                android:text="@string/ui_traduit_tout_le_message_un" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Le direct reste chargé (environ 120 Mo de mémoire) : il écrit dès le premier mot, sans 2 à 5 s de chargement." />
+                android:text="@string/ui_le_direct_reste_charge_environ" />
             <TextView
                 android:id="@+id/aiStatus"
                 style="@style/Touche.Muted"
@@ -442,7 +465,7 @@
                 android:id="@+id/openReserve"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="8dp"
-                android:text="Ouvrir Réserve" />
+                android:text="@string/ui_ouvrir_reserve" />
         </LinearLayout>
 
         <!-- Reformulation et questions -->
@@ -451,34 +474,34 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Reformulation et questions" />
+                android:text="@string/ui_reformulation_et_questions" />
             <Switch
                 android:id="@+id/rewriteGpu"
                 style="@style/Touche.Switch"
-                android:text="Calculer sur le GPU" />
+                android:text="@string/ui_calculer_sur_le_gpu" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Le CPU suffit pour des messages. Le GPU lit plus vite les longs textes, mais sa toute première préparation prend environ 30 s." />
+                android:text="@string/ui_le_cpu_suffit_pour_des" />
             <Switch
                 android:id="@+id/askDetailed"
                 style="@style/Touche.Switch"
-                android:text="Demander : réponses détaillées" />
+                android:text="@string/ui_demander_reponses_detaillees" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Sinon brèves : quelques phrases, plus rapides." />
+                android:text="@string/ui_sinon_breves_quelques_phrases_plus" />
             <Switch
                 android:id="@+id/askDate"
                 style="@style/Touche.Switch"
-                android:text="Donner la date du jour à Gemma" />
+                android:text="@string/ui_donner_la_date_du_jour" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Pour « quel jour tombe le 25 ? ». Rien d'autre sur vous. Les questions et les réponses ne sont jamais gardées." />
+                android:text="@string/ui_pour_quel_jour_tombe_le" />
             <TextView
                 android:id="@+id/rewriteStatus"
                 style="@style/Touche.Muted"
@@ -489,12 +512,12 @@
                 android:id="@+id/rewriteClearCache"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="8dp"
-                android:text="Vider la préparation du modèle" />
+                android:text="@string/ui_vider_la_preparation_du_modele" />
             <TextView
                 android:id="@+id/rewriteClearRecent"
                 style="@style/Touche.Button.Outline"
                 android:layout_marginTop="6dp"
-                android:text="Effacer les consignes récentes" />
+                android:text="@string/ui_effacer_les_consignes_recentes" />
         </LinearLayout>
 
         <!-- Réglages -->
@@ -503,27 +526,27 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Réglages" />
+                android:text="@string/ui_reglages" />
             <Switch
                 android:id="@+id/vibrate"
                 style="@style/Touche.Switch"
-                android:text="Vibration au toucher" />
+                android:text="@string/ui_vibration_au_toucher" />
             <Switch
                 android:id="@+id/sound"
                 style="@style/Touche.Switch"
-                android:text="Son des touches" />
+                android:text="@string/ui_son_des_touches" />
             <Switch
                 android:id="@+id/autoCaps"
                 style="@style/Touche.Switch"
-                android:text="Majuscule en début de phrase" />
+                android:text="@string/ui_majuscule_en_debut_de_phrase" />
             <Switch
                 android:id="@+id/preview"
                 style="@style/Touche.Switch"
-                android:text="Aperçu de la touche au-dessus du doigt" />
+                android:text="@string/ui_apercu_de_la_touche_au" />
             <Switch
                 android:id="@+id/fastScreen"
                 style="@style/Touche.Switch"
-                android:text="Écran à 120 Hz pendant la frappe (un peu plus de batterie, touches affichées jusqu'à 8 ms plus tôt)" />
+                android:text="@string/ui_ecran_a_120_hz_pendant" />
             <TextView
                 android:id="@+id/heightLabel"
                 android:layout_width="match_parent"
@@ -543,12 +566,12 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Gestes" />
+                android:text="@string/ui_gestes" />
             <TextView
                 style="@style/Touche.Muted"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="• Toucher une suggestion : la valider, suivie d'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l'espace : changer de clavier\n• Grille (en haut à gauche) : outils (Gemma, Copies, GIF, Traduire, Dictée, Scanner, réglages)\n• Touche 🙂 : emoji (recherche en français), stickers, GIF" />
+                android:text="@string/ui_toucher_une_suggestion_la_valider" />
         </LinearLayout>
 
         <!-- Confidentialité -->
@@ -557,7 +580,7 @@
                 style="@style/Touche.Heading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Confidentialité" />
+                android:text="@string/ui_confidentialite" />
             <TextView
                 android:id="@+id/privacy"
                 android:layout_width="match_parent"

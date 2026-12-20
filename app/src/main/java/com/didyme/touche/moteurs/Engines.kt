@@ -1,5 +1,6 @@
 package com.didyme.touche.moteurs
 
+import com.didyme.touche.L
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -70,7 +71,7 @@ class Engines(private val ctx: Context) {
         override fun onServiceDisconnected(name: ComponentName?) {
             // Processus arrêté (mémoire) : on se reliera à la prochaine demande.
             service = null
-            listener?.onError(0, "Les moteurs ont été arrêtés par Android ; réessayez.")
+            listener?.onError(0, L("Les moteurs ont été arrêtés par Android ; réessayez.", "Android stopped the engines; try again."))
         }
     }
 

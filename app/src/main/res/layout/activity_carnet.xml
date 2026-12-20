@@ -13,7 +13,7 @@
         style="@style/Touche.Heading"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Carnet des ratés" />
+        android:text="@string/ui_carnet_des_rates" />
     <TextView
         android:id="@+id/help"
         style="@style/Touche.Muted"
@@ -23,7 +23,7 @@
         android:id="@+id/export"
         style="@style/Touche.Button"
         android:layout_marginTop="12dp"
-        android:text="Exporter" />
+        android:text="@string/ui_exporter" />
     <TextView
         android:id="@+id/empty"
         style="@style/Touche.Muted"
@@ -31,7 +31,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
         android:gravity="center"
-        android:text="Aucun raté noté pour l'instant." />
+        android:text="@string/ui_aucun_rate_note_pour_l" />
     <ListView
         android:id="@+id/list"
         android:layout_width="match_parent"

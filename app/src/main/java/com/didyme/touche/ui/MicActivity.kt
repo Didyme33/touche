@@ -9,6 +9,11 @@ import android.os.Bundle
  * transparente, fermée dès la réponse ; on revient au champ.
  */
 class MicActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)

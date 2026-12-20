@@ -1,5 +1,6 @@
 package com.didyme.touche.ui
 
+import com.didyme.touche.L
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -22,6 +23,11 @@ import com.didyme.touche.gif.MyGifs
  * fichiers, plusieurs à la fois), toucher pour modifier ou supprimer.
  */
 class GifsActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
     private var stickers = false
     private var items: List<MyGif> = emptyList()
     private lateinit var grid: GridView
@@ -32,9 +38,9 @@ class GifsActivity : Activity() {
         setContentView(R.layout.activity_gifs)
         stickers = intent.getBooleanExtra(EXTRA_STICKERS, false)
         if (stickers) {
-            title = "Mes stickers"
-            findViewById<TextView>(R.id.title).text = "Mes stickers"
-            findViewById<TextView>(R.id.help).text = "Depuis n'importe quelle app : Partager → Ajouter à Touche. Ou ajoutez des fichiers ici (PNG ou WebP). Toucher un sticker pour changer ses mots clés."
+            title = L("Mes stickers", "My stickers")
+            findViewById<TextView>(R.id.title).text = L("Mes stickers", "My stickers")
+            findViewById<TextView>(R.id.help).text = L("Depuis n'importe quelle app : Partager → Ajouter à Touche. Ou ajoutez des fichiers ici (PNG ou WebP). Toucher un sticker pour changer ses mots clés.", "From any app: Share → Add to Touche. Or add files here (PNG or WebP). Tap a sticker to change its keywords.")
         }
         grid = findViewById(R.id.grid)
         empty = findViewById(R.id.empty)
@@ -53,7 +59,7 @@ class GifsActivity : Activity() {
                 val n = StarterPack.restore(this)
                 runOnUiThread {
                     v.isEnabled = true
-                    Toast.makeText(this, if (n > 1) "$n stickers remis" else if (n == 1) "1 sticker remis" else "Rien à remettre", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, if (n > 1) L("$n stickers remis", "$n stickers restored") else if (n == 1) L("1 sticker remis", "1 sticker restored") else L("Rien à remettre", "Nothing to restore"), Toast.LENGTH_SHORT).show()
                     onResume()
                 }
             }.start()
@@ -65,7 +71,7 @@ class GifsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         items = store().all()
-        empty.text = if (stickers) "Aucun sticker pour l'instant." else "Aucun GIF pour l'instant."
+        empty.text = if (stickers) L("Aucun sticker pour l'instant.", "No stickers yet.") else L("Aucun GIF pour l'instant.", "No GIFs yet.")
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
         if (stickers) {

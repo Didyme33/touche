@@ -1,5 +1,6 @@
 package com.didyme.touche.ui
 
+import com.didyme.touche.L
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
@@ -11,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.inputmethod.InputMethodManager
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Switch
@@ -26,6 +28,11 @@ import java.util.Locale
 
 /** L'app : activer le clavier, le régler, et lire le banc de fluidité. */
 class SettingsActivity : Activity() {
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        com.didyme.touche.Lang.override()?.let { applyOverrideConfiguration(it) }
+    }
+
 
     private lateinit var prefs: Prefs
     private lateinit var report: TextView
@@ -42,7 +49,7 @@ class SettingsActivity : Activity() {
         prefs = Prefs(this)
         report = findViewById(R.id.report)
 
-        findViewById<TextView>(R.id.subtitle).text = "Clavier hors ligne · version ${BuildConfig.VERSION_NAME}"
+        findViewById<TextView>(R.id.subtitle).text = L("Clavier hors ligne · version ", "Offline keyboard · version ") + BuildConfig.VERSION_NAME
         findViewById<TextView>(R.id.enable).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
@@ -99,9 +106,9 @@ class SettingsActivity : Activity() {
                 val n = com.didyme.touche.ime.Carnet.get(this).size()
                 if (n > 0) runOnUiThread {
                     android.app.AlertDialog.Builder(this)
-                        .setMessage("Effacer les $n ratés notés ?")
-                        .setPositiveButton("Effacer") { _, _ -> clearMisses() }
-                        .setNegativeButton("Garder", null)
+                        .setMessage(L("Effacer les $n ratés notés ?", "Clear the $n logged misses?"))
+                        .setPositiveButton(L("Effacer", "Clear")) { _, _ -> clearMisses() }
+                        .setNegativeButton(L("Garder", "Keep"), null)
                         .show()
                 }
             }.start()
@@ -122,10 +129,10 @@ class SettingsActivity : Activity() {
         val height = findViewById<SeekBar>(R.id.height)
         height.max = Prefs.KEY_HEIGHT_MAX - Prefs.KEY_HEIGHT_MIN
         height.progress = prefs.keyHeightDp - Prefs.KEY_HEIGHT_MIN
-        heightLabel.text = "Hauteur des touches : ${prefs.keyHeightDp} dp"
+        heightLabel.text = L("Hauteur des touches : ", "Key height: ") + "${prefs.keyHeightDp} dp"
         height.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
-                heightLabel.text = "Hauteur des touches : ${p + Prefs.KEY_HEIGHT_MIN} dp"
+                heightLabel.text = L("Hauteur des touches : ", "Key height: ") + "${p + Prefs.KEY_HEIGHT_MIN} dp"
             }
             override fun onStartTrackingTouch(s: SeekBar) {}
             override fun onStopTrackingTouch(s: SeekBar) { prefs.keyHeightDp = s.progress + Prefs.KEY_HEIGHT_MIN; refreshLook() }
@@ -148,6 +155,19 @@ class SettingsActivity : Activity() {
             refreshLook()
         }
 
+        // Langue de l'interface : « Téléphone » dit ce qu'il donne ici (FR ou EN).
+        findViewById<RadioButton>(R.id.uiLangAuto).text = getString(R.string.ui_lang_phone) + if (com.didyme.touche.Lang.system() == "fr") " · FR" else " · EN"
+        val uiLang = findViewById<RadioGroup>(R.id.uiLang)
+        uiLang.check(when (com.didyme.touche.Lang.parse(prefs.uiLang)) {
+            com.didyme.touche.Lang.Choice.FR -> R.id.uiLangFr
+            com.didyme.touche.Lang.Choice.EN -> R.id.uiLangEn
+            else -> R.id.uiLangAuto
+        })
+        uiLang.setOnCheckedChangeListener { _, id ->
+            val code = when (id) { R.id.uiLangFr -> "fr"; R.id.uiLangEn -> "en"; else -> "auto" }
+            if (code != prefs.uiLang) { prefs.uiLang = code; recreate() }
+        }
+
         bindLook()
 
         findViewById<TextView>(R.id.openTry).setOnClickListener {
@@ -155,8 +175,8 @@ class SettingsActivity : Activity() {
         }
         findViewById<TextView>(R.id.copy).setOnClickListener {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Rapport Touche", buildReport()))
-            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Rapport copié", Toast.LENGTH_SHORT).show()
+            cm.setPrimaryClip(ClipData.newPlainText(L("Rapport Touche", "Touche report"), buildReport()))
+            if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, L("Rapport copié", "Report copied"), Toast.LENGTH_SHORT).show()
         }
         findViewById<TextView>(R.id.clear).setOnClickListener {
             Bench.clear()
@@ -323,7 +343,7 @@ class SettingsActivity : Activity() {
                 titles[i].setTypeface(atkinson, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
                 titles[i].setTextColor(getColor(if (on) R.color.accent else R.color.ink))
                 cells[i].isSelected = on
-                cells[i].contentDescription = o.name + (o.note?.let { ", $it" } ?: "") + if (on) ", choisi" else ""
+                cells[i].contentDescription = o.name + (o.note?.let { ", $it" } ?: "") + if (on) L(", choisi", ", selected") else ""
             }
         }
 
@@ -345,7 +365,7 @@ class SettingsActivity : Activity() {
         val row = findViewById<android.widget.LinearLayout>(R.id.accentRow)
         val locked = prefs.palette in setOf("graphite", "contraste", "fond")
         findViewById<TextView>(R.id.accentNote).text =
-            if (locked) "Ce thème a sa propre couleur d'accent." else "Le premier rond : la couleur du thème."
+            if (locked) L("Ce thème a sa propre couleur d'accent.", "This theme has its own accent color.") else L("Le premier rond : la couleur du thème.", "The first circle: the theme's color.")
         row.removeAllViews()
         val d = resources.displayMetrics.density
         val own = KeyboardTheme.build(this, prefs.palette, false, "auto").accent
@@ -361,7 +381,7 @@ class SettingsActivity : Activity() {
                 alpha = if (locked && !auto) 0.3f else 1f
                 isEnabled = !locked
                 isSelected = on
-                contentDescription = (if (auto) "Couleur du thème" else name) + if (on) ", choisie" else ""
+                contentDescription = (if (auto) L("Couleur du thème", "Theme color") else name) + if (on) L(", choisie", ", selected") else ""
                 setOnClickListener { prefs.accent = name; updateAccents(); refreshLook() }
             }
             row.addView(dot, android.widget.LinearLayout.LayoutParams((34 * d).toInt(), (34 * d).toInt()).apply {
@@ -379,7 +399,7 @@ class SettingsActivity : Activity() {
         Thread {
             val n = com.didyme.touche.ime.Carnet.get(this).size()
             runOnUiThread {
-                label.text = when (n) { 0 -> "Aucun raté noté."; 1 -> "1 raté noté."; else -> "$n ratés notés." }
+                label.text = when (n) { 0 -> L("Aucun raté noté.", "No misses logged."); 1 -> L("1 raté noté.", "1 miss logged."); else -> L("$n ratés notés.", "$n misses logged.") }
             }
         }.start()
     }
@@ -395,22 +415,22 @@ class SettingsActivity : Activity() {
         val view = findViewById<TextView>(R.id.aiStatus)
         if (com.didyme.touche.BuildConfig.AUTONOMOUS) { updateAiAutonomous(view); return }
         if (!com.didyme.reserve.client.Reserve.available(this)) {
-            view.text = "Réserve n'est pas installée : c'est elle qui télécharge et prête les modèles de dictée et de traduction. Touche n'a pas la permission Réseau."
+            view.text = L("Réserve n'est pas installée : c'est elle qui télécharge et prête les modèles de dictée et de traduction. Touche n'a pas la permission Réseau.", "Réserve is not installed: it is the app that downloads and lends the dictation and translation models. Touche has no Network permission.")
             findViewById<TextView>(R.id.openReserve).visibility = TextView.GONE
             return
         }
         Thread {
             val inst = com.didyme.reserve.client.Reserve.installed(this)
             val cat = com.didyme.touche.moteurs.Catalog.get(this)
-            val names = mapOf("en" to "anglais", "es" to "espagnol", "de" to "allemand", "it" to "italien", "pt" to "portugais", "nl" to "néerlandais", "pl" to "polonais", "cs" to "tchèque", "uk" to "ukrainien", "ru" to "russe")
+            val names = LANGS_TO
             val ready = names.filterKeys { c -> com.didyme.touche.moteurs.Catalog.translation(cat, "fr", c).let { it.isNotEmpty() && it.all(inst::contains) } }.values
             val dict = com.didyme.touche.moteurs.Catalog.dictation(cat, prefs.dictationLang).all(inst::contains)
             val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             val text = buildString {
-                append("Dictée (${prefs.dictationLang.uppercase()}) : ").append(if (dict) "prête" else "modèles à installer dans Réserve").append('\n')
-                append("Micro : ").append(if (mic) "autorisé, seulement pendant la dictée" else "pas encore autorisé (demandé au premier usage)").append('\n')
-                append("Traduction depuis le français : ").append(if (ready.isEmpty()) "aucune langue prête" else ready.joinToString(", ")).append('\n')
-                append("Les modèles sont dans Réserve, partagés avec Verbatim.")
+                append(L("Dictée", "Dictation") + " (${prefs.dictationLang.uppercase()})" + L(" : ", ": ")).append(if (dict) L("prête", "ready") else L("modèles à installer dans Réserve", "models to install in Réserve")).append('\n')
+                append(L("Micro : ", "Microphone: ")).append(if (mic) L("autorisé, seulement pendant la dictée", "allowed, only during dictation") else L("pas encore autorisé (demandé au premier usage)", "not allowed yet (asked on first use)")).append('\n')
+                append(L("Traduction depuis le français : ", "Translation from French: ")).append(if (ready.isEmpty()) L("aucune langue prête", "no language ready") else ready.joinToString(", ")).append('\n')
+                append(L("Les modèles sont dans Réserve, partagés avec Verbatim.", "The models are in Réserve, shared with Verbatim."))
             }
             runOnUiThread { view.text = text }
         }.start()
@@ -427,18 +447,18 @@ class SettingsActivity : Activity() {
             val recent = prefs.rewriteRecent
             val text = buildString {
                 append("Gemma 4 E2B : ").append(when {
-                    com.didyme.touche.BuildConfig.AUTONOMOUS -> if (inst) "téléchargé ($size)" else "à télécharger ($size), proposé au premier usage"
-                    inst -> "dans Réserve, partagé avec Verbatim ($size)"
-                    else -> "à installer dans Réserve ($size), proposé au premier usage"
+                    com.didyme.touche.BuildConfig.AUTONOMOUS -> if (inst) L("téléchargé ($size)", "downloaded ($size)") else L("à télécharger ($size), proposé au premier usage", "to download ($size), offered on first use")
+                    inst -> L("dans Réserve, partagé avec Verbatim ($size)", "in Réserve, shared with Verbatim ($size)")
+                    else -> L("à installer dans Réserve ($size), proposé au premier usage", "to install in Réserve ($size), offered on first use")
                 }).append('\n')
-                append("Préparation du modèle chez Touche : ").append(if (cache == 0L) "aucune (refaite au prochain usage)" else "${cache / 1_000_000} Mo").append('\n')
-                append("Consignes récentes : ").append(if (recent.isEmpty()) "aucune" else recent.joinToString(", ") { "« $it »" })
+                append(L("Préparation du modèle chez Touche : ", "Touche's model preparation: ")).append(if (cache == 0L) L("aucune (refaite au prochain usage)", "none (redone on next use)") else mo(cache)).append('\n')
+                append(L("Consignes récentes : ", "Recent instructions: ")).append(if (recent.isEmpty()) L("aucune", "none") else recent.joinToString(", ") { L("« $it »", "“$it”") })
             }
             runOnUiThread { view.text = text }
         }.start()
     }
 
-    private fun mo(b: Long) = if (b >= 1_000_000_000) "%.2f Go".format(Locale.FRANCE, b / 1e9) else "${(b + 500_000) / 1_000_000} Mo"
+    private fun mo(b: Long) = com.didyme.touche.sizeLabel(b)
 
     /** Version autonome : ce qui est téléchargé, sans parler de Réserve (elle sert si elle est là). */
     private fun updateAiAutonomous(view: TextView) {
@@ -446,23 +466,23 @@ class SettingsActivity : Activity() {
             val inst = com.didyme.touche.moteurs.Models.installed(this)
             val local = com.didyme.touche.moteurs.Models.local(this)
             val cat = com.didyme.touche.moteurs.Catalog.get(this)
-            val names = mapOf("en" to "anglais", "es" to "espagnol", "de" to "allemand", "it" to "italien", "pt" to "portugais", "nl" to "néerlandais", "pl" to "polonais", "cs" to "tchèque", "uk" to "ukrainien", "ru" to "russe")
+            val names = LANGS_TO
             val ready = names.filterKeys { c -> com.didyme.touche.moteurs.Catalog.translation(cat, "fr", c).let { it.isNotEmpty() && it.all(inst::contains) } }.values
             val dictIds = com.didyme.touche.moteurs.Catalog.dictation(cat, prefs.dictationLang)
             val dict = dictIds.all(inst::contains)
             val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
             val used = local.sumOf { cat[it]?.sizeBytes ?: 0L }
             val text = buildString {
-                append("Dictée (${prefs.dictationLang.uppercase()}) : ").append(if (dict) "prête" else "téléchargée au premier usage (${mo(dictIds.sumOf { cat[it]?.sizeBytes ?: 0L })})").append('\n')
-                append("Micro : ").append(if (mic) "autorisé, seulement pendant la dictée" else "pas encore autorisé (demandé au premier usage)").append('\n')
-                append("Traduction depuis le français : ").append(if (ready.isEmpty()) "aucune langue prête" else ready.joinToString(", ")).append('\n')
-                append("Modèles téléchargés : ").append(if (local.isEmpty()) "aucun" else "${local.size}, ${mo(used)}").append('\n')
-                append("Les modèles viennent de Hugging Face uniquement et sont vérifiés fichier par fichier. Le réseau ne sert qu'à ça.")
+                append(L("Dictée", "Dictation") + " (${prefs.dictationLang.uppercase()})" + L(" : ", ": ")).append(if (dict) L("prête", "ready") else L("téléchargée au premier usage", "downloaded on first use") + " (${mo(dictIds.sumOf { cat[it]?.sizeBytes ?: 0L })})").append('\n')
+                append(L("Micro : ", "Microphone: ")).append(if (mic) L("autorisé, seulement pendant la dictée", "allowed, only during dictation") else L("pas encore autorisé (demandé au premier usage)", "not allowed yet (asked on first use)")).append('\n')
+                append(L("Traduction depuis le français : ", "Translation from French: ")).append(if (ready.isEmpty()) L("aucune langue prête", "no language ready") else ready.joinToString(", ")).append('\n')
+                append(L("Modèles téléchargés : ", "Downloaded models: ")).append(if (local.isEmpty()) L("aucun", "none") else "${local.size}, ${mo(used)}").append('\n')
+                append(L("Les modèles viennent de Hugging Face uniquement et sont vérifiés fichier par fichier. Le réseau ne sert qu'à ça.", "Models come from Hugging Face only and are checked file by file. The network is used for nothing else."))
             }
             runOnUiThread {
                 view.text = text
                 findViewById<TextView>(R.id.openReserve).apply {
-                    this.text = "Gérer les modèles téléchargés"
+                    this.text = L("Gérer les modèles téléchargés", "Manage downloaded models")
                     visibility = if (local.isEmpty()) TextView.GONE else TextView.VISIBLE
                 }
             }
@@ -476,13 +496,13 @@ class SettingsActivity : Activity() {
         if (local.isEmpty()) return
         val checked = BooleanArray(local.size)
         android.app.AlertDialog.Builder(this)
-            .setTitle("Modèles téléchargés")
+            .setTitle(L("Modèles téléchargés", "Downloaded models"))
             .setMultiChoiceItems(local.map { "${cat[it]?.name ?: it} · ${mo(cat[it]?.sizeBytes ?: 0L)}" }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
-            .setPositiveButton("Supprimer") { _, _ ->
+            .setPositiveButton(L("Supprimer", "Delete")) { _, _ ->
                 local.filterIndexed { i, _ -> checked[i] }.forEach { com.didyme.touche.moteurs.Models.delete(this, it) }
                 updateAi(); updateRewrite()
             }
-            .setNegativeButton("Annuler", null)
+            .setNegativeButton(L("Annuler", "Cancel"), null)
             .show()
     }
 
@@ -490,10 +510,10 @@ class SettingsActivity : Activity() {
         val u = Engine.user
         val n = u.size
         findViewById<TextView>(R.id.learned).text = buildString {
-            append(when (n) { 0 -> "Aucun mot nouveau appris"; 1 -> "1 mot nouveau appris"; else -> "$n mots nouveaux appris" })
-            append(" · ${u.usedCount} mots favoris")
-            append(" · ${u.touchSamples} frappes pour apprendre où tombe votre doigt.")
-            append("\nTout reste chiffré sur le téléphone. Appui long sur une suggestion pour l'oublier.")
+            append(when (n) { 0 -> L("Aucun mot nouveau appris", "No new words learned"); 1 -> L("1 mot nouveau appris", "1 new word learned"); else -> L("$n mots nouveaux appris", "$n new words learned") })
+            append(L(" · ${u.usedCount} mots favoris", " · ${u.usedCount} favorite words"))
+            append(L(" · ${u.touchSamples} frappes pour apprendre où tombe votre doigt.", " · ${u.touchSamples} keystrokes to learn where your finger lands."))
+            append(L("\nTout reste chiffré sur le téléphone. Appui long sur une suggestion pour l'oublier.", "\nEverything stays encrypted on the phone. Long-press a suggestion to forget it."))
         }
     }
 
@@ -505,16 +525,16 @@ class SettingsActivity : Activity() {
         updateLearned()
         val n = com.didyme.touche.gif.Media.gifs(this).all().size
         findViewById<TextView>(R.id.gifCount).text = when (n) {
-            0 -> "Mes GIF : aucun. Depuis n'importe quelle app, « Partager » → « Ajouter à Touche »."
-            1 -> "Mes GIF : 1 GIF."
-            else -> "Mes GIF : $n GIF."
+            0 -> L("Mes GIF : aucun. Depuis n'importe quelle app, « Partager » → « Ajouter à Touche ».", "My GIFs: none. From any app, “Share” → “Add to Touche”.")
+            1 -> L("Mes GIF : 1 GIF.", "My GIFs: 1 GIF.")
+            else -> L("Mes GIF : $n GIF.", "My GIFs: $n GIFs.")
         }
         updateMisses()
         val ns = com.didyme.touche.gif.Media.stickers(this).all().size
         findViewById<TextView>(R.id.stickerCount).text = when (ns) {
-            0 -> "Mes stickers : aucun. Partagez une image PNG ou WebP vers « Ajouter à Touche »."
-            1 -> "Mes stickers : 1 sticker."
-            else -> "Mes stickers : $ns stickers."
+            0 -> L("Mes stickers : aucun. Partagez une image PNG ou WebP vers « Ajouter à Touche ».", "My stickers: none. Share a PNG or WebP image to “Add to Touche”.")
+            1 -> L("Mes stickers : 1 sticker.", "My stickers: 1 sticker.")
+            else -> L("Mes stickers : $ns stickers.", "My stickers: $ns stickers.")
         }
         report.post(refresh)
     }
@@ -542,9 +562,9 @@ class SettingsActivity : Activity() {
         val enabled = isEnabled()
         val current = isCurrent()
         findViewById<TextView>(R.id.status).text = when {
-            current -> "✓ Touche est votre clavier actuel."
-            enabled -> "Touche est activé. Choisissez-le comme clavier actuel."
-            else -> "Touche n'est pas encore activé dans les réglages d'Android."
+            current -> L("✓ Touche est votre clavier actuel.", "✓ Touche is your current keyboard.")
+            enabled -> L("Touche est activé. Choisissez-le comme clavier actuel.", "Touche is enabled. Choose it as your current keyboard.")
+            else -> L("Touche n'est pas encore activé dans les réglages d'Android.", "Touche is not enabled in Android settings yet.")
         }
         findViewById<TextView>(R.id.enable).visibility = if (enabled) TextView.GONE else TextView.VISIBLE
         findViewById<TextView>(R.id.pick).visibility = if (current) TextView.GONE else TextView.VISIBLE
@@ -561,12 +581,13 @@ class SettingsActivity : Activity() {
 
     private fun privacyText(): String {
         val net = when {
-            com.didyme.touche.BuildConfig.AUTONOMOUS -> "✓ Permission Réseau : seulement pour télécharger les modèles (Hugging Face)"
-            hasNetworkPermission() -> "✗ Permission Réseau : PRÉSENTE (anomalie)"
-            else -> "✓ Permission Réseau : absente"
+            com.didyme.touche.BuildConfig.AUTONOMOUS -> L("✓ Permission Réseau : seulement pour télécharger les modèles (Hugging Face)", "✓ Network permission: only to download models (Hugging Face)")
+            hasNetworkPermission() -> L("✗ Permission Réseau : PRÉSENTE (anomalie)", "✗ Network permission: PRESENT (anomaly)")
+            else -> L("✓ Permission Réseau : absente", "✓ Network permission: none")
         }
-        return "$net\nCe que vous tapez ne quitte jamais le téléphone. Touche n'embarque aucune bibliothèque " +
-            "tierce : aucun service Google, aucune statistique d'usage."
+        return "$net\n" + L("Ce que vous tapez ne quitte jamais le téléphone. Touche n'embarque aucune bibliothèque " +
+            "tierce : aucun service Google, aucune statistique d'usage.",
+            "What you type never leaves the phone. Touche includes no third-party library: no Google services, no usage statistics.")
     }
 
     private fun refreshRate(): Float {
@@ -673,13 +694,18 @@ class SettingsActivity : Activity() {
     private fun oui(b: Boolean) = if (b) "oui" else "non"
 
     private companion object {
-        val PALETTES = listOf(
-            Opt("cobalt", "Cobalt", "le thème d'origine"), Opt("graphite", "Graphite", "sobre, sans couleur"),
-            Opt("nuit", "Nuit", "noir pur, écran OLED"), Opt("papier", "Papier", "crème, encre brune"),
-            Opt("contraste", "Contraste élevé", "noir et blanc francs"), Opt("fond", "Fond d'écran", "les couleurs d'Android"),
+        /** Les langues d'arrivée de la traduction, en minuscules dans le texte. */
+        val LANGS_TO get() = if (com.didyme.touche.Lang.french) mapOf("en" to "anglais", "es" to "espagnol", "de" to "allemand", "it" to "italien", "pt" to "portugais", "nl" to "néerlandais", "pl" to "polonais", "cs" to "tchèque", "uk" to "ukrainien", "ru" to "russe")
+            else mapOf("en" to "English", "es" to "Spanish", "de" to "German", "it" to "Italian", "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech", "uk" to "Ukrainian", "ru" to "Russian")
+
+        // Des getters : les noms suivent la langue de l'interface.
+        val PALETTES get() = listOf(
+            Opt("cobalt", "Cobalt", L("le thème d'origine", "the original theme")), Opt("graphite", "Graphite", L("sobre, sans couleur", "plain, no color")),
+            Opt("nuit", L("Nuit", "Night"), L("noir pur, écran OLED", "pure black, OLED screen")), Opt("papier", L("Papier", "Paper"), L("crème, encre brune", "cream, brown ink")),
+            Opt("contraste", L("Contraste élevé", "High contrast"), L("noir et blanc francs", "stark black and white")), Opt("fond", L("Fond d'écran", "Wallpaper"), L("les couleurs d'Android", "Android's colors")),
         )
-        val STYLES = listOf(Opt(Prefs.STYLE_FILLED, "Pleines"), Opt(Prefs.STYLE_OUTLINE, "Contour"), Opt(Prefs.STYLE_FLAT, "Sans bord"))
-        val RADII = listOf(Opt(3, "Carrés"), Opt(8, "Arrondis"), Opt(14, "Ronds"))
+        val STYLES get() = listOf(Opt(Prefs.STYLE_FILLED, L("Pleines", "Filled")), Opt(Prefs.STYLE_OUTLINE, L("Contour", "Outline")), Opt(Prefs.STYLE_FLAT, L("Sans bord", "Borderless")))
+        val RADII get() = listOf(Opt(3, L("Carrés", "Square")), Opt(8, L("Arrondis", "Rounded")), Opt(14, L("Ronds", "Round")))
         val FONTS = listOf(
             Opt("atkinson", "Atkinson Hyperlegible"), Opt("inter", "Inter"), Opt("roboto", "Roboto"),
             Opt("nunito", "Nunito"), Opt("mono", "JetBrains Mono"),
