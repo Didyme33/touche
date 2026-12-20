@@ -1,9 +1,28 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
 }
 
+// Clé de publication, hors du dépôt : ~/.gradle/gradle.properties donne le chemin de son
+// fichier de réglages (didyme.signing=…). Sans elle, la release ne se construit pas : mieux
+// qu'un APK signé d'une autre clé, qu'Android refuserait d'installer par-dessus.
+val releaseSigning = providers.gradleProperty("didyme.signing").orNull
+    ?.let { path -> Properties().apply { file(path).inputStream().use { load(it) } } }
+
 android {
+    signingConfigs {
+        create("release") {
+            releaseSigning?.let { p ->
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     namespace = "com.didyme.touche"
     compileSdk = 35
     ndkVersion = "29.0.14206865"
@@ -12,8 +31,8 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 58
-        versionName = "0.10.8"
+        versionCode = 59
+        versionName = "0.10.9"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
@@ -27,9 +46,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Provisoire : signé avec la clé de debug, comme Verbatim et Glyphe (même certificat,
-            // indispensable pour la permission « signature » de Réserve).
-            signingConfig = signingConfigs.getByName("debug")
+            // Clé commune à Réserve, Verbatim, Glyphe et Touche : la permission « signature »
+            // de Réserve ne s'accorde qu'aux applis signées comme elle.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

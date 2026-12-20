@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,7 +8,24 @@ plugins {
 // Touche GIF : petite app à part, la seule de la famille Touche à avoir le réseau. Elle cherche
 // les GIF sur Klipy pour le clavier, qui n'a pas le réseau. Aucune bibliothèque : HttpURLConnection
 // et org.json d'Android.
+// Clé de publication, hors du dépôt : ~/.gradle/gradle.properties donne le chemin de son
+// fichier de réglages (didyme.signing=…). Sans elle, la release ne se construit pas : mieux
+// qu'un APK signé d'une autre clé, qu'Android refuserait d'installer par-dessus.
+val releaseSigning = providers.gradleProperty("didyme.signing").orNull
+    ?.let { path -> Properties().apply { file(path).inputStream().use { load(it) } } }
+
 android {
+    signingConfigs {
+        create("release") {
+            releaseSigning?.let { p ->
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     namespace = "com.didyme.touchegif"
     compileSdk = 35
 
@@ -23,8 +42,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Même clé que Touche : indispensable pour la permission « signature ».
-            signingConfig = signingConfigs.getByName("debug")
+            // Clé commune à Réserve, Verbatim, Glyphe et Touche : la permission « signature »
+            // de Réserve ne s'accorde qu'aux applis signées comme elle.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

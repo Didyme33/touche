@@ -469,8 +469,8 @@ LETTERS` (et `SETTINGS` dans les listes d'appui long).
 ./gradlew -Ppixel assembleRelease   # arm64 seul, pour le Pixel
 ```
 
-minSdk 29, cible 35, Kotlin 2.4, AGP 8.13. Le release est signé avec la clé de debug, la même que
-Verbatim et Glyphe : indispensable pour la permission « signature » de Réserve.
+minSdk 29, cible 35, Kotlin 2.4, AGP 8.13. Le release est signé avec la clé de publication de Didyme33 (hors du dépôt ; `didyme.signing=<chemin de signing.properties>` dans `~/.gradle/gradle.properties`, sans quoi la release ne se construit pas), la même que
+Réserve, Verbatim et Glyphe : indispensable pour la permission « signature » de Réserve.
 
 ## Feuille de route
 
