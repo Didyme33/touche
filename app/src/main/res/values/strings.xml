@@ -108,4 +108,6 @@
     <string name="ui_tapez_ici">Type here…</string>
     <string name="ui_lang_title">App language</string>
     <string name="ui_lang_phone">Phone</string>
+    <string name="ui_try_here">Try the keyboard here…</string>
+    <string name="ui_back">Back</string>
 </resources>

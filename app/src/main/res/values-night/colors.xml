@@ -8,4 +8,8 @@
     <color name="accent_ink">#0B1020</color>
     <color name="ok">#5CC48F</color>
     <color name="risk">#F07B6E</color>
+    <color name="accent_soft">#2A3350</color>
+    <color name="ok_soft">#13261D</color>
+    <color name="icon_bg">#1F2430</color>
+    <color name="chevron">#5E6573</color>
 </resources>

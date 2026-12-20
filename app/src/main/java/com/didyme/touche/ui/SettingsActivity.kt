@@ -49,7 +49,15 @@ class SettingsActivity : Activity() {
         prefs = Prefs(this)
         report = findViewById(R.id.report)
 
-        findViewById<TextView>(R.id.subtitle).text = L("Clavier hors ligne · version ", "Offline keyboard · version ") + BuildConfig.VERSION_NAME
+        findViewById<TextView>(R.id.subtitle).text = L("Clavier hors ligne · ", "Offline keyboard · ") + BuildConfig.VERSION_NAME
+        buildHome()
+        findViewById<View>(R.id.pageBack).setOnClickListener { home() }
+        // Le Labo (banc de fluidité, carnet des ratés) ne s'affiche pas : appui long sur la version.
+        findViewById<TextView>(R.id.versionRow).apply {
+            text = "Touche ${BuildConfig.VERSION_NAME} · " + if (BuildConfig.AUTONOMOUS) L("version autonome", "standalone version") else L("avec Réserve", "with Réserve")
+            setOnLongClickListener { open(Section.LAB); true }
+        }
+        savedInstanceState?.getString(KEY_SECTION)?.let { n -> Section.entries.firstOrNull { it.name == n } }?.let(::open)
         findViewById<TextView>(R.id.enable).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
@@ -219,7 +227,8 @@ class SettingsActivity : Activity() {
         val w = resources.displayMetrics.widthPixels
         val kh = prefs.keyHeightDp
         val preview = findViewById<android.widget.ImageView>(R.id.lookPreview)
-        val pw = (preview.parent as View).let { it.width - it.paddingLeft - it.paddingRight }
+        // L'aperçu a ses marges propres (il est collé en haut de la page Apparence).
+        val pw = preview.width.takeIf { it > 0 } ?: (preview.parent as View).let { it.width - it.paddingLeft - it.paddingRight }
         val first = grids.isEmpty()
         if (first) {
             preview.clipToOutline = true
@@ -258,6 +267,148 @@ class SettingsActivity : Activity() {
 
     /** Une option à vignette : valeur, nom, précision (ou null). */
     private class Opt<T>(val value: T, val name: String, val note: String? = null)
+
+    // --- Rubriques --------------------------------------------------------------------------
+    //
+    // L'accueil liste les rubriques avec leur état en une ligne ; chacune ouvre sa page (un bloc
+    // de activity_settings.xml) sous une barre de retour. Rien d'autre ne change : chaque réglage
+    // garde ses vues et son code.
+
+    private enum class Section(val page: Int, val icon: Int) {
+        LOOK(R.id.pageLook, R.drawable.ic_r_look), TYPING(R.id.pageTyping, R.drawable.ic_r_typing),
+        PREDICT(R.id.pagePredict, R.drawable.ic_r_predict), MEDIA(R.id.pageMedia, R.drawable.ic_r_media),
+        DICT(R.id.pageDict, R.drawable.ic_r_dict), GEMMA(R.id.pageGemma, R.drawable.ic_r_gemma),
+        PRIVACY(R.id.pagePrivacy, R.drawable.ic_r_privacy), HELP(R.id.pageHelp, R.drawable.ic_r_help),
+        LAB(R.id.pageLab, R.drawable.ic_r_lab),
+    }
+
+    private fun title(s: Section) = when (s) {
+        Section.LOOK -> L("Apparence", "Appearance")
+        Section.TYPING -> L("Frappe et gestes", "Typing and gestures")
+        Section.PREDICT -> L("Prédiction", "Prediction")
+        Section.MEDIA -> L("Emoji, GIF et copies", "Emoji, GIFs and copies")
+        Section.DICT -> L("Dictée et traduction", "Dictation and translation")
+        Section.GEMMA -> "Gemma"
+        Section.PRIVACY -> L("Confidentialité", "Privacy")
+        Section.HELP -> L("Aide et version", "Help and version")
+        Section.LAB -> L("Labo", "Lab")
+    }
+
+    /** La rubrique ouverte, ou null sur l'accueil. */
+    private var section: Section? = null
+    private val summaries = HashMap<Section, TextView>()
+
+    private fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
+
+    private fun buildHome() {
+        fillGroup(R.id.homeMain, listOf(Section.LOOK, Section.TYPING, Section.PREDICT, Section.MEDIA, Section.DICT, Section.GEMMA))
+        fillGroup(R.id.homeMore, listOf(Section.PRIVACY, Section.HELP))
+    }
+
+    private fun fillGroup(id: Int, items: List<Section>) {
+        val g = findViewById<android.widget.LinearLayout>(id)
+        g.removeAllViews()
+        items.forEachIndexed { i, s ->
+            if (i > 0) g.addView(View(this).apply { setBackgroundColor(getColor(R.color.line)) },
+                android.widget.LinearLayout.LayoutParams(-1, maxOf(1, dp(0.6f))).apply { marginStart = dp(66f) })
+            g.addView(row(s))
+        }
+    }
+
+    /** Une rubrique de l'accueil : icône, titre, état en une ligne, chevron. */
+    private fun row(s: Section): View {
+        val ripple = android.util.TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }
+        return android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64f)
+            setPadding(dp(16f), dp(12f), dp(14f), dp(12f))
+            setBackgroundResource(ripple.resourceId)
+            isClickable = true; isFocusable = true
+            setOnClickListener { open(s) }
+            addView(android.widget.FrameLayout(this@SettingsActivity).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(10f).toFloat(); setColor(getColor(R.color.icon_bg)) }
+                addView(android.widget.ImageView(this@SettingsActivity).apply {
+                    setImageResource(s.icon)
+                    imageTintList = android.content.res.ColorStateList.valueOf(getColor(if (s == Section.PRIVACY || s == Section.HELP) R.color.muted else R.color.accent))
+                }, android.widget.FrameLayout.LayoutParams(dp(20f), dp(20f), android.view.Gravity.CENTER))
+            }, android.widget.LinearLayout.LayoutParams(dp(36f), dp(36f)))
+            addView(android.widget.LinearLayout(this@SettingsActivity).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(TextView(this@SettingsActivity).apply { text = title(s); textSize = 16f; setTextColor(getColor(R.color.ink)) })
+                addView(TextView(this@SettingsActivity).apply {
+                    textSize = 13f; setTextColor(getColor(R.color.muted)); maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    summaries[s] = this
+                })
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14f); marginEnd = dp(8f) })
+            addView(android.widget.ImageView(this@SettingsActivity).apply {
+                setImageResource(R.drawable.ic_chevron)
+                imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.chevron))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, android.widget.LinearLayout.LayoutParams(dp(16f), dp(16f)))
+        }
+    }
+
+    private fun open(s: Section) {
+        section = s
+        findViewById<View>(R.id.home).visibility = View.GONE
+        findViewById<View>(R.id.page).visibility = View.VISIBLE
+        Section.entries.forEach { findViewById<View>(it.page).visibility = if (it == s) View.VISIBLE else View.GONE }
+        findViewById<TextView>(R.id.pageTitle).text = title(s)
+        findViewById<View>(R.id.lookPreview).visibility = if (s == Section.LOOK) View.VISIBLE else View.GONE
+        findViewById<android.widget.ScrollView>(R.id.pageScroll).scrollTo(0, 0)
+        // Les vignettes et l'aperçu se dessinent à la largeur de la page : une fois celle-ci mise en page.
+        if (s == Section.LOOK) findViewById<View>(R.id.paletteGrid).post { refreshLook() }
+    }
+
+    private fun home() {
+        section = null
+        findViewById<View>(R.id.page).visibility = View.GONE
+        findViewById<View>(R.id.home).visibility = View.VISIBLE
+        updateHome()
+    }
+
+    @Deprecated("API Activity simple, sans AndroidX")
+    override fun onBackPressed() {
+        if (section != null) home() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        section?.let { out.putString(KEY_SECTION, it.name) }
+    }
+
+    /** L'état de chaque rubrique, en une ligne sous son titre. */
+    private fun updateHome() {
+        fun set(s: Section, t: String) { summaries[s]?.text = t }
+        val palette = PALETTES.firstOrNull { it.value == prefs.palette }?.name ?: prefs.palette
+        val mode = when (prefs.theme) { Prefs.THEME_LIGHT -> L("clair", "light"); Prefs.THEME_DARK -> L("sombre", "dark"); else -> L("mode du système", "system mode") }
+        set(Section.LOOK, "$palette, $mode")
+        val typing = listOfNotNull(L("vibration", "vibration").takeIf { prefs.vibrate }, L("son", "sound").takeIf { prefs.sound },
+            L("écrire en glissant", "swipe typing").takeIf { prefs.gestures })
+        set(Section.TYPING, typing.joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { L("Sans vibration ni son", "No vibration or sound") })
+        set(Section.PREDICT, if (!prefs.suggestions) L("Suggestions coupées", "Suggestions off")
+            else L("Suggestions, ${Engine.user.size} mots appris", "Suggestions, ${Engine.user.size} words learned"))
+        val g = com.didyme.touche.gif.Media.gifs(this).all().size; val st = com.didyme.touche.gif.Media.stickers(this).all().size
+        set(Section.MEDIA, L("$g GIF, $st stickers", "$g GIFs, $st stickers"))
+        set(Section.PRIVACY, if (BuildConfig.AUTONOMOUS) L("Réseau : modèles seulement", "Network: models only") else L("Aucune permission Réseau", "No Network permission"))
+        set(Section.HELP, L("Gestes du clavier · ", "Keyboard gestures · ") + BuildConfig.VERSION_NAME)
+        // Les modèles se lisent hors du fil principal (Réserve répond par un fournisseur).
+        Thread {
+            val inst = com.didyme.touche.moteurs.Models.installed(this)
+            val cat = com.didyme.touche.moteurs.Catalog.get(this)
+            val dict = com.didyme.touche.moteurs.Catalog.dictation(cat, prefs.dictationLang).all(inst::contains)
+            val langs = LANGS_TO.keys.count { c -> com.didyme.touche.moteurs.Catalog.translation(cat, "fr", c).let { it.isNotEmpty() && it.all(inst::contains) } }
+            val gemma = com.didyme.touche.moteurs.Rewriter.MODEL in inst
+            val unit = if (prefs.rewriteGpu) "GPU" else "CPU"
+            runOnUiThread {
+                set(Section.DICT, (if (dict) L("Dictée prête", "Dictation ready") else L("Dictée à installer", "Dictation to install")) +
+                    " · " + L("traduction : $langs langue${if (langs > 1) "s" else ""}", "translation: $langs language${if (langs == 1) "" else "s"}"))
+                set(Section.GEMMA, (if (gemma) L("Prêt", "Ready") else L("À installer", "To install")) + " · $unit")
+            }
+        }.start()
+    }
 
     /** Une grille de [cols] vignettes ; celle de la valeur [current] est cerclée. */
     private inner class TileGrid<T>(
@@ -523,6 +674,7 @@ class SettingsActivity : Activity() {
         updateRewrite()
         updateStatus()
         updateLearned()
+        updateHome()
         val n = com.didyme.touche.gif.Media.gifs(this).all().size
         findViewById<TextView>(R.id.gifCount).text = when (n) {
             0 -> L("Mes GIF : aucun. Depuis n'importe quelle app, « Partager » → « Ajouter à Touche ».", "My GIFs: none. From any app, “Share” → “Add to Touche”.")
@@ -567,6 +719,12 @@ class SettingsActivity : Activity() {
             else -> L("Touche n'est pas encore activé dans les réglages d'Android.", "Touche is not enabled in Android settings yet.")
         }
         findViewById<TextView>(R.id.enable).visibility = if (enabled) TextView.GONE else TextView.VISIBLE
+        // Le clavier est actif : une pastille suffit ; sinon la carte pour l'activer, en tête.
+        findViewById<View>(R.id.activateCard).visibility = if (current) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.statusPill).apply {
+            visibility = if (current) View.VISIBLE else View.GONE
+            text = "✓ " + L("Clavier actif", "Keyboard active")
+        }
         findViewById<TextView>(R.id.pick).visibility = if (current) TextView.GONE else TextView.VISIBLE
     }
 
@@ -694,6 +852,8 @@ class SettingsActivity : Activity() {
     private fun oui(b: Boolean) = if (b) "oui" else "non"
 
     private companion object {
+        const val KEY_SECTION = "rubrique"
+
         /** Les langues d'arrivée de la traduction, en minuscules dans le texte. */
         val LANGS_TO get() = if (com.didyme.touche.Lang.french) mapOf("en" to "anglais", "es" to "espagnol", "de" to "allemand", "it" to "italien", "pt" to "portugais", "nl" to "néerlandais", "pl" to "polonais", "cs" to "tchèque", "uk" to "ukrainien", "ru" to "russe")
             else mapOf("en" to "English", "es" to "Spanish", "de" to "German", "it" to "Italian", "pt" to "Portuguese", "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech", "uk" to "Ukrainian", "ru" to "Russian")

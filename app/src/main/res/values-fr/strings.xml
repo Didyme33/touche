@@ -106,4 +106,6 @@
     <string name="ui_tapez_ici">Tapez ici…</string>
     <string name="ui_lang_title">Langue de l\'interface</string>
     <string name="ui_lang_phone">Téléphone</string>
+    <string name="ui_try_here">Essayer le clavier ici…</string>
+    <string name="ui_back">Retour</string>
 </resources>

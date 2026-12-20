@@ -33,6 +33,72 @@
         <item name="android:textStyle">bold</item>
         <item name="android:layout_marginBottom">6dp</item>
     </style>
+    <!-- Réglages en rubriques (v0.13) -->
+    <style name="Touche.Label" parent="Touche.Body">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/muted</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.05</item>
+    </style>
+    <style name="Touche.PageTitle" parent="Touche.Body">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="Touche.Group" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/group</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+    <style name="Touche.Pill" parent="Touche.Body">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/pill_ok</item>
+        <item name="android:textColor">@color/ok</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingBottom">5dp</item>
+        <item name="android:layout_marginBottom">4dp</item>
+    </style>
+    <style name="Touche.TryField" parent="Touche.Body">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:background">@drawable/try_field</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:drawableStart">@drawable/ic_keyboard</item>
+        <item name="android:drawablePadding">10dp</item>
+        <item name="android:textColor">@color/muted</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+    <style name="Touche.SegmentGroup" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/seg_bg</item>
+        <item name="android:padding">3dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+    </style>
+    <style name="Touche.Segment" parent="Touche.Body">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/seg_item</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
     <style name="Touche.Card" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

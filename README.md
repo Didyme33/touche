@@ -39,6 +39,14 @@ Empreinte SHA-256 du certificat de signature, affichée par Obtainium sur la fic
 `B7:40:FE:EE:D7:AD:22:89:50:0B:9E:36:4A:0F:8E:DF:F1:C4:1A:1C:B6:E6:61:DB:0C:7F:3B:91:9E:ED:E8:B5`.
 Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : désinstaller une telle version avant d'installer la nouvelle.
 
+## Réglages en rubriques (v0.13)
+
+L'app s'ouvre sur un accueil court : l'état du clavier, un champ pour l'essayer, puis les rubriques
+Apparence, Frappe et gestes, Prédiction, Emoji GIF et copies, Dictée et traduction, Gemma,
+Confidentialité, Aide et version, chacune avec son état en une ligne. Dans Apparence, l'aperçu du
+clavier reste collé en haut pendant qu'on règle. Le Labo (banc de fluidité, carnet des ratés,
+diagnostic de la dictée) s'ouvre par un appui long sur la version, dans Aide et version.
+
 ## Français ou anglais (v0.12)
 
 L'interface (réglages, panneaux du clavier, scanner, messages) est en français sur un téléphone en

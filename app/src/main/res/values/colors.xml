@@ -11,4 +11,8 @@
     <color name="ic_bg">#15171C</color>
     <color name="ic_key">#2A2D35</color>
     <color name="ic_accent">#7F9CFF</color>
+    <color name="accent_soft">#E3E9FF</color>
+    <color name="ok_soft">#E2F4EA</color>
+    <color name="icon_bg">#E9EDF7</color>
+    <color name="chevron">#A3A9B5</color>
 </resources>
