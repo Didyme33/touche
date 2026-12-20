@@ -9,7 +9,6 @@ import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
 import android.util.Log
-import com.didyme.reserve.client.Reserve
 
 /**
  * Les moteurs (Bergamot, Kroko, Parakeet) dans leur propre processus, `:moteurs` : la frappe ne
@@ -64,7 +63,7 @@ class EngineService : Service() {
         when (msg.what) {
             Msg.TRANSLATE -> {
                 val src = d.getString("src")!!; val tgt = d.getString("tgt")!!
-                val missing = translator.missing(src, tgt, Reserve.installed(this))
+                val missing = translator.missing(src, tgt, Models.installed(this))
                 if (missing.isNotEmpty()) return reply(msg, Msg.MISSING, Bundle().apply { putStringArray("ids", missing.toTypedArray()) })
                 val text = d.getString("text")!!
                 val parts = Translator.sentences(text)
@@ -77,7 +76,7 @@ class EngineService : Service() {
                 dictation?.close()
                 val lang = d.getString("lang")!!
                 val needed = Catalog.dictation(Catalog.get(this), lang)
-                val missing = needed.filterNot { it in Reserve.installed(this) }
+                val missing = needed.filterNot { it in Models.installed(this) }
                 if (missing.isNotEmpty()) return reply(msg, Msg.MISSING, Bundle().apply { putStringArray("ids", missing.toTypedArray()) })
                 client = msg.replyTo
                 val c = client
@@ -139,7 +138,7 @@ class EngineService : Service() {
                 // Sans langue : fin de « toujours prête ».
                 val lang = d.getString("lang") ?: run { keepLang = null; return }
                 keepLang = lang.takeIf { d.getBoolean("keep") }
-                if ("kroko-$lang" in Reserve.installed(this)) {
+                if ("kroko-$lang" in Models.installed(this)) {
                     val t0 = System.nanoTime()
                     recognizers.kroko(lang)
                     Log.i("Touche", "dictée : Kroko préparé d'avance en ${(System.nanoTime() - t0) / 1_000_000} ms")
@@ -154,7 +153,7 @@ class EngineService : Service() {
         gemma.post {
             gemma.removeCallbacks(releaseGemma)
             try {
-                val missing = Rewriter.MODEL.takeUnless { it in Reserve.installed(this) }
+                val missing = Rewriter.MODEL.takeUnless { it in Models.installed(this) }
                 if (missing != null) reply(m, Msg.MISSING, Bundle().apply { putStringArray("ids", arrayOf(missing)) })
                 else work(m)
             } catch (e: Throwable) {

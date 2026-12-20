@@ -278,11 +278,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Dictée toujours prête : Kroko se charge dès le démarrage du clavier (au démarrage du
         // téléphone, bien avant le premier toucher du micro).
         if (prefs.dictationReady && prefs.lastDictation != 0L) main.postDelayed({ prewarmDictation() }, 5000)
+        downloads?.addListener(downloadsChanged)
         // Les dictionnaires se chargent après le premier affichage : au premier lancement, leur
         // copie depuis l'APK monopolise la lecture des ressources (1 s d'attente sinon).
     }
 
     override fun onDestroy() {
+        downloads?.removeListener(downloadsChanged)
         prefs.sp.unregisterOnSharedPreferenceChangeListener(this)
         (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).removePrimaryClipChangedListener(clipListener)
         framesWindow?.removeOnFrameMetricsAvailableListener(frameListener)
@@ -1255,7 +1257,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             return
         }
         val note = when {
-            bandMissing.isNotEmpty() -> "à installer : touchez la langue"
+            bandMissing.isNotEmpty() -> bandInstallNote()
             bandGemma -> when {
                 trNote != null -> trNote
                 trRunning -> if (validateWhenTranslated) "Gemma traduit… puis valide" else "Gemma traduit…"
@@ -1324,7 +1326,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     )[c] ?: c
 
     private fun catalog() = com.didyme.touche.moteurs.Catalog.get(this)
-    private fun installed(): Set<String> = com.didyme.reserve.client.Reserve.installed(this)
+    private fun installed(): Set<String> = com.didyme.touche.moteurs.Models.installed(this)
     private fun translationMissing(src: String, tgt: String) =
         com.didyme.touche.moteurs.Catalog.translation(catalog(), src, tgt).filterNot { it in installed() }
     private fun dictationMissing(lang: String) =
@@ -1332,13 +1334,102 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun sizeOf(ids: List<String>) = ids.sumOf { catalog()[it]?.sizeBytes ?: 0L }
     private fun mo(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f Go".format(java.util.Locale.FRANCE, bytes / 1e9) else "${(bytes + 500_000) / 1_000_000} Mo"
 
-    /** Ouvre la feuille de Réserve pour installer [ids] ; false si Réserve n'est pas là. */
+    /**
+     * Ouvre la feuille de Réserve pour installer [ids] ; false si Réserve n'est pas là. Version
+     * autonome sans Réserve : lance le téléchargement (suivi par [downloadsChanged]), et false.
+     */
     private fun requestModels(ids: List<String>, purpose: String): Boolean {
-        if (!com.didyme.reserve.client.Reserve.available(this)) return false
+        if (!com.didyme.reserve.client.Reserve.available(this)) {
+            downloads?.enqueue(ids.mapNotNull { catalog()[it] })
+            return false
+        }
         try {
             startActivity(com.didyme.reserve.client.Reserve.requestIntent(ids, purpose).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) { return false }
         return true
+    }
+
+    // --- Version autonome : téléchargement des modèles ---------------------------------------------
+
+    /** La file de téléchargement (version autonome), null dans la version « reserve ». */
+    private val downloads by lazy { com.didyme.touche.moteurs.Autonomy.downloads(this) }
+
+    /** Les modèles passent par Réserve : version « reserve », ou version autonome avec Réserve installée. */
+    private fun viaReserve() = downloads == null || com.didyme.reserve.client.Reserve.available(this)
+
+    /** Un panneau qui attend un téléchargement : encore ouvert ?, le redessiner, que faire une fois prêt. */
+    private class Awaiting(val ids: List<String>, val alive: () -> Boolean, val show: () -> Unit, val ready: () -> Unit)
+    private var awaiting: Awaiting? = null
+
+    /** Progression d'un téléchargement : le panneau qui l'attend, et le bandeau de traduction. */
+    private val downloadsChanged: () -> Unit = {
+        val snap = downloads?.snapshot().orEmpty()
+        awaiting?.let { a ->
+            when {
+                !a.alive() -> awaiting = null
+                // Plus dans la file : fini (ou annulé) ; installed() ne se lit qu'à ce moment.
+                a.ids.none { it in snap } && a.ids.all { it in installed() } -> { awaiting = null; a.ready() }
+                else -> a.show()
+            }
+        }
+        if (bandMissing.isNotEmpty() && bandEditor != null) {
+            if (bandMissing.none { it in snap }) bandMissing = translationMissing(bandSrc, bandTgt)
+            renderBand()
+            if (bandMissing.isEmpty()) bandTranslate.run()
+        }
+    }
+
+    /**
+     * Le bouton d'un panneau « modèle à installer ». Par Réserve : sa feuille. Version autonome :
+     * « Télécharger », puis la progression (un nouveau toucher arrête).
+     */
+    private fun needAction(ids: List<String>): String {
+        if (viaReserve()) return if (com.didyme.reserve.client.Reserve.available(this)) "Installer avec Réserve" else "Réserve n'est pas installée"
+        val st = ids.mapNotNull { downloads!!.snapshot()[it] }
+        st.firstNotNullOfOrNull { it.error }?.let { return "Réessayer (${it.take(60)})" }
+        if (st.isEmpty()) return "Télécharger · ${mo(sizeOf(ids))}"
+        if (st.any { it.waitingNetwork }) return "En attente du réseau · toucher pour arrêter"
+        val pct = 100 * st.sumOf { it.done } / sizeOf(ids).coerceAtLeast(1)
+        return "Téléchargement · $pct % · toucher pour arrêter"
+    }
+
+    /**
+     * Affiche un panneau « modèle à installer » ([show] le redessine) : si un téléchargement de
+     * [ids] est déjà en cours, le panneau le suit et [ready] s'exécutera à la fin.
+     */
+    private fun needLabel(ids: List<String>, alive: () -> Boolean, show: () -> Unit, ready: () -> Unit): String {
+        if (!viaReserve() && ids.any { it in downloads!!.snapshot() }) awaiting = Awaiting(ids, alive, show, ready)
+        return needAction(ids)
+    }
+
+    /**
+     * Toucher du bouton : Réserve s'ouvre (true : rouvrir le panneau au retour), ou le téléchargement
+     * démarre et se suit dans le panneau ; un second toucher pendant le téléchargement l'arrête.
+     */
+    private fun onNeed(ids: List<String>, purpose: String, alive: () -> Boolean, show: () -> Unit, ready: () -> Unit): Boolean {
+        if (viaReserve()) return requestModels(ids, purpose)
+        val q = downloads!!
+        val snap = q.snapshot()
+        if (ids.any { snap[it]?.error == null && it in snap }) {
+            ids.forEach(q::cancel)
+            awaiting = null
+        } else {
+            q.enqueue(ids.mapNotNull { catalog()[it] })
+            awaiting = Awaiting(ids, alive, show, ready)
+        }
+        show()
+        return false
+    }
+
+    /** Bandeau de traduction dont les modèles manquent : à installer, ou téléchargement en cours. */
+    private fun bandInstallNote(): String {
+        val st = bandMissing.mapNotNull { downloads?.snapshot()?.get(it) }
+        return when {
+            viaReserve() || st.isEmpty() -> "à installer : touchez la langue"
+            st.any { it.error != null } -> "échec du téléchargement : touchez la langue"
+            st.any { it.waitingNetwork } -> "téléchargement : en attente du réseau"
+            else -> "téléchargement · ${100 * st.sumOf { it.done } / sizeOf(bandMissing).coerceAtLeast(1)} %"
+        }
     }
 
     private fun langPanel(): View {
@@ -1451,15 +1542,19 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun showRewriteMissing(p: RewritePanel) {
-        val id = com.didyme.touche.moteurs.Rewriter.MODEL
-        val reserve = com.didyme.reserve.client.Reserve.available(this)
-        p.showNeed(
-            "Gemma 4 E2B s'installe dans Réserve",
-            "Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
-            "Gemma 4 E2B ${mo(sizeOf(listOf(id)))}",
-            if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
-        ) { if (reserve && requestModels(listOf(id), "Pour reformuler vos messages")) resumeRewrite = true }
+        val ids = listOf(com.didyme.touche.moteurs.Rewriter.MODEL)
+        val alive = { rwPanel === p && panel == Panel.REWRITE }
+        val show = { showRewriteMissing(p) }
+        val ready = { openGemma() }
+        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
+            if (onNeed(ids, "Pour reformuler vos messages", alive, show, ready)) resumeRewrite = true
+        }
     }
+
+    private fun gemmaNeedTitle() = if (viaReserve()) "Gemma 4 E2B s'installe dans Réserve" else "Gemma 4 E2B se télécharge une fois"
+    private fun gemmaNeedBody() =
+        if (viaReserve()) "Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo)."
+        else "Depuis Hugging Face, vérifié, puis gardé sur le téléphone. Touche y ajoute sa propre préparation du modèle (environ 790 Mo)."
 
     /**
      * La consigne envoyée à Gemma. Il transforme volontiers une question en affirmation, et un
@@ -1712,14 +1807,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun showAskMissing(p: AskPanel) {
-        val id = com.didyme.touche.moteurs.Rewriter.MODEL
-        val reserve = com.didyme.reserve.client.Reserve.available(this)
-        p.showNeed(
-            "Gemma 4 E2B s'installe dans Réserve",
-            "Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
-            "Gemma 4 E2B ${mo(sizeOf(listOf(id)))}",
-            if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
-        ) { if (reserve && requestModels(listOf(id), "Pour poser vos questions à Gemma")) resumeAsk = true }
+        val ids = listOf(com.didyme.touche.moteurs.Rewriter.MODEL)
+        val alive = { askPanel === p && panel == Panel.ASK }
+        val show = { showAskMissing(p) }
+        val ready = { openAsk() }
+        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
+            if (onNeed(ids, "Pour poser vos questions à Gemma", alive, show, ready)) resumeAsk = true
+        }
     }
 
     /** Écrit la réponse au curseur de l'app (après la sélection, sans la remplacer). */
@@ -2008,7 +2102,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val p = dictPanel ?: return
         val lang = prefs.dictationLang
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            p.showNeed("Touche a besoin du micro", "Seulement pendant la dictée. Le son ne quitte jamais le téléphone : Touche n'a pas la permission Réseau.", null, "Autoriser le micro") {
+            p.showNeed("Touche a besoin du micro", "Seulement pendant la dictée. Le son ne quitte jamais le téléphone" + if (BuildConfig.AUTONOMOUS) "." else " : Touche n'a pas la permission Réseau.", null, "Autoriser le micro") {
                 resumeDictation = true
                 startActivity(Intent(this, com.didyme.touche.ui.MicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
@@ -2030,14 +2124,17 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun showDictationMissing(missing: List<String>) {
         val lang = prefs.dictationLang
         val p = dictPanel ?: return
-        val reserve = com.didyme.reserve.client.Reserve.available(this)
+        val reserve = viaReserve()
+        val alive = { dictPanel === p && panel == Panel.DICTATION }
+        val show = { showDictationMissing(missing) }
+        val ready = { startDictation() }
         p.showNeed(
-            "La dictée en ${langName(lang).lowercase()} s'installe dans Réserve",
-            if ("kroko-$lang" in catalog()) "Kroko écrit pendant que vous parlez, Parakeet relit chaque phrase. Déjà là si Verbatim s'en sert."
-            else "Parakeet écrit chaque phrase à la pause. Déjà là si Verbatim s'en sert.",
+            "La dictée en ${langName(lang).lowercase()} " + if (reserve) "s'installe dans Réserve" else "se télécharge une fois",
+            (if ("kroko-$lang" in catalog()) "Kroko écrit pendant que vous parlez, Parakeet relit chaque phrase." else "Parakeet écrit chaque phrase à la pause.") +
+                if (reserve) " Déjà là si Verbatim s'en sert." else " Depuis Hugging Face, vérifiés, puis gardés sur le téléphone.",
             missing.joinToString(" · ") { "${catalog()[it]?.let { m -> if (m.id.startsWith("kroko")) "Kroko" else "Parakeet v3" }} ${mo(sizeOf(listOf(it)))}" },
-            if (reserve) "Installer avec Réserve" else "Réserve n'est pas installée",
-        ) { if (reserve && requestModels(missing, "Pour dicter en ${langName(lang).lowercase()}")) resumeDictation = true }
+            needLabel(missing, alive, show, ready),
+        ) { if (onNeed(missing, "Pour dicter en ${langName(lang).lowercase()}", alive, show, ready)) resumeDictation = true }
     }
 
     private fun stopDictation() {
@@ -2144,7 +2241,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         override fun onMissing(ids: List<String>) {
             rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it); return } }
             askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it); return } }
-            if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = "Gemma manque : installez-le dans Réserve"; renderBand(); return }
+            if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) "Gemma manque : installez-le dans Réserve" else "Gemma manque : ✦ Reformuler le télécharge"; renderBand(); return }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }

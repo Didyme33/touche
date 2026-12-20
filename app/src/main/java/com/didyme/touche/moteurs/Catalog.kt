@@ -3,10 +3,21 @@ package com.didyme.touche.moteurs
 import android.content.Context
 import org.json.JSONArray
 
-/** Un modèle du catalogue de Réserve (`assets/catalog.json`, le même que Réserve et Verbatim). */
-class ModelSpec(val id: String, val kind: String, val engine: String, val languages: List<String>, val sizeBytes: Long, val files: Map<String, String>) {
+/**
+ * Un modèle du catalogue de Réserve (`assets/catalog.json`, copie exacte de celui de Réserve : les
+ * adresses y sont épinglées sur une version, pour que la version autonome télécharge le même fichier).
+ */
+class ModelSpec(
+    val id: String, val name: String, val kind: String, val engine: String, val languages: List<String>, val sizeBytes: Long,
+    /** Les fichiers : rôle, chemin, adresse épinglée, taille et empreinte (téléchargement de la version autonome). */
+    val entries: List<ModelFile>,
+) {
+    val files: Map<String, String> = entries.associate { it.role to it.path }
+
     fun path(role: String): String = files[role] ?: error("$id : fichier « $role » absent du catalogue")
 }
+
+class ModelFile(val role: String, val path: String, val url: String, val size: Long, val sha256: String)
 
 object Catalog {
     @Volatile private var all: Map<String, ModelSpec>? = null
@@ -22,9 +33,11 @@ object Catalog {
             val langs = o.getJSONArray("languages")
             val files = o.getJSONArray("files")
             val m = ModelSpec(
-                o.getString("id"), o.optString("kind", "asr"), o.getString("engine"),
+                o.getString("id"), o.optString("name", o.getString("id")), o.optString("kind", "asr"), o.getString("engine"),
                 (0 until langs.length()).map { langs.getString(it) }, o.getLong("sizeBytes"),
-                (0 until files.length()).associate { files.getJSONObject(it).let { f -> f.getString("role") to f.getString("path") } },
+                (0 until files.length()).map { files.getJSONObject(it).let { f ->
+                    ModelFile(f.getString("role"), f.getString("path"), f.getString("url"), f.getLong("size"), f.getString("sha256"))
+                } },
             )
             m.id to m
         }

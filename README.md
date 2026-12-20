@@ -15,9 +15,22 @@ qu'un seul caractère tapé ne quitte le téléphone.
 
 ## Installer et recevoir les mises à jour
 
+Touche existe en deux versions, à choisir une fois pour toutes :
+
+| | **Autonome** | **Avec Réserve** |
+|---|---|---|
+| Pour qui | Touche seule | Touche avec Verbatim ou Glyphe |
+| Modèles (dictée, traduction, Gemma) | Téléchargés par Touche au premier usage | Prêtés par [Réserve](https://github.com/Didyme33/reserve), partagés entre les applis |
+| Permission Réseau | Oui, pour les modèles seulement (Hugging Face) | Aucune |
+| Fichier | `touche-autonome-X.Y.Z.apk` | `touche-X.Y.Z.apk` |
+
+On passe de l'une à l'autre en installant l'autre APK par-dessus, sans rien perdre. La version
+autonome se sert aussi de Réserve si elle est installée.
+
 1. Installer [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) (`app-arm64-v8a-release.apk` sur presque tous les téléphones récents). Il suit les releases GitHub et propose chaque nouvelle version.
-2. Sur le téléphone, ouvrir ce lien : **[ajouter Touche à Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/touche)**, puis toucher ＋ et *Installer*.
-3. Faire de même avec [Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve) : c'est elle qui télécharge et prête les modèles dont Touche a besoin pour la traduction, la dictée et *Demander à Gemma*.
+2. Sur le téléphone, ouvrir l'un de ces liens, puis toucher *Importer* et *Installer* :
+   - **[Touche autonome](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.touche%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Ftouche%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Touche%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Afalse%257D%2522%257D)**
+   - **[Touche avec Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.touche%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Ftouche%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Touche%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Atrue%257D%2522%257D)**, puis [ajouter aussi Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve) : c'est elle qui télécharge et prête les modèles dont Touche a besoin pour la traduction, la dictée et *Demander à Gemma*.
 
 Sans Obtainium : l'APK de la [dernière release](https://github.com/Didyme33/touche/releases/latest), à installer à la main (et à refaire à chaque version).
 L'APK est compilé pour les processeurs arm64 : c'est le cas de presque tous les téléphones Android depuis 2017.
@@ -28,8 +41,11 @@ Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : 
 
 ## Confidentialité
 
-- **Aucune permission Réseau.** `INTERNET` est retirée du manifeste fusionné (`tools:node="remove"`),
-  vérifiée à l'exécution et affichée dans l'app.
+- **Aucune permission Réseau** dans la version avec Réserve. `INTERNET` est retirée du manifeste
+  fusionné (`tools:node="remove"`, dans `src/reserve`), vérifiée à l'exécution et affichée dans l'app.
+  La version autonome a le réseau pour une seule chose : télécharger ses modèles depuis Hugging Face
+  (tout autre hôte est refusé, chaque fichier est vérifié par SHA-256). Ce qui est tapé ou dicté ne
+  le traverse jamais.
 - **Trois moteurs pour seules dépendances** : sherpa-onnx (fichier local, le même que Verbatim) pour
   la dictée, LiteRT-LM (celui des résumés de Verbatim) pour la reformulation, LiteRT (celui de
   Glyphe) pour le scanner ; CameraX pour le viseur. Ni service Google, ni statistiques d'usage, ni
@@ -48,7 +64,7 @@ Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : 
 
 Les modèles (dictée, traduction, puis IA) viennent de [**Réserve**](https://github.com/Didyme33/reserve),
 l'app commune à Touche et Verbatim, la seule à avoir le réseau : chaque modèle n'existe qu'une fois
-sur le téléphone. Les GIF de Klipy passent par **Touche GIF** (module `gif/` de ce dépôt), une
+sur le téléphone. La version autonome les télécharge elle-même quand Réserve n'est pas là. Les GIF de Klipy passent par **Touche GIF** (module `gif/` de ce dépôt), une
 autre app à part, la seule de la famille Touche à avoir le réseau.
 
 ## Saisie gestuelle (v0.7)
@@ -477,10 +493,14 @@ LETTERS` (et `SETTINGS` dans les listes d'appui long).
 ## Compiler
 
 ```sh
-./gradlew testDebugUnitTest      # tests JVM du moteur
-./gradlew assembleRelease        # app/…/app-release.apk (clavier) et gif/…/gif-release.apk (Touche GIF)
-./gradlew -Ppixel assembleRelease   # arm64 seul, pour le Pixel
+./gradlew testReserveDebugUnitTest   # tests JVM du moteur
+./gradlew assembleRelease            # clavier (app-reserve-release.apk, app-autonome-release.apk) et Touche GIF (gif-release.apk)
+./gradlew -Ppixel assembleRelease    # arm64 seul, pour le Pixel
 ```
+
+Deux versions du clavier (`productFlavors`, même identifiant) : `reserve` et `autonome`. Tout le
+code réseau est dans `app/src/autonome` ; le catalogue `assets/catalog.json` est une copie exacte de
+celui de Réserve (adresses épinglées sur une version : ne jamais pointer sur `main`).
 
 minSdk 29, cible 35, Kotlin 2.4, AGP 8.13. Le release est signé avec la clé de publication de Didyme33 (hors du dépôt ; `didyme.signing=<chemin de signing.properties>` dans `~/.gradle/gradle.properties`, sans quoi la release ne se construit pas), la même que
 Réserve, Verbatim et Glyphe : indispensable pour la permission « signature » de Réserve.

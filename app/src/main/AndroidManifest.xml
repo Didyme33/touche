@@ -2,13 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Ajoutées par LiteRT 2.x pour la livraison de modèles par le Play Store (exclue) : inutiles ici. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" tools:node="remove" />
-
-    <!-- Règle R1 : le clavier n'a jamais accès au réseau, même si une dépendance le demandait. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- Réseau : aucun dans la version « reserve » (src/reserve/AndroidManifest.xml l'interdit même
+         si une dépendance le demandait) ; la version « autonome » l'a pour télécharger ses modèles. -->
 
     <!-- Dictée : micro lu seulement pendant la dictée (le son ne quitte jamais le téléphone). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

@@ -78,7 +78,8 @@ class SettingsActivity : Activity() {
         }
         findViewById<TextView>(R.id.rewriteClearRecent).setOnClickListener { prefs.rewriteRecent = emptyList(); updateRewrite() }
         findViewById<TextView>(R.id.openReserve).setOnClickListener {
-            packageManager.getLaunchIntentForPackage(com.didyme.reserve.client.Reserve.PACKAGE)?.let { startActivity(it) }
+            if (com.didyme.touche.BuildConfig.AUTONOMOUS) manageModels()
+            else packageManager.getLaunchIntentForPackage(com.didyme.reserve.client.Reserve.PACKAGE)?.let { startActivity(it) }
         }
         com.didyme.touche.gif.Media.loadClips(this)
         findViewById<TextView>(R.id.clearClips).setOnClickListener {
@@ -389,9 +390,10 @@ class SettingsActivity : Activity() {
         s.setOnCheckedChangeListener { _, v -> set(v) }
     }
 
-    /** Ce qui est prêt pour la dictée et la traduction (modèles empruntés à Réserve). */
+    /** Ce qui est prêt pour la dictée et la traduction (modèles empruntés à Réserve, ou téléchargés). */
     private fun updateAi() {
         val view = findViewById<TextView>(R.id.aiStatus)
+        if (com.didyme.touche.BuildConfig.AUTONOMOUS) { updateAiAutonomous(view); return }
         if (!com.didyme.reserve.client.Reserve.available(this)) {
             view.text = "Réserve n'est pas installée : c'est elle qui télécharge et prête les modèles de dictée et de traduction. Touche n'a pas la permission Réseau."
             findViewById<TextView>(R.id.openReserve).visibility = TextView.GONE
@@ -414,21 +416,74 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    /** Gemma (dans Réserve), la préparation propre à Touche, les consignes retenues. */
+    /** Gemma (dans Réserve, ou téléchargé), la préparation propre à Touche, les consignes retenues. */
     private fun updateRewrite() {
         val view = findViewById<TextView>(R.id.rewriteStatus)
         Thread {
-            val inst = com.didyme.reserve.client.Reserve.available(this) &&
-                com.didyme.touche.moteurs.Rewriter.MODEL in com.didyme.reserve.client.Reserve.installed(this)
+            val id = com.didyme.touche.moteurs.Rewriter.MODEL
+            val size = mo(com.didyme.touche.moteurs.Catalog.get(this)[id]?.sizeBytes ?: 0L)
+            val inst = id in com.didyme.touche.moteurs.Models.installed(this)
             val cache = java.io.File(noBackupFilesDir, "litertlm-cache").listFiles()?.sumOf { it.length() } ?: 0L
             val recent = prefs.rewriteRecent
             val text = buildString {
-                append("Gemma 4 E2B : ").append(if (inst) "dans Réserve, partagé avec Verbatim (2,59 Go)" else "à installer dans Réserve (2,59 Go), proposé au premier usage").append('\n')
+                append("Gemma 4 E2B : ").append(when {
+                    com.didyme.touche.BuildConfig.AUTONOMOUS -> if (inst) "téléchargé ($size)" else "à télécharger ($size), proposé au premier usage"
+                    inst -> "dans Réserve, partagé avec Verbatim ($size)"
+                    else -> "à installer dans Réserve ($size), proposé au premier usage"
+                }).append('\n')
                 append("Préparation du modèle chez Touche : ").append(if (cache == 0L) "aucune (refaite au prochain usage)" else "${cache / 1_000_000} Mo").append('\n')
                 append("Consignes récentes : ").append(if (recent.isEmpty()) "aucune" else recent.joinToString(", ") { "« $it »" })
             }
             runOnUiThread { view.text = text }
         }.start()
+    }
+
+    private fun mo(b: Long) = if (b >= 1_000_000_000) "%.2f Go".format(Locale.FRANCE, b / 1e9) else "${(b + 500_000) / 1_000_000} Mo"
+
+    /** Version autonome : ce qui est téléchargé, sans parler de Réserve (elle sert si elle est là). */
+    private fun updateAiAutonomous(view: TextView) {
+        Thread {
+            val inst = com.didyme.touche.moteurs.Models.installed(this)
+            val local = com.didyme.touche.moteurs.Models.local(this)
+            val cat = com.didyme.touche.moteurs.Catalog.get(this)
+            val names = mapOf("en" to "anglais", "es" to "espagnol", "de" to "allemand", "it" to "italien", "pt" to "portugais", "nl" to "néerlandais", "pl" to "polonais", "cs" to "tchèque", "uk" to "ukrainien", "ru" to "russe")
+            val ready = names.filterKeys { c -> com.didyme.touche.moteurs.Catalog.translation(cat, "fr", c).let { it.isNotEmpty() && it.all(inst::contains) } }.values
+            val dictIds = com.didyme.touche.moteurs.Catalog.dictation(cat, prefs.dictationLang)
+            val dict = dictIds.all(inst::contains)
+            val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val used = local.sumOf { cat[it]?.sizeBytes ?: 0L }
+            val text = buildString {
+                append("Dictée (${prefs.dictationLang.uppercase()}) : ").append(if (dict) "prête" else "téléchargée au premier usage (${mo(dictIds.sumOf { cat[it]?.sizeBytes ?: 0L })})").append('\n')
+                append("Micro : ").append(if (mic) "autorisé, seulement pendant la dictée" else "pas encore autorisé (demandé au premier usage)").append('\n')
+                append("Traduction depuis le français : ").append(if (ready.isEmpty()) "aucune langue prête" else ready.joinToString(", ")).append('\n')
+                append("Modèles téléchargés : ").append(if (local.isEmpty()) "aucun" else "${local.size}, ${mo(used)}").append('\n')
+                append("Les modèles viennent de Hugging Face uniquement et sont vérifiés fichier par fichier. Le réseau ne sert qu'à ça.")
+            }
+            runOnUiThread {
+                view.text = text
+                findViewById<TextView>(R.id.openReserve).apply {
+                    this.text = "Gérer les modèles téléchargés"
+                    visibility = if (local.isEmpty()) TextView.GONE else TextView.VISIBLE
+                }
+            }
+        }.start()
+    }
+
+    /** Version autonome : choisir des modèles téléchargés à supprimer (ils se retéléchargeront au besoin). */
+    private fun manageModels() {
+        val cat = com.didyme.touche.moteurs.Catalog.get(this)
+        val local = com.didyme.touche.moteurs.Models.local(this).sortedBy { cat[it]?.name ?: it }
+        if (local.isEmpty()) return
+        val checked = BooleanArray(local.size)
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Modèles téléchargés")
+            .setMultiChoiceItems(local.map { "${cat[it]?.name ?: it} · ${mo(cat[it]?.sizeBytes ?: 0L)}" }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton("Supprimer") { _, _ ->
+                local.filterIndexed { i, _ -> checked[i] }.forEach { com.didyme.touche.moteurs.Models.delete(this, it) }
+                updateAi(); updateRewrite()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     private fun updateLearned() {
@@ -505,7 +560,11 @@ class SettingsActivity : Activity() {
     }
 
     private fun privacyText(): String {
-        val net = if (hasNetworkPermission()) "✗ Permission Réseau : PRÉSENTE (anomalie)" else "✓ Permission Réseau : absente"
+        val net = when {
+            com.didyme.touche.BuildConfig.AUTONOMOUS -> "✓ Permission Réseau : seulement pour télécharger les modèles (Hugging Face)"
+            hasNetworkPermission() -> "✗ Permission Réseau : PRÉSENTE (anomalie)"
+            else -> "✓ Permission Réseau : absente"
+        }
         return "$net\nCe que vous tapez ne quitte jamais le téléphone. Touche n'embarque aucune bibliothèque " +
             "tierce : aucun service Google, aucune statistique d'usage."
     }
@@ -538,7 +597,11 @@ class SettingsActivity : Activity() {
             val dicts = Engine.suggest?.let { "FR + EN chargés" } ?: "dictionnaires en chargement"
             appendLine("Prédiction : $dicts · ${Engine.user.size} mots appris")
             appendLine("Touches ${prefs.keyHeightDp} dp · vibration ${oui(prefs.vibrate)} · son ${oui(prefs.sound)} · aperçu ${oui(prefs.preview)} · geste ${oui(prefs.gestures)} · 120 Hz demandé ${oui(prefs.fastScreen)}")
-            appendLine(if (hasNetworkPermission()) "Permission Réseau : PRÉSENTE ✗" else "Permission Réseau : absente ✓")
+            appendLine(when {
+                com.didyme.touche.BuildConfig.AUTONOMOUS -> "Permission Réseau : version autonome (modèles seulement)"
+                hasNetworkPermission() -> "Permission Réseau : PRÉSENTE ✗"
+                else -> "Permission Réseau : absente ✓"
+            })
             appendLine()
             appendLine(Bench.line("Android : toucher → Touche", Bench.dispatch))
             appendLine(Bench.line("Touche : réception → dessin", Bench.receiveToDraw))

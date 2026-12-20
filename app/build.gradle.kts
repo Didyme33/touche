@@ -31,10 +31,26 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 59
-        versionName = "0.10.9"
+        versionCode = 60
+        versionName = "0.11.0"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
+    }
+
+    // Deux versions, même identifiant : « reserve » emprunte les modèles à Réserve et n'a pas le
+    // réseau ; « autonome » les télécharge elle-même (depuis Hugging Face seulement), et passe
+    // quand même par Réserve si elle est installée. Tout le code réseau est dans src/autonome.
+    flavorDimensions += "modeles"
+    productFlavors {
+        create("reserve") {
+            dimension = "modeles"
+            isDefault = true
+            buildConfigField("boolean", "AUTONOMOUS", "false")
+        }
+        create("autonome") {
+            dimension = "modeles"
+            buildConfigField("boolean", "AUTONOMOUS", "true")
+        }
     }
 
     buildTypes {

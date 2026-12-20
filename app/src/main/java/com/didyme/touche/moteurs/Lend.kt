@@ -5,15 +5,17 @@ import com.didyme.reserve.client.Reserve
 import com.didyme.reserve.client.ReserveFs
 
 /**
- * Emprunte un modèle à Réserve, dans le processus `:moteurs` seulement : ses fichiers
- * apparaissent aux moteurs sous `/reserve/<id>/…` (couche native ReserveFs, branchée sur la
- * bibliothèque du moteur).
+ * Le dossier d'un modèle pour les moteurs, dans le processus `:moteurs` seulement. Téléchargé par
+ * Touche (version autonome) : son dossier. Sinon, emprunté à Réserve : ses fichiers apparaissent
+ * sous `/reserve/<id>/…` (couche native ReserveFs, branchée sur la bibliothèque du moteur).
  */
 object Lend {
     private val lent = HashSet<String>()
     private val hooked = HashSet<String>()
 
     @Synchronized fun dir(ctx: Context, m: ModelSpec, purpose: String): String {
+        // Téléchargé par Touche (version autonome) : un dossier ordinaire, rien à emprunter.
+        if (Models.isLocal(ctx, m.id)) return Models.dir(ctx, m.id).path
         val libs = when (m.engine) {
             "bergamot" -> listOf("bergamot-jni")
             // Depuis LiteRT-LM 0.20, les poids externes sont lus par libLiteRt.so : on la branche aussi.
