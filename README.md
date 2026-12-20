@@ -13,6 +13,19 @@ qu'un seul caractère tapé ne quitte le téléphone.
   <br><sub>Captures prises sur l'émulateur Android avec Touche 0.8.2.</sub>
 </p>
 
+## Installer et recevoir les mises à jour
+
+1. Installer [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) (`app-arm64-v8a-release.apk` sur presque tous les téléphones récents). Il suit les releases GitHub et propose chaque nouvelle version.
+2. Sur le téléphone, ouvrir ce lien : **[ajouter Touche à Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/touche)**, puis toucher ＋ et *Installer*.
+3. Faire de même avec [Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve) : c'est elle qui télécharge et prête les modèles dont Touche a besoin pour la traduction, la dictée et *Demander à Gemma*.
+
+Sans Obtainium : l'APK de la [dernière release](https://github.com/Didyme33/touche/releases/latest), à installer à la main (et à refaire à chaque version).
+L'APK est compilé pour les processeurs arm64 : c'est le cas de presque tous les téléphones Android depuis 2017.
+
+Empreinte SHA-256 du certificat de signature, affichée par Obtainium sur la fiche de l'appli :
+`B7:40:FE:EE:D7:AD:22:89:50:0B:9E:36:4A:0F:8E:DF:F1:C4:1A:1C:B6:E6:61:DB:0C:7F:3B:91:9E:ED:E8:B5`.
+Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : désinstaller une telle version avant d'installer la nouvelle.
+
 ## Confidentialité
 
 - **Aucune permission Réseau.** `INTERNET` est retirée du manifeste fusionné (`tools:node="remove"`),
