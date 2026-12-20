@@ -1,17 +1,94 @@
 # Touche
 
-Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
-qu'un seul caractère tapé ne quitte le téléphone.
-
-> État : **v0.9.7 (72 stickers sans légende ; phase 9 : le carnet des ratés et ses corrections)**. Ensuite : les retours du Pixel, puis les
-> 11 langues de Verbatim.
-
 <p align="center">
   <img src="docs/captures/clavier.png" width="270" alt="Le clavier AZERTY, avec trois suggestions au-dessus des touches">
   <img src="docs/captures/outils.png" width="270" alt="La barre d'outils ouverte : Gemma, Copies, GIF, Traduire, Dictée, Scanner, Réglages">
   <img src="docs/captures/emoji.png" width="270" alt="Le panneau des emoji">
   <br><sub>Captures prises sur l'émulateur Android avec Touche 0.8.2.</sub>
 </p>
+
+[English](#english) · [Français](#français)
+
+## English
+
+An **offline** Android keyboard for GrapheneOS (Pixel): as smooth as Gboard, without a single
+typed character leaving the phone.
+
+The interface is in English or French, following the phone (it can be forced in Settings ›
+Appearance). Typing is French AZERTY, with French and English prediction.
+
+### Install and get updates
+
+Touche comes in two versions; pick one once and for all:
+
+| | **Standalone** | **With Réserve** |
+|---|---|---|
+| For whom | Touche on its own | Touche alongside Verbatim or Glyphe |
+| Models (dictation, translation, Gemma) | Downloaded by Touche on first use | Lent by [Réserve](https://github.com/Didyme33/reserve), shared between the apps |
+| Network permission | Yes, for models only (Hugging Face) | None |
+| File | `touche-autonome-X.Y.Z.apk` | `touche-X.Y.Z.apk` |
+
+You switch from one to the other by installing the other APK on top, without losing anything. The
+standalone version also uses Réserve if it is installed.
+
+1. Install [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) (`app-arm64-v8a-release.apk` on almost every recent phone). It follows GitHub releases and offers each new version.
+2. On the phone, open one of these links, then tap *Import* and *Install*:
+   - **[Touche standalone](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.touche%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Ftouche%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Touche%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Afalse%257D%2522%257D)**
+   - **[Touche with Réserve](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.didyme.touche%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252FDidyme33%252Ftouche%2522%252C%2522author%2522%253A%2522Didyme33%2522%252C%2522name%2522%253A%2522Touche%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522autonome%255C%2522%252C%255C%2522invertAPKFilter%255C%2522%253Atrue%257D%2522%257D)**, then [add Réserve as well](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Didyme33/reserve): it downloads and lends the models Touche needs for translation, dictation and *Ask Gemma*.
+
+Without Obtainium: the APK from the [latest release](https://github.com/Didyme33/touche/releases/latest), installed by hand (again for every version).
+The APK is built for arm64 processors: almost every Android phone since 2017.
+
+SHA-256 fingerprint of the signing certificate, shown by Obtainium on the app's page:
+`B7:40:FE:EE:D7:AD:22:89:50:0B:9E:36:4A:0F:8E:DF:F1:C4:1A:1C:B6:E6:61:DB:0C:7F:3B:91:9E:ED:E8:B5`.
+Versions older than 20 December 2026 were signed with another key: uninstall such a version before installing the new one.
+
+### What it does
+
+- **Typing**: French AZERTY, two symbol pages, auto-capitalization, long press for accents and
+  digits, cursor moved by sliding on the space bar, word deletion by sliding on ⌫.
+- **Prediction**: three suggestions, careful autocorrection (it knows where your finger landed),
+  next-word suggestions, and the words you type are learned (encrypted on the phone).
+- **Gesture typing**: slide from letter to letter without lifting your finger.
+- **Emoji, clipboard, GIFs and stickers**: 1,906 emoji with search in French or English, recent
+  copies, your own GIFs and stickers (imported with *Share → Add to Touche*), and Klipy GIFs
+  through the separate **Touche GIF** app.
+- **Dictation**: Kroko writes live in French, English, German and Spanish; at each pause,
+  Parakeet v3 rereads the sentence (punctuation, capitals). 11 languages in all.
+- **Translation while typing**: type in your language in a strip above the keys, the field
+  receives the translation (Bergamot). A copied text in a foreign language can be translated too.
+- **Gemma 4 E2B**: *Rewrite* the selection or the whole field (Fix, More professional, Shorter,
+  Warm, Summarize, or your own instruction), and *Ask* a question; all on the phone.
+- **Scanner**: reads the text of a photo or a gallery image (PaddleOCR, the engine of
+  [Glyphe](https://github.com/Didyme33/glyphe)); tap the words to keep, then insert, translate
+  and insert, or copy them.
+
+### Privacy
+
+- **No network permission** in the version with Réserve. The standalone version uses the network
+  for one thing only: downloading its models from Hugging Face (any other host is refused, every
+  file is checked against its SHA-256). What you type or dictate never goes through it.
+- No Google service, no usage statistics, no network library.
+- **Microphone**: read only while dictating (permission asked on first use); the audio never
+  leaves the phone.
+- **Camera**: only in the scanner (permission asked on first use). The photo stays in memory and
+  is never saved; the gallery goes through Android's picker, without permission.
+- Learned words are encrypted (AES-GCM, key in the Android Keystore) and never learned in a
+  password field or when the app asks for incognito mode. A button erases them.
+- Klipy GIFs go through **Touche GIF** (module `gif/` of this repository), a separate app, the
+  only one of the Touche family with network access.
+
+The detailed documentation below (each feature, architecture, build, roadmap) is in French.
+
+---
+
+## Français
+
+Clavier Android **hors ligne** pour GrapheneOS (Pixel 9 Pro XL) : aussi fluide que Gboard, sans
+qu'un seul caractère tapé ne quitte le téléphone.
+
+> État : **v0.9.7 (72 stickers sans légende ; phase 9 : le carnet des ratés et ses corrections)**. Ensuite : les retours du Pixel, puis les
+> 11 langues de Verbatim.
 
 ## Installer et recevoir les mises à jour
 
