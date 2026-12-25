@@ -110,7 +110,7 @@ class Recognizers(private val ctx: Context) : Closeable {
  * qui attendent leur relecture, suivies du direct.
  */
 class Dictation(
-    ctx: Context, private val engines: Recognizers, lang: String,
+    ctx: Context, private val engines: Recognizers, private val lang: String,
     private val onPartial: (String) -> Unit, private val onFinal: (String) -> Unit,
     /** Diagnostic (« direct », « parole », « relecture » → ce que fait chaque moteur) ; appelé depuis deux fils. */
     private val onDiag: (String, String) -> Unit = { _, _ -> },
@@ -211,7 +211,7 @@ class Dictation(
     fun finish() { vad.flush(); while (!vad.empty()) vad.pop(); closeUtterance(); deliver(wait = true) }
 
     /** Le texte en cours : phrases en relecture, puis le direct. */
-    private fun sendPartial() = onPartial((reading.map { it.second } + partial).filter { it.isNotEmpty() }.joinToString(" ").also {
+    private fun sendPartial() = onPartial(Spoken.punctuate((reading.map { it.second } + partial).filter { it.isNotEmpty() }.joinToString(" "), lang, live = true).also {
         if (com.didyme.touche.BuildConfig.DEBUG) android.util.Log.d("Touche", "direct @${"%.1f".format(heardSamples / SAMPLE_RATE.toFloat())} s : $it")
     })
     /** Son reçu depuis le début (journal de mise au point : décalage du direct). */
@@ -222,7 +222,7 @@ class Dictation(
         while (reading.isNotEmpty() && (wait || reading.first().first.isDone)) {
             val (job, _) = reading.removeFirst()
             val text = try { job.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
-            if (text.any { it.isLetterOrDigit() }) onFinal(text)
+            if (text.any { it.isLetterOrDigit() }) onFinal(Spoken.punctuate(text, lang))
             sendPartial()
         }
     }

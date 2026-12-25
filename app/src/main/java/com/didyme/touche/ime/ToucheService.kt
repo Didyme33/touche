@@ -2164,6 +2164,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var dictStart = 0L
     /** Le texte en direct déjà affiché (à remplacer). */
     private var dictPartial = ""
+    /** Les derniers caractères du champ avant le texte provisoire. */
+    private var dictBefore = ""
+    /** La dernière phrase dictée finit par un point, qu'une virgule dite ensuite peut remplacer. */
+    private var dictDot = false
 
     override fun openDictation() {
         closeTools()
@@ -2172,6 +2176,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private fun dictationPanel(): View {
+        dictDot = false
         val theme = KeyboardTheme.resolve(this, prefs.theme)
         val p = DictationPanel(this, theme, this, dictationHost)
         p.showDiagnostic(prefs.dictationDiag)
@@ -2275,17 +2280,18 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** Écrit le texte en direct à la place du précédent (comme un mot en cours). */
     private fun dictationText(text: String, final: Boolean) {
         val ic = target() ?: return
-        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
-        val lead = if (dictPartial.isEmpty() && before.isNotEmpty() && !before[0].isWhitespace() && text.isNotEmpty()) " " else
-            if (dictPartial.startsWith(" ")) " " else ""
-        val shown = if (text.isEmpty()) "" else lead + text
+        // Le provisoire est déjà dans le champ : ce qui le précède a été lu avant de l'écrire.
+        if (dictPartial.isEmpty()) dictBefore = ic.getTextBeforeCursor(4, 0)?.toString() ?: ""
+        val (erase, shown) = com.didyme.touche.moteurs.Spoken.join(dictBefore, text, dictDot, prefs.dictationLang, live = !final)
         pendingEdits++
         if (final) {
             ic.beginBatchEdit()
+            if (erase > 0) { ic.setComposingText("", 1); ic.deleteSurroundingText(erase, 0) }
             ic.setComposingText(shown, 1)
             ic.finishComposingText()
             ic.endBatchEdit()
             dictPartial = ""
+            if (shown.isNotEmpty()) dictDot = shown.endsWith(".")
         } else {
             ic.setComposingText(shown, 1)
             dictPartial = shown

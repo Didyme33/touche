@@ -54,7 +54,8 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
   copies, your own GIFs and stickers (imported with *Share → Add to Touche*), and Klipy GIFs
   through the separate **Touche GIF** app.
 - **Dictation**: Kroko writes live in French, English, German and Spanish; at each pause,
-  Parakeet v3 rereads the sentence (punctuation, capitals). 11 languages in all.
+  Parakeet v3 rereads the sentence (punctuation, capitals). 11 languages in all. In French, you can
+  also say the punctuation: *virgule*, *point*, *point d'interrogation*, *point à la ligne*…
 - **Translation while typing**: type in your language in a strip above the keys, the field
   receives the translation: by Gemma when you press ↵ if it is installed, otherwise live by Bergamot,
   which also takes over when Gemma fails and keeps Czech and anything into Ukrainian, where it does
@@ -359,6 +360,10 @@ les note à votre place, le temps de trouver ce qui cloche.
   chaque pause, Parakeet v3 relit toute la phrase (ponctuation, majuscules) et la remplace. Si sa
   relecture a nettement moins de mots que le direct, le direct est gardé. Les 7 autres langues
   s'écrivent à chaque pause. Silero repère les pauses ; « ⌫ Mot » efface le dernier mot.
+- **Ponctuation dictée**, en français : « virgule », « point », « point d'interrogation »,
+  « point d'exclamation », « point-virgule », « points de suspension », « point à la ligne »,
+  « ouvrez / fermez la parenthèse » et « les guillemets » deviennent des signes. Le mot reste écrit
+  quand la phrase en parle (« il manque une virgule », « faire le point ») : `moteurs/Spoken.kt`.
   La relecture tourne sur son propre fil : le direct de la phrase suivante continue pendant ce
   temps. Chaque phrase repart d'un flux Kroko neuf (avec `reset`, Kroko réécrivait la fin de la
   phrase précédente : « un plan un plan »), et Kroko finit ses derniers mots dès la pause.
