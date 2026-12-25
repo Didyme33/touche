@@ -80,7 +80,7 @@
     <string name="ui_dictee_toujours_prete">Dictée toujours prête</string>
     <string name="ui_diagnostic_moteurs_en_direct_pendant">Diagnostic : moteurs en direct pendant la dictée (Kroko, Silero, Parakeet)</string>
     <string name="ui_traduire_avec_gemma">Traduire avec Gemma</string>
-    <string name="ui_traduit_tout_le_message_un">↵ traduit tout le message, un second ↵ le valide : plus naturel, environ 2 s. Sans : Bergamot traduit en direct pendant la frappe.</string>
+    <string name="ui_traduit_tout_le_message_un">↵ traduit tout le message, un second ↵ le valide : plus naturel, environ 2 s. Sans, et toujours en tchèque et vers l\'ukrainien où il est meilleur : Bergamot traduit en direct pendant la frappe.</string>
     <string name="ui_le_direct_reste_charge_environ">Le direct reste chargé (environ 120 Mo de mémoire) : il écrit dès le premier mot, sans 2 à 5 s de chargement.</string>
     <string name="ui_ouvrir_reserve">Ouvrir Réserve</string>
     <string name="ui_reformulation_et_questions">Reformulation et questions</string>

@@ -23,4 +23,9 @@ class RewriterTest {
         assertEquals("Il a dit « oui » hier.", Rewriter.clean("Il a dit « oui » hier."))
         assertEquals("Bonjour", Rewriter.clean("« Bonjour »"))
     }
+
+    @Test fun bergamotKeepsWhatItDoesBetter() {
+        for ((a, b) in listOf("fr" to "cs", "cs" to "fr", "fr" to "uk")) org.junit.Assert.assertFalse("$a → $b", Rewriter.suits(a, b))
+        for ((a, b) in listOf("uk" to "fr", "fr" to "en", "es" to "fr")) org.junit.Assert.assertTrue("$a → $b", Rewriter.suits(a, b))
+    }
 }

@@ -1090,6 +1090,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var validateWhenTranslated = false
     private var cardText: String? = null
     private var cardSeq = -1
+    /** Le texte copié, et la demande par laquelle Gemma reprend sa traduction (-1 : aucune). */
+    private var cardSource = ""
+    private var cardGemma = -1
     private var langMode = LangMode.TRANSLATE
     private enum class LangMode { TRANSLATE, DICTATION }
 
@@ -1102,6 +1105,21 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         engines.translate(bandSeq, text, bandSrc, bandTgt)
     }
 
+    /** Gemma traduit-il de [src] vers [tgt] : voulu, installé, et bon dans ces langues ? Sinon c'est Bergamot. */
+    private fun byGemma(src: String, tgt: String) =
+        prefs.translateGemma && com.didyme.touche.moteurs.Rewriter.suits(src, tgt) && !rewriteMissing()
+
+    /** Les langues du bandeau ont changé : le moteur aussi, peut-être. */
+    private fun chooseBandEngine() {
+        val gemma = byGemma(bandSrc, bandTgt)
+        if (gemma != bandGemma) {
+            // Ce que l'autre moteur était en train de traduire ne doit plus s'écrire.
+            if (bandGemma) resetGemmaTranslation() else { bandSeq++; validateWhenTranslated = false; engines.rewritePrepare(prefs.rewriteGpu) }
+            bandGemma = gemma
+        }
+        bandMissing = if (bandGemma) emptyList() else translationMissing(bandSrc, bandTgt)
+    }
+
     private fun openBand() {
         val v = view ?: return
         if (bandEditor != null) return
@@ -1109,7 +1127,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val kept = prefs.translateTo[currentInputEditorInfo?.packageName ?: ""] ?: "en"
         bandReversed = kept.startsWith("<"); bandForeign = kept.removePrefix("<")
         bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
-        bandGemma = prefs.translateGemma && !rewriteMissing()
+        bandGemma = byGemma(bandSrc, bandTgt)
         trRunning = false; trFor = ""
         bandMissing = if (bandGemma) emptyList() else translationMissing(bandSrc, bandTgt)
         // Gemma se charge pendant que l'on écrit.
@@ -1129,8 +1147,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun closeBand(commit: Boolean) {
         val e = bandEditor ?: return
         main.removeCallbacks(bandTranslate)
-        if (trRunning) { engines.rewriteStop(); trRunning = false }
-        trFor = ""
+        if (trRunning || cardGemma >= 0) { engines.rewriteStop(); trRunning = false; cardGemma = -1 }
+        trFor = ""; trNote = null; trFallback = -1
         val app = currentInputConnection
         if (commit && bandShown.isNotEmpty()) app?.finishComposingText() else app?.setComposingText("", 1)
         bandEditor = null
@@ -1179,7 +1197,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     /** ↵ : Gemma traduit tout le bandeau ; la traduction s'écrit dans le champ au fil de l'eau. */
     private fun translateWithGemma(content: String) {
-        if (content.length > com.didyme.touche.moteurs.Rewriter.MAX_CHARS) { trNote = L("trop long pour Gemma", "too long for Gemma"); renderBand(); return }
+        if (content.length > com.didyme.touche.moteurs.Rewriter.MAX_CHARS) { bergamotTakesOver(content, L("trop long pour Gemma", "too long for Gemma")); return }
+        // La carte du texte copié attendra : votre message passe devant.
+        if (cardGemma >= 0) { engines.rewriteStop(); cardGemma = -1 }
         trSeq++
         trRunning = true
         trFor = content
@@ -1190,6 +1210,19 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private var trNote: String? = null
+    /** La traduction affichée est de Bergamot, faute de Gemma. */
+    private var trFallback = -1
+
+    /** Gemma ne peut pas traduire [content] ([why]) : Bergamot le fait, s'il a cette langue. */
+    private fun bergamotTakesOver(content: String, why: String) {
+        if (translationMissing(bandSrc, bandTgt).isNotEmpty()) { trRunning = false; validateWhenTranslated = false; trFor = content; trNote = why; renderBand(); return }
+        trRunning = true
+        trFor = content
+        trNote = "$why · Bergamot"
+        trFallback = ++bandSeq + 300_000
+        renderBand()
+        engines.translate(trFallback, content, bandSrc, bandTgt)
+    }
 
     private fun onGemmaTranslation(text: String, done: Boolean) {
         if (bandEditor == null) return
@@ -1205,7 +1238,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     /** Sens changé : la traduction affichée ne vaut plus, le champ est vidé jusqu'au prochain ↵. */
     private fun resetGemmaTranslation() {
         if (trRunning) { engines.rewriteStop(); trRunning = false; trSeq++ }
-        trFor = ""
+        trFor = ""; trNote = null; trFallback = -1
         bandShown = ""
         currentInputConnection?.setComposingText("", 1)
         renderBand()
@@ -1254,7 +1287,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val note = when {
             bandMissing.isNotEmpty() -> bandInstallNote()
             bandGemma -> when {
-                trNote != null -> trNote
+                trNote != null && trFor == e.content -> if (!trRunning && bandShown.isNotEmpty()) L("↵ valide · ", "↵ confirms · ") + trNote else trNote
                 trRunning -> if (validateWhenTranslated) L("Gemma traduit… puis valide", "Gemma is translating… then confirms") else L("Gemma traduit…", "Gemma is translating…")
                 bandShown.isNotEmpty() && trFor == e.content -> L("↵ valide · Gemma", "↵ confirms · Gemma")
                 bandShown.isNotEmpty() -> L("texte modifié : ↵ retraduit", "text changed: ↵ translates again")
@@ -1279,16 +1312,30 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val c = Media.clips.recent(System.currentTimeMillis(), 5 * 60_000L) ?: return
         val text = c.text.trim()
         if (text.isEmpty() || text.length > 1000 || looksFrench(text) || translationMissing(bandTgt, bandSrc).isNotEmpty()) return
+        cardGemma = -1
+        cardSource = text
         cardSeq = ++bandSeq + 100_000
         engines.translate(cardSeq, text, bandTgt, bandSrc)
     }
 
-    /** Plus de la moitié des mots connus du dictionnaire français : rien à traduire. */
+    /** Bergamot n'a pas pu non plus. */
+    private fun fallbackFailed() {
+        trFallback = -1; trRunning = false; validateWhenTranslated = false
+        trNote = L("la traduction a échoué", "translation failed")
+        renderBand()
+    }
+
+    /** Bergamot a traduit le texte copié ; Gemma le reprend, si rien d'autre ne l'occupe. */
+    private fun refineCard() {
+        if (trRunning || bandEditor == null || cardText == null || !byGemma(bandTgt, bandSrc)) return
+        cardGemma = ++trSeq
+        engines.translate(cardGemma, cardSource, langNameFr(bandTgt).lowercase(), langNameFr(bandSrc).lowercase(), prefs.rewriteGpu)
+    }
+
+    /** Rien à traduire : le texte est déjà en français. */
     private fun looksFrench(text: String): Boolean {
-        val dict = Engine.suggest?.dictionary("fr") ?: return false
-        val words = text.split(Regex("[^\\p{L}']+")).filter { it.length > 1 }
-        if (words.isEmpty()) return true
-        return words.count { dict.find(it.lowercase()) >= 0 || dict.find(it) >= 0 } * 2 > words.size
+        val s = Engine.suggest ?: return false
+        return com.didyme.touche.predict.looksFrench(text, s.dictionary("fr") ?: return false, s.dictionary("en"))
     }
 
     override fun bandLanguages() { if (consigne) return; langMode = LangMode.TRANSLATE; openPanel(Panel.LANGS) }
@@ -1298,9 +1345,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         if (consigne || bandEditor == null) return
         bandReversed = !bandReversed
         keepBandLanguages()
-        bandMissing = if (bandGemma) emptyList() else translationMissing(bandSrc, bandTgt)
+        chooseBandEngine()
         if (bandMissing.isNotEmpty() && requestModels(bandMissing, "Pour traduire ${pairName()} en écrivant")) resumeBand = true
-        cardText = null
+        cardText = null; cardSeq = -1; cardGemma = -1
         offerCopiedText()
         renderBand()
         bandTranslate.run()
@@ -1442,7 +1489,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             val items = LANGS.filter { it != "fr" }.map { c ->
                 val pair = if (bandReversed) c to "fr" else "fr" to c
                 val miss = com.didyme.touche.moteurs.Catalog.translation(catalog(), pair.first, pair.second).filterNot { it in inst }
-                LangItem(c, langName(c), if (miss.isEmpty()) L("prêt", "ready") else mo(sizeOf(miss)), c == bandForeign)
+                LangItem(c, langName(c), if (miss.isEmpty() || byGemma(pair.first, pair.second)) L("prêt", "ready") else mo(sizeOf(miss)), c == bandForeign)
             }
             if (bandReversed) LangPanel(this, theme, this, L("Écrire en", "Write in"), L("traduit en français", "translated into French"), items, L("Retenu pour cette app", "Remembered for this app")) { c -> pickTranslation(c) }
             else LangPanel(this, theme, this, L("Traduire en", "Translate into"), L("depuis le français", "from French"), items, L("Retenu pour cette app", "Remembered for this app")) { c -> pickTranslation(c) }
@@ -1459,9 +1506,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun pickTranslation(c: String) {
         bandForeign = c
         keepBandLanguages()
-        bandMissing = translationMissing(bandSrc, bandTgt)
+        chooseBandEngine()
         if (bandMissing.isNotEmpty() && requestModels(bandMissing, "Pour traduire ${pairName()} en écrivant")) resumeBand = true
-        cardText = null
+        cardText = null; cardSeq = -1; cardGemma = -1
         panelBack()
         offerCopiedText()
         renderBand()
@@ -1995,6 +2042,24 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // Du français part dans la langue retenue pour l'app ; une autre langue revient en français.
         val foreign = (prefs.translateTo[currentInputEditorInfo?.packageName ?: ""] ?: "en").removePrefix("<")
         val (src, tgt) = if (looksFrench(p.text)) "fr" to foreign else foreign to "fr"
+        scanGemma = -1; scanning = p; scanLangs = src to tgt
+        if (byGemma(src, tgt) && p.text.length <= com.didyme.touche.moteurs.Rewriter.MAX_CHARS) {
+            scanGemma = ++trSeq
+            flash(L("Gemma traduit le texte…", "Gemma is translating the text…"))
+            engines.translate(scanGemma, p.text, langNameFr(src).lowercase(), langNameFr(tgt).lowercase(), prefs.rewriteGpu)
+        } else scanFallback()
+    }
+
+    /** Le texte scanné qui attend sa traduction, ses langues, et la demande faite à Gemma (-1 : aucune). */
+    private var scanning: com.didyme.touche.scan.Scanned.Pending? = null
+    private var scanLangs = "" to ""
+    private var scanGemma = -1
+
+    /** Sans Gemma, ou s'il a échoué : Bergamot traduit le texte scanné. */
+    private fun scanFallback() {
+        val p = scanning ?: return
+        val (src, tgt) = scanLangs
+        scanning = null; scanGemma = -1
         val missing = translationMissing(src, tgt)
         if (missing.isNotEmpty()) {
             // Le modèle manque : Réserve le propose, puis on revient écrire la traduction.
@@ -2004,6 +2069,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         }
         scanSeq = ++bandSeq + 200_000
         engines.translate(scanSeq, p.text, src, tgt)
+    }
+
+    /** La traduction de Gemma prend quelques secondes : si on a quitté l'app entre-temps, elle attend qu'on y revienne. */
+    private fun putScanned(p: com.didyme.touche.scan.Scanned.Pending, text: String) {
+        if (currentInputConnection != null && (p.app == null || p.app == currentInputEditorInfo?.packageName)) insertScanned(text)
+        else com.didyme.touche.scan.Scanned.put(text, false, p.app)
     }
 
     /** Écrit [text] au curseur (à la place de la sélection) ; « Annuler » le retire ensuite. */
@@ -2248,13 +2319,15 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private val engineListener = object : com.didyme.touche.moteurs.Engines.Listener {
         override fun onTranslated(seq: Int, text: String) {
-            if (seq == cardSeq) { cardText = text.takeIf { it.isNotBlank() }; renderBand(); return }
+            if (seq == cardSeq) { cardText = text.takeIf { it.isNotBlank() }; renderBand(); refineCard(); return }
+            if (seq == trFallback) { trFallback = -1; onGemmaTranslation(text, true); return }
             if (seq == scanSeq) { scanSeq = -1; if (text.isNotBlank()) insertScanned(text); return }
             onBandTranslation(seq, text)
         }
         override fun onMissing(ids: List<String>) {
             rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it, ids); return } }
             askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it, ids); return } }
+            if (scanning != null) { scanFallback(); return }
             if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) L("Gemma manque : installez-le dans Réserve", "Gemma is missing: install it in Réserve") else L("Gemma manque : ✦ Reformuler le télécharge", "Gemma is missing: ✦ Rewrite downloads it"); renderBand(); return }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
@@ -2264,9 +2337,13 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             // Moteurs arrêtés pendant que Gemma écrivait : la réponse ne viendra plus.
             if (seq == 0) {
                 rwReady = false
+                cardGemma = -1
+                scanFallback()
+                if (trFallback >= 0) fallbackFailed()
                 if (trRunning || (panel == Panel.ASK && askTurns.isNotEmpty() && askTurns.last().second == null) || (panel == Panel.REWRITE && rwKey != null && rwResult == null)) onRewriteError(0, error)
                 else if (panel == Panel.ASK) askLost = true
             }
+            if (seq == trFallback && seq > 0) fallbackFailed()
             android.util.Log.w("Touche", "moteurs : $error")
         }
         override fun onReady(live: Boolean) {
@@ -2289,6 +2366,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             if (rwKey != null && rwResult == null) rwPanel?.showWaiting(L("Gemma écrit…", "Gemma is writing…"))
         }
         override fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {
+            if (seq == cardGemma) { if (done) { cardGemma = -1; if (text.isNotBlank() && bandEditor != null) { cardText = text; renderBand() } }; return }
+            if (seq == scanGemma) { if (done) { if (text.isBlank()) scanFallback() else { val p = scanning; scanGemma = -1; scanning = null; if (p != null) putScanned(p, text) } }; return }
             if (seq == trSeq && trRunning) { onGemmaTranslation(text, done); return }
             if (seq == askSeq) { onAnswer(text, done, ms); return }
             if (seq != rwSeq) return
@@ -2299,10 +2378,12 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             p.showResult(fitted, done, unitLabel() + if (done) " · ${"%.1f".format(com.didyme.touche.Lang.locale, ms / 1000f)} s" else L(" · sur le téléphone", " · on the phone"))
         }
         override fun onRewriteError(seq: Int, error: String) {
-            if (trRunning && (seq == trSeq || seq == 0)) {
-                trRunning = false; validateWhenTranslated = false
-                trNote = "Gemma : ${error.take(60)}"
-                renderBand(); return
+            // Bergamot garde la carte du texte copié ; il traduit le texte scanné.
+            if (seq == cardGemma) { cardGemma = -1; return }
+            if (seq == scanGemma) { android.util.Log.w("Touche", "texte scanné : Gemma a échoué ($error)"); scanFallback(); return }
+            if (trRunning && trFallback < 0 && (seq == trSeq || seq == 0)) {
+                android.util.Log.w("Touche", "traduction : Gemma a échoué ($error)")
+                bergamotTakesOver(trFor, L("Gemma a échoué", "Gemma failed")); return
             }
             // seq 0 : l'erreur ne répond à aucune demande précise (préparation, moteurs arrêtés).
             if (if (seq == 0) panel == Panel.ASK else seq == askSeq) { onAskError(error); return }

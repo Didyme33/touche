@@ -82,7 +82,7 @@
     <string name="ui_dictee_toujours_prete">Dictation always ready</string>
     <string name="ui_diagnostic_moteurs_en_direct_pendant">Diagnostics: live engines during dictation (Kroko, Silero, Parakeet)</string>
     <string name="ui_traduire_avec_gemma">Translate with Gemma</string>
-    <string name="ui_traduit_tout_le_message_un">↵ translates the whole message, a second ↵ confirms it: more natural, about 2 s. Without it: Bergamot translates live as you type.</string>
+    <string name="ui_traduit_tout_le_message_un">↵ translates the whole message, a second ↵ confirms it: more natural, about 2 s. Without it, and always for Czech and into Ukrainian where it does better: Bergamot translates live as you type.</string>
     <string name="ui_le_direct_reste_charge_environ">The live engine stays loaded (about 120 MB of memory): it writes from the first word, without 2 to 5 s of loading.</string>
     <string name="ui_ouvrir_reserve">Open Réserve</string>
     <string name="ui_reformulation_et_questions">Rewriting and questions</string>

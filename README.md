@@ -56,10 +56,12 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
 - **Dictation**: Kroko writes live in French, English, German and Spanish; at each pause,
   Parakeet v3 rereads the sentence (punctuation, capitals). 11 languages in all.
 - **Translation while typing**: type in your language in a strip above the keys, the field
-  receives the translation (Bergamot). A copied text in a foreign language can be translated too.
+  receives the translation: by Gemma when you press ↵ if it is installed, otherwise live by Bergamot,
+  which also takes over when Gemma fails and keeps Czech and anything into Ukrainian, where it does
+  better. A copied text in a foreign language is translated too.
 - **Gemma 4 E2B**: *Rewrite* the selection or the whole field (Fix, More professional, Shorter,
   Warm, Summarize, or your own instruction), and *Ask* a question; all on the phone. On a phone with
-  a Tensor G6, a Gemma made for its AI chip (3.5 GB) answers almost twice as fast.
+  a Tensor G6, a Gemma made for this chip (3.5 GB) answers almost twice as fast.
 - **Scanner**: reads the text of a photo or a gallery image (PaddleOCR, the engine of
   [Glyphe](https://github.com/Didyme33/glyphe)); tap the words to keep, then insert, translate
   and insert, or copy them.
@@ -280,7 +282,7 @@ les note à votre place, le temps de trouver ce qui cloche.
   ceux d'entre deux mots, **deux doigts** zooment. « Tout » et « Aucun » ; jusqu'à 12 mots, tout est
   pris d'office.
 - **Insérer** écrit le texte au curseur du champ, au retour dans l'app ; **« ↶ Annuler »** le
-  retire. **Traduire et insérer** passe par Bergamot : un texte français part dans la langue retenue
+  retire. **Traduire et insérer** passe par Gemma, ou par Bergamot sans lui : un texte français part dans la langue retenue
   pour l'app, une autre langue revient en français (le modèle manquant se demande à Réserve).
   **Copier** le met dans le presse-papiers.
 - Code : `scan/` (Paddle, ScanActivity, ScanView ; Geometry, TextLayout, Blocks, DbPostprocess, Ctc
@@ -332,7 +334,7 @@ les note à votre place, le temps de trouver ce qui cloche.
 - **CPU par défaut**, GPU au choix (Réglages) : sur le Pixel, aussi rapides pour un message (1,8 s
   contre 1,9 s pour une phrase, mesuré avec l'Essai de prêt) ; la première préparation du GPU
   prend ≈ 30 s et le pilote Mali y a planté une fois (un témoin le détecte et le dit).
-- **Puce d'IA du Tensor G6** (v0.14, `Gemma.kt`) : si le Gemma fait pour elle est là (3,45 Go, téléchargé
+- **Tensor G6** (v0.14, `Gemma.kt`) : si le Gemma fait pour elle est là (3,45 Go, téléchargé
   ou prêté par Réserve), il traduit, réécrit et répond, presque deux fois plus vite que le Gemma
   ordinaire sur le CPU (mesuré dans Glyphe : 16,1 s contre 28,6 s pour cinq textes). « Autre version »
   reste au Gemma ordinaire s'il est installé : la puce n'accepte pas de tirage au sort, et redonnait
@@ -386,6 +388,14 @@ les note à votre place, le temps de trouver ce qui cloche.
   traduction Bergamot au fil de la frappe, ↵ ou ✕ la valide. Les 11 langues de Verbatim, choisies
   et retenues par app. Un texte copié dans une autre langue est traduit en français dans le
   bandeau, pour soi seul.
+- **Gemma d'abord** (v0.15, réglage « Traduire avec Gemma ») : ↵ lui donne tout le message ; il reprend
+  aussi la carte du texte copié et le texte scanné. Trop long pour lui ou en échec, le message passe à
+  Bergamot, et le bandeau le dit. Bergamot garde le tchèque et ce qui part vers l'ukrainien
+  (`Rewriter.suits`) : Gemma y perd de 11 à 13 points de chrF en tchèque, de 1 à 6 vers l'ukrainien (12 phrases FLEURS
+  par sens, sur PC).
+- **Texte déjà en français ?** (`predict/LooksFrench.kt`, pour le texte copié et le texte scanné) : ses mots
+  doivent être connus, courants, et plus courants en français qu'en anglais. Sur 285 phrases FLEURS par
+  langue : aucune erreur dans neuf langues ; avant la v0.15, 229 phrases anglaises passaient pour du français.
 - **⇄ (v0.5.1)** inverse le sens : on écrit dans l'autre langue, le champ reçoit du français. Le
   texte déjà tapé est retraduit ; le sens est retenu par app, avec la langue. Le modèle du sens
   inverse se demande à Réserve s'il manque.

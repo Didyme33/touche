@@ -230,6 +230,13 @@ class Rewriter(private val ctx: Context) {
         const val MAX_CHARS = 2400
         const val THREADS = 4
 
+        /**
+         * Gemma vaut Bergamot dans ce sens. Pas en tchèque, en slovaque ni vers l'ukrainien : mesuré le 25/12/2026 sur
+         * PC (12 phrases FLEURS par sens, chrF), il y perd 6 à 22 points et fait des contresens.
+         */
+        fun suits(src: String, tgt: String) = src !in WEAK && tgt !in WEAK && tgt != "uk"
+        private val WEAK = setOf("cs", "sk")
+
         private val SYSTEM = """
             Tu aides à écrire des messages. On te donne une consigne et un texte.
             Réponds uniquement par le texte réécrit selon la consigne : pas de guillemets, pas de titre, pas de commentaire, pas d'explication.
