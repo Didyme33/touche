@@ -58,7 +58,8 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
 - **Translation while typing**: type in your language in a strip above the keys, the field
   receives the translation (Bergamot). A copied text in a foreign language can be translated too.
 - **Gemma 4 E2B**: *Rewrite* the selection or the whole field (Fix, More professional, Shorter,
-  Warm, Summarize, or your own instruction), and *Ask* a question; all on the phone.
+  Warm, Summarize, or your own instruction), and *Ask* a question; all on the phone. On a phone with
+  a Tensor G6, a Gemma made for its AI chip (3.5 GB) answers almost twice as fast.
 - **Scanner**: reads the text of a photo or a gallery image (PaddleOCR, the engine of
   [Glyphe](https://github.com/Didyme33/glyphe)); tap the words to keep, then insert, translate
   and insert, or copy them.
@@ -331,6 +332,12 @@ les note à votre place, le temps de trouver ce qui cloche.
 - **CPU par défaut**, GPU au choix (Réglages) : sur le Pixel, aussi rapides pour un message (1,8 s
   contre 1,9 s pour une phrase, mesuré avec l'Essai de prêt) ; la première préparation du GPU
   prend ≈ 30 s et le pilote Mali y a planté une fois (un témoin le détecte et le dit).
+- **Puce d'IA du Tensor G6** (v0.14, `Gemma.kt`) : si le Gemma fait pour elle est là (3,45 Go, téléchargé
+  ou prêté par Réserve), il traduit, réécrit et répond, presque deux fois plus vite que le Gemma
+  ordinaire sur le CPU (mesuré dans Glyphe : 16,1 s contre 28,6 s pour cinq textes). « Autre version »
+  reste au Gemma ordinaire s'il est installé : la puce n'accepte pas de tirage au sort, et redonnait
+  presque la même phrase. Si elle refuse le modèle, l'ordinaire prend la suite ; après deux arrêts
+  brutaux, elle est mise de côté une journée (`ChipGuard`).
 - Gemma tourne dans `:moteurs`, sur **son propre fil** (`Rewriter`, LiteRT-LM) : son chargement
   ne bloque ni la dictée ni la traduction. Il se charge à l'ouverture du panneau et part 5 min
   après le dernier usage. Le modèle (2,59 Go) est dans Réserve ; LiteRT-LM écrit sa préparation

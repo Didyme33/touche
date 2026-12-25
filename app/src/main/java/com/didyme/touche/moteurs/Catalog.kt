@@ -1,6 +1,7 @@
 package com.didyme.touche.moteurs
 
 import android.content.Context
+import android.os.Build
 import org.json.JSONArray
 
 /**
@@ -11,6 +12,8 @@ class ModelSpec(
     val id: String, val name: String, val kind: String, val engine: String, val languages: List<String>, val sizeBytes: Long,
     /** Les fichiers : rôle, chemin, adresse épinglée, taille et empreinte (téléchargement de la version autonome). */
     val entries: List<ModelFile>,
+    /** Fait pour une seule puce (« Tensor G6 ») ; null : pour tous les téléphones. */
+    val soc: String? = null,
 ) {
     val files: Map<String, String> = entries.associate { it.role to it.path }
 
@@ -23,8 +26,11 @@ object Catalog {
     @Volatile private var all: Map<String, ModelSpec>? = null
 
     fun get(ctx: Context): Map<String, ModelSpec> = all ?: synchronized(this) {
-        all ?: parse(ctx.assets.open("catalog.json").bufferedReader().use { it.readText() }).also { all = it }
+        all ?: forDevice(parse(ctx.assets.open("catalog.json").bufferedReader().use { it.readText() }), if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else "").also { all = it }
     }
+
+    /** Sans les modèles faits pour une autre puce que [soc]. */
+    fun forDevice(all: Map<String, ModelSpec>, soc: String) = all.filterValues { it.soc == null || it.soc == soc }
 
     fun parse(json: String): Map<String, ModelSpec> {
         val arr = JSONArray(json)
@@ -38,6 +44,7 @@ object Catalog {
                 (0 until files.length()).map { files.getJSONObject(it).let { f ->
                     ModelFile(f.getString("role"), f.getString("path"), f.getString("url"), f.getLong("size"), f.getString("sha256"))
                 } },
+                o.optString("soc").ifEmpty { null },
             )
             m.id to m
         }

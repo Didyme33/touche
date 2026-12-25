@@ -1521,7 +1521,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         return RwSource(raw.text.trim(), raw.start + lead, raw.end - trail, raw.whole)
     }
 
-    private fun rewriteMissing() = com.didyme.touche.moteurs.Rewriter.MODEL !in installed()
+    private fun rewriteMissing() = !com.didyme.touche.moteurs.Gemma.installed(this)
 
     private fun rewritePanel(): View {
         val theme = KeyboardTheme.resolve(this, prefs.theme)
@@ -1544,19 +1544,20 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         return p
     }
 
-    private fun showRewriteMissing(p: RewritePanel) {
-        val ids = listOf(com.didyme.touche.moteurs.Rewriter.MODEL)
+    private fun showRewriteMissing(p: RewritePanel, ids: List<String> = listOf(com.didyme.touche.moteurs.Gemma.toInstall(this))) {
         val alive = { rwPanel === p && panel == Panel.REWRITE }
-        val show = { showRewriteMissing(p) }
+        val show = { showRewriteMissing(p, ids) }
         val ready = { openGemma() }
-        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
+        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(ids), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
             if (onNeed(ids, "Pour reformuler vos messages", alive, show, ready)) resumeRewrite = true
         }
     }
 
     private fun gemmaNeedTitle() = if (viaReserve()) L("Gemma 4 E2B s'installe dans Réserve", "Gemma 4 E2B installs in Réserve") else L("Gemma 4 E2B se télécharge une fois", "Gemma 4 E2B downloads once")
-    private fun gemmaNeedBody() =
-        if (viaReserve()) L("Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
+    private fun gemmaNeedBody(ids: List<String>) =
+        if (com.didyme.touche.moteurs.Gemma.CHIP in ids) L("Fait pour le Tensor G6 de ce téléphone : il répond presque deux fois plus vite que le Gemma ordinaire.",
+            "Made for this phone's Tensor G6: it answers almost twice as fast as the usual Gemma.")
+        else if (viaReserve()) L("Le modèle des résumés de Verbatim : déjà là si vous vous en servez. Touche garde en plus sa propre préparation du modèle (environ 790 Mo).",
             "The model behind Verbatim's summaries: already there if you use it. Touche also keeps its own preparation of the model (about 790 MB).")
         else L("Depuis Hugging Face, vérifié, puis gardé sur le téléphone. Touche y ajoute sa propre préparation du modèle (environ 790 Mo).",
             "From Hugging Face, checked, then kept on the phone. Touche adds its own preparation of the model (about 790 MB).")
@@ -1598,7 +1599,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         return t
     }
 
-    private fun unitLabel() = "GEMMA 4 E2B · ${if (prefs.rewriteGpu) "GPU" else "CPU"}"
+    private fun unitLabel(): String = "GEMMA 4 E2B · " + when (val u = engines.gemmaUnit) {
+        com.didyme.touche.moteurs.Rewriter.CHIP_UNIT -> "TENSOR G6"
+        else -> u ?: if (prefs.rewriteGpu) "GPU" else "CPU"
+    }
 
     /** Remplace le texte d'origine par la proposition, ou l'ajoute après lui ([insert]). */
     private fun applyRewrite(insert: Boolean) {
@@ -1816,12 +1820,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         askTurns.clear(); askLost = false; askSentWith = AskWith.NONE
     }
 
-    private fun showAskMissing(p: AskPanel) {
-        val ids = listOf(com.didyme.touche.moteurs.Rewriter.MODEL)
+    private fun showAskMissing(p: AskPanel, ids: List<String> = listOf(com.didyme.touche.moteurs.Gemma.toInstall(this))) {
         val alive = { askPanel === p && panel == Panel.ASK }
-        val show = { showAskMissing(p) }
+        val show = { showAskMissing(p, ids) }
         val ready = { openAsk() }
-        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
+        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(ids), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
             if (onNeed(ids, "Pour poser vos questions à Gemma", alive, show, ready)) resumeAsk = true
         }
     }
@@ -2250,14 +2253,20 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             onBandTranslation(seq, text)
         }
         override fun onMissing(ids: List<String>) {
-            rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it); return } }
-            askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it); return } }
+            rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it, ids); return } }
+            askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it, ids); return } }
             if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) L("Gemma manque : installez-le dans Réserve", "Gemma is missing: install it in Réserve") else L("Gemma manque : ✦ Reformuler le télécharge", "Gemma is missing: ✦ Rewrite downloads it"); renderBand(); return }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }
         override fun onError(seq: Int, error: String) {
             if (dictPanel != null) { recording = false; dictPanel?.showMic(false, error.take(80)) }
+            // Moteurs arrêtés pendant que Gemma écrivait : la réponse ne viendra plus.
+            if (seq == 0) {
+                rwReady = false
+                if (trRunning || (panel == Panel.ASK && askTurns.isNotEmpty() && askTurns.last().second == null) || (panel == Panel.REWRITE && rwKey != null && rwResult == null)) onRewriteError(0, error)
+                else if (panel == Panel.ASK) askLost = true
+            }
             android.util.Log.w("Touche", "moteurs : $error")
         }
         override fun onReady(live: Boolean) {
@@ -2295,7 +2304,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 trNote = "Gemma : ${error.take(60)}"
                 renderBand(); return
             }
-            if (seq == askSeq || (seq == 0 && panel == Panel.ASK)) { onAskError(error); return }
+            // seq 0 : l'erreur ne répond à aucune demande précise (préparation, moteurs arrêtés).
+            if (if (seq == 0) panel == Panel.ASK else seq == askSeq) { onAskError(error); return }
             if (seq != 0 && seq != rwSeq) return
             rwPanel?.showError(L("Gemma n'a pas pu répondre : ", "Gemma could not answer: ") + error.take(160))
         }

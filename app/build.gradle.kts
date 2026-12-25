@@ -31,8 +31,8 @@ android {
         applicationId = "com.didyme.touche"
         minSdk = 29
         targetSdk = 35
-        versionCode = 63
-        versionName = "0.13.1"
+        versionCode = 64
+        versionName = "0.14.0"
         // `-Ppixel` : arm64 seul, pour l'APK envoyé au téléphone ; sinon aussi x86_64 (émulateur).
         ndk { abiFilters += if (project.hasProperty("pixel")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
@@ -110,6 +110,8 @@ configurations.configureEach {
 dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
+    // La puce d'IA du Tensor G6 : même version de LiteRT que celle de LiteRT-LM 0.20.1.
+    implementation("com.google.ai.edge.litert:litert-npu-runtime-google-tensor:2.4.1")
     // Scanner : PaddleOCR de Glyphe (LiteRT), viseur CameraX.
     implementation("com.google.ai.edge.litert:litert:2.4.1")
     implementation("androidx.camera:camera-camera2:1.4.2")
@@ -117,4 +119,6 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
     // Le moteur (`keyboard/`) est du Kotlin pur : il se teste sur la JVM, sans émulateur.
     testImplementation(libs.junit)
+    // org.json d'Android n'est qu'un bouchon sur la JVM : les tests lisent le catalogue avec le vrai.
+    testImplementation("org.json:json:20240303")
 }

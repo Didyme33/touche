@@ -400,12 +400,12 @@ class SettingsActivity : Activity() {
             val cat = com.didyme.touche.moteurs.Catalog.get(this)
             val dict = com.didyme.touche.moteurs.Catalog.dictation(cat, prefs.dictationLang).all(inst::contains)
             val langs = LANGS_TO.keys.count { c -> com.didyme.touche.moteurs.Catalog.translation(cat, "fr", c).let { it.isNotEmpty() && it.all(inst::contains) } }
-            val gemma = com.didyme.touche.moteurs.Rewriter.MODEL in inst
-            val unit = if (prefs.rewriteGpu) "GPU" else "CPU"
+            val gemma = com.didyme.touche.moteurs.Gemma.choose(inst, com.didyme.touche.moteurs.Gemma.chipOk(this), false)
+            val unit = if (gemma == com.didyme.touche.moteurs.Gemma.CHIP) "Tensor G6" else if (prefs.rewriteGpu) "GPU" else "CPU"
             runOnUiThread {
                 set(Section.DICT, (if (dict) L("Dictée prête", "Dictation ready") else L("Dictée à installer", "Dictation to install")) +
                     " · " + L("traduction : $langs langue${if (langs > 1) "s" else ""}", "translation: $langs language${if (langs == 1) "" else "s"}"))
-                set(Section.GEMMA, (if (gemma) L("Prêt", "Ready") else L("À installer", "To install")) + " · $unit")
+                set(Section.GEMMA, (if (gemma != null) L("Prêt", "Ready") else L("À installer", "To install")) + " · $unit")
             }
         }.start()
     }
@@ -591,10 +591,12 @@ class SettingsActivity : Activity() {
     private fun updateRewrite() {
         val view = findViewById<TextView>(R.id.rewriteStatus)
         Thread {
-            val id = com.didyme.touche.moteurs.Rewriter.MODEL
+            val id = com.didyme.touche.moteurs.Gemma.MODEL
+            val chip = com.didyme.touche.moteurs.Catalog.get(this)[com.didyme.touche.moteurs.Gemma.CHIP]
             val size = mo(com.didyme.touche.moteurs.Catalog.get(this)[id]?.sizeBytes ?: 0L)
-            val inst = id in com.didyme.touche.moteurs.Models.installed(this)
-            val cache = java.io.File(noBackupFilesDir, "litertlm-cache").listFiles()?.sumOf { it.length() } ?: 0L
+            val all = com.didyme.touche.moteurs.Models.installed(this)
+            val inst = id in all
+            val cache = java.io.File(noBackupFilesDir, "litertlm-cache").walk().filter { it.isFile }.sumOf { it.length() }
             val recent = prefs.rewriteRecent
             val text = buildString {
                 append("Gemma 4 E2B : ").append(when {
@@ -602,12 +604,35 @@ class SettingsActivity : Activity() {
                     inst -> L("dans Réserve, partagé avec Verbatim ($size)", "in Réserve, shared with Verbatim ($size)")
                     else -> L("à installer dans Réserve ($size), proposé au premier usage", "to install in Réserve ($size), offered on first use")
                 }).append('\n')
+                if (chip != null) append(L("Gemma pour Tensor G6 (${mo(chip.sizeBytes)}) : ", "Gemma for Tensor G6 (${mo(chip.sizeBytes)}): ")).append(when {
+                    chip.id !in all -> if (com.didyme.touche.BuildConfig.AUTONOMOUS) L("à télécharger", "to download") else L("à installer dans Réserve", "to install in Réserve")
+                    !com.didyme.touche.moteurs.Gemma.chipOk(this@SettingsActivity) -> L("mis de côté pour une journée, après deux arrêts brutaux", "set aside for a day, after two crashes")
+                    else -> L("en service ; « Autre version » reste au Gemma ordinaire, s'il est installé", "in use; “Another version” stays with the usual Gemma, if installed")
+                }).append('\n')
                 append(L("Préparation du modèle chez Touche : ", "Touche's model preparation: ")).append(if (cache == 0L) L("aucune (refaite au prochain usage)", "none (redone on next use)") else mo(cache)).append('\n')
                 append(L("Consignes récentes : ", "Recent instructions: ")).append(if (recent.isEmpty()) L("aucune", "none") else recent.joinToString(", ") { L("« $it »", "“$it”") })
             }
-            runOnUiThread { view.text = text }
+            runOnUiThread { view.text = text; updateChip(chip.takeIf { chip?.id !in all }) }
         }.start()
     }
+
+    /** Version autonome, sur un Tensor G6 : télécharger le Gemma de la puce d'IA ([chip], null s'il est déjà là). */
+    private fun updateChip(chip: com.didyme.touche.moteurs.ModelSpec?) {
+        val b = findViewById<TextView>(R.id.chipDownload)
+        val q = com.didyme.touche.moteurs.Autonomy.downloads(this)
+        b.visibility = if (q == null || chip == null) TextView.GONE else TextView.VISIBLE
+        if (q == null || chip == null) return
+        val d = q.snapshot()[chip.id]
+        b.text = when {
+            d == null -> L("Gemma pour Tensor G6 · presque deux fois plus rapide · télécharger ", "Gemma for Tensor G6 · almost twice as fast · download ") + mo(chip.sizeBytes)
+            d.error != null -> L("Réessayer", "Try again") + " (${d.error.take(60)})"
+            d.waitingNetwork -> L("En attente du réseau · toucher pour arrêter", "Waiting for the network · tap to stop")
+            else -> (100 * d.done / chip.sizeBytes).let { L("Téléchargement · $it % · toucher pour arrêter", "Downloading · $it% · tap to stop") }
+        }
+        b.setOnClickListener { if (d != null && d.error == null) q.cancel(chip.id) else q.enqueue(listOf(chip)) }
+    }
+
+    private val downloadsChanged: () -> Unit = { updateRewrite() }
 
     private fun mo(b: Long) = com.didyme.touche.sizeLabel(b)
 
@@ -670,6 +695,7 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        com.didyme.touche.moteurs.Autonomy.downloads(this)?.addListener(downloadsChanged)
         updateAi()
         updateRewrite()
         updateStatus()
@@ -693,6 +719,7 @@ class SettingsActivity : Activity() {
 
     override fun onPause() {
         report.removeCallbacks(refresh)
+        com.didyme.touche.moteurs.Autonomy.downloads(this)?.removeListener(downloadsChanged)
         super.onPause()
     }
 

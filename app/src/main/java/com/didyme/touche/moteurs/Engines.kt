@@ -33,6 +33,9 @@ class Engines(private val ctx: Context) {
     }
 
     var listener: Listener? = null
+    /** Ce qui calcule pour Gemma (voir [Rewriter.unit]), connu dès qu'il est prêt. */
+    var gemmaUnit: String? = null
+        private set
     private val main = Handler(Looper.getMainLooper())
     private var service: Messenger? = null
     private var bound = false
@@ -45,6 +48,7 @@ class Engines(private val ctx: Context) {
         override fun handleMessage(msg: Message) {
             val l = listener ?: return
             val d = msg.data
+            d.getString("unit")?.let { gemmaUnit = it }
             when (msg.what) {
                 Msg.TRANSLATED -> l.onTranslated(msg.arg1, d.getString("text") ?: "")
                 Msg.MISSING -> l.onMissing(d.getStringArray("ids")?.toList() ?: emptyList())
@@ -69,8 +73,10 @@ class Engines(private val ctx: Context) {
             queue.clear()
         }
         override fun onServiceDisconnected(name: ComponentName?) {
-            // Processus arrêté (mémoire) : on se reliera à la prochaine demande.
+            // Processus arrêté (mémoire, plantage) : on se reliera à la prochaine demande. Rester lié ferait
+            // attendre la relance d'Android, de plus en plus tardive après chaque arrêt.
             service = null
+            if (bound) { runCatching { ctx.unbindService(this) }; bound = false }
             listener?.onError(0, L("Les moteurs ont été arrêtés par Android ; réessayez.", "Android stopped the engines; try again."))
         }
     }

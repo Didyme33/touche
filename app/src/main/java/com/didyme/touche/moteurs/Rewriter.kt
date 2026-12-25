@@ -17,12 +17,21 @@ import java.util.concurrent.CountDownLatch
 
 /**
  * La reformulation : Gemma 4 E2B (LiteRT-LM, comme les résumés de Verbatim), emprunté à Réserve.
- * Sur le CPU par défaut ; le GPU au choix. Appelé depuis un seul fil (celui de Gemma, dans
+ * Sur le CPU par défaut ; le GPU au choix ; ou sur la puce d'IA d'un Tensor G6, si le Gemma fait pour
+ * elle est là (voir [Gemma]). Si elle le refuse, le Gemma ordinaire prend la suite. Appelé depuis un seul fil (celui de Gemma, dans
  * `:moteurs`) ; seul [cancel] vient d'ailleurs.
  */
 class Rewriter(private val ctx: Context) {
     private var engine: Engine? = null
     private var gpu = false
+    /** Gemma est chargé sur la puce d'IA. */
+    private var onChip = false
+    /** Refusée par LiteRT-LM depuis le lancement de `:moteurs` : on ne la redemande pas. */
+    private var chipRefused = false
+    /** Une réponse est déjà sortie de la puce depuis le chargement. */
+    private var chipProven = false
+    private val guard by lazy { Gemma.guard(ctx) }
+    @Volatile private var cancelled = false
     @Volatile private var current: Conversation? = null
 
     /** Préparation de LiteRT-LM, chez Touche (≈ 790 Mo) : hors du cache Android, vidé quand le stockage est plein. */
@@ -35,46 +44,99 @@ class Rewriter(private val ctx: Context) {
      */
     private val gpuMarker get() = File(ctx.noBackupFilesDir, "gemma-gpu-preparing")
 
-    val loaded get() = engine != null
+    /** Ce qui calcule : « CPU », « GPU » ou « puce ». */
+    val unit get() = if (onChip) CHIP_UNIT else if (gpu) "GPU" else "CPU"
+
+    /** Le Gemma à charger, null s'il en manque un ; [another] : pour « Autre version ». */
+    private fun chosen(another: Boolean) = Gemma.choose(Models.installed(ctx), !chipRefused && Gemma.chipOk(ctx), another)
+
+    fun missing() = chosen(false) == null
 
     /** Une préparation du GPU a été interrompue net (voir [gpuMarker]) ; le témoin est effacé. */
     fun gpuInterrupted(): Boolean = gpuMarker.exists().also { if (it) gpuMarker.delete() }
 
-    /** Charge Gemma (rien si c'est déjà fait sur la même unité). */
-    fun prepare(useGpu: Boolean) {
-        if (engine != null && gpu == useGpu) return
+    /** Charge Gemma (rien si c'est déjà fait sur la même unité). Un refus de la puce d'IA : le Gemma ordinaire. */
+    fun prepare(useGpu: Boolean, another: Boolean = false) {
+        val id = chosen(another) ?: error(L("Gemma n'est pas installé", "Gemma is not installed"))
+        try { load(id, useGpu) } catch (e: Exception) {
+            if (id != Gemma.CHIP) throw e
+            refuse(e)
+            load(chosen(false) ?: throw e, useGpu)
+        }
+    }
+
+    private fun load(id: String, useGpu: Boolean) {
+        val chip = id == Gemma.CHIP
+        if (engine != null && onChip == chip && (chip || gpu == useGpu)) return
         close()
-        val m = Catalog.get(ctx).getValue(MODEL)
+        val m = Catalog.get(ctx).getValue(id)
         val dir = Lend.dir(ctx, m, "Reformulation")
-        purgeOtherUnit(useGpu)
+        if (!chip) purgeOtherUnit(useGpu)
         val t0 = System.nanoTime()
-        if (useGpu) gpuMarker.writeText("1")
+        if (chip) guard.starting() else if (useGpu) gpuMarker.writeText("1")
         try {
             engine = Engine(EngineConfig(
                 modelPath = "$dir/${m.path("model")}",
-                backend = if (useGpu) Backend.GPU() else Backend.CPU(threadCount = THREADS),
-                maxNumTokens = CONTEXT,
-                cacheDir = cache.absolutePath,
+                backend = when {
+                    chip -> Backend.NPU(nativeLibraryDir = ctx.applicationInfo.nativeLibraryDir)
+                    useGpu -> Backend.GPU()
+                    else -> Backend.CPU(threadCount = THREADS)
+                },
+                // Le Gemma de la puce d'IA est préparé pour 4 096 jetons, sans autre choix.
+                maxNumTokens = if (chip) 4096 else CONTEXT,
+                cacheDir = (if (chip) File(cache, "puce").apply { mkdirs() } else cache).absolutePath,
             )).apply { initialize() }
-        } finally { gpuMarker.delete() }
+        } finally { if (chip) guard.loaded() else gpuMarker.delete() }
+        onChip = chip; chipProven = false
         gpu = useGpu
-        Log.i("Touche", "reformulation : Gemma ${if (useGpu) "GPU" else "CPU"} prêt en ${(System.nanoTime() - t0) / 1_000_000} ms")
+        Log.i("Touche", "reformulation : Gemma ($unit) prêt en ${(System.nanoTime() - t0) / 1_000_000} ms")
     }
+
+    private fun refuse(e: Throwable) {
+        Log.w("Touche", "reformulation : la puce d'IA refuse Gemma", e)
+        chipRefused = true
+        guard.passed()
+        close()
+    }
+
+    /** [work], surveillé si c'est la première réponse de la puce d'IA depuis son chargement. */
+    private fun guarded(work: () -> String): String {
+        if (!onChip || chipProven) return work()
+        guard.starting()
+        // Rendue, annulée ou refusée : tout sauf un arrêt brutal du processus.
+        return try { work().also { chipProven = true } } finally { guard.passed() }
+    }
+
+    /** La puce d'IA choisit elle-même ses mots : elle n'accepte pas ces réglages. */
+    private fun sampler(temperature: Double, seed: Int) =
+        if (onChip) null else SamplerConfig(topK = 40, topP = 0.9, temperature = temperature, seed = seed)
 
     /** Le cache de l'autre unité (GPU ou CPU) ne sert plus : jusqu'à 800 Mo libérés. */
     private fun purgeOtherUnit(useGpu: Boolean) {
-        cache.listFiles()?.forEach { f -> if (f.name.endsWith(".xnnpack_cache") == useGpu) f.delete() }
+        cache.listFiles()?.forEach { f -> if (f.isFile && f.name.endsWith(".xnnpack_cache") == useGpu) f.delete() }
     }
 
     /**
      * Réécrit [text] selon [message] (voir [message] et [translation]) ; [onText] reçoit le texte complet à chaque morceau.
      * [variant] > 0 : une autre version (tirage différent).
      */
-    fun rewrite(text: String, message: String, variant: Int, onText: (String) -> Unit): String {
+    fun rewrite(text: String, message: String, variant: Int, useGpu: Boolean, onText: (String) -> Unit): String {
+        prepare(useGpu, another = variant > 0)
+        val chip = onChip
+        cancelled = false
+        return try { guarded { write(text, message, variant, onText) } } catch (e: Exception) {
+            if (!chip || cancelled) throw e
+            refuse(e)
+            prepare(useGpu)
+            write(text, message, variant, onText)
+        }
+    }
+
+    private fun write(text: String, message: String, variant: Int, onText: (String) -> Unit): String {
         val e = engine ?: error(L("Gemma n'est pas chargé", "Gemma is not loaded"))
         val config = ConversationConfig(
             systemInstruction = Contents.of(SYSTEM),
-            samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = if (variant == 0) 0.4 else 0.8, seed = 1234 + variant * 7919),
+            samplerConfig = sampler(if (variant == 0) 0.4 else 0.8, 1234 + variant * 7919),
             maxOutputToken = (text.length / 2 + 200).coerceAtMost(CONTEXT / 2),
         )
         return e.createConversation(config).use { conv ->
@@ -107,13 +169,28 @@ class Rewriter(private val ctx: Context) {
      * Répond à [question] ; [attached] (le texte joint) n'accompagne que la première question.
      * [fresh] : nouvelle conversation. [date] : la date du jour, en toutes lettres, ou null.
      */
-    fun ask(question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, onText: (String) -> Unit): String {
+    fun ask(question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, useGpu: Boolean, onText: (String) -> Unit): String {
+        // Une conversation ouverte garde son Gemma, même si un autre vient d'arriver.
+        if (fresh || asking == null) prepare(useGpu)
+        val chip = onChip
+        cancelled = false
+        return try { guarded { answer(question, attached, attachedName, fresh, brief, date, onText) } } catch (e: Exception) {
+            if (!chip || cancelled) throw e
+            refuse(e)
+            // La suite d'un échange est perdue avec la puce : la question suivante en ouvrira un autre.
+            if (!fresh) throw e
+            prepare(useGpu)
+            answer(question, attached, attachedName, true, brief, date, onText)
+        }
+    }
+
+    private fun answer(question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, onText: (String) -> Unit): String {
         val e = engine ?: error(L("Gemma n'est pas chargé", "Gemma is not loaded"))
         if (fresh || asking == null) {
             endAsk()
             asking = e.createConversation(ConversationConfig(
                 systemInstruction = Contents.of(askSystem(brief, date)),
-                samplerConfig = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.5, seed = 4321),
+                samplerConfig = sampler(0.5, 4321),
                 maxOutputToken = if (brief) BRIEF_TOKENS else DETAILED_TOKENS,
             ))
         }
@@ -140,12 +217,13 @@ class Rewriter(private val ctx: Context) {
 
     fun endAsk() { asking?.close(); asking = null }
 
-    fun cancel() { current?.cancelProcess() }
+    fun cancel() { cancelled = true; current?.cancelProcess() }
 
-    fun close() { endAsk(); engine?.close(); engine = null }
+    fun close() { endAsk(); engine?.close(); engine = null; onChip = false }
 
     companion object {
-        const val MODEL = "gemma-4-e2b-litert"
+        /** [unit] quand Gemma tourne sur la puce d'IA. */
+        const val CHIP_UNIT = "puce"
         /** Contexte : texte + réponse. Au moins 2 048 (en dessous, LiteRT-LM refuse d'allouer). */
         const val CONTEXT = 2048
         /** Au-delà, le texte ne tient pas avec sa réécriture dans le contexte. */

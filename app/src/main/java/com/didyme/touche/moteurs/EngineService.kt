@@ -104,37 +104,35 @@ class EngineService : Service() {
                     putString("error", L("La première préparation du GPU a été interrompue par le pilote graphique. Réessayez : c'est réglé.", "The graphics driver interrupted the GPU's first preparation. Try again: it is fixed now."))
                 })
                 rewriter.prepare(m.data.getBoolean("gpu"))
-                reply(m, Msg.REWRITE_READY, Bundle())
+                reply(m, Msg.REWRITE_READY, Bundle().apply { putString("unit", rewriter.unit) })
             }
             Msg.REWRITE -> onGemma(msg) { m ->
                 val t0 = System.nanoTime()
                 val data = m.data
-                rewriter.prepare(data.getBoolean("gpu"))
                 var last = 0L
                 val text = data.getString("text")!!
                 val message = data.getString("to")?.let { Rewriter.translation(text, data.getString("from")!!, it) }
                     ?: Rewriter.message(text, data.getString("instruction")!!)
-                val out = rewriter.rewrite(text, message, data.getInt("variant")) { partial ->
+                val out = rewriter.rewrite(text, message, data.getInt("variant"), data.getBoolean("gpu")) { partial ->
                     // Au plus un envoi toutes les 50 ms : le clavier n'a pas à tout redessiner à chaque jeton.
                     val now = System.nanoTime()
-                    if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial) }) }
+                    if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial); putString("unit", rewriter.unit) }) }
                 }
-                reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
+                reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putString("unit", rewriter.unit); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
             }
             Msg.REWRITE_STOP -> rewriter.cancel()
             Msg.ASK -> onGemma(msg) { m ->
                 val t0 = System.nanoTime()
                 val data = m.data
-                rewriter.prepare(data.getBoolean("gpu"))
                 var last = 0L
                 val out = rewriter.ask(data.getString("question")!!, data.getString("attached"), data.getString("attachedName") ?: "",
-                    data.getBoolean("fresh"), data.getBoolean("brief"), data.getString("date")) { partial ->
+                    data.getBoolean("fresh"), data.getBoolean("brief"), data.getString("date"), data.getBoolean("gpu")) { partial ->
                     val now = System.nanoTime()
-                    if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial) }) }
+                    if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial); putString("unit", rewriter.unit) }) }
                 }
                 // Seulement des durées dans le journal : ni la question, ni la réponse.
                 Log.i("Touche", "question : réponse en ${(System.nanoTime() - t0) / 1_000_000} ms (${out.length} caractères)")
-                reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
+                reply(m, Msg.REWRITE_DONE, Bundle().apply { putString("text", out); putString("unit", rewriter.unit); putLong("ms", (System.nanoTime() - t0) / 1_000_000) })
             }
             // Sur le fil de Gemma, après une éventuelle réponse en cours (déjà interrompue par REWRITE_STOP).
             Msg.ASK_END -> gemma.post { rewriter.endAsk() }
@@ -157,8 +155,10 @@ class EngineService : Service() {
         gemma.post {
             gemma.removeCallbacks(releaseGemma)
             try {
-                val missing = Rewriter.MODEL.takeUnless { it in Models.installed(this) }
-                if (missing != null) reply(m, Msg.MISSING, Bundle().apply { putStringArray("ids", arrayOf(missing)) })
+                // Celui de la puce d'IA est là, mais elle l'a refusé : c'est l'ordinaire qui manque.
+                if (rewriter.missing()) reply(m, Msg.MISSING, Bundle().apply {
+                    putStringArray("ids", arrayOf(if (Gemma.installed(this@EngineService)) Gemma.MODEL else Gemma.toInstall(this@EngineService)))
+                })
                 else work(m)
             } catch (e: Throwable) {
                 Log.w("Touche", "reformulation", e)
