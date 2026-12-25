@@ -67,10 +67,10 @@ class Rewriter(private val ctx: Context) {
     }
 
     /**
-     * Réécrit [text] selon [instruction] ; [onText] reçoit le texte complet à chaque morceau.
+     * Réécrit [text] selon [message] (voir [message] et [translation]) ; [onText] reçoit le texte complet à chaque morceau.
      * [variant] > 0 : une autre version (tirage différent).
      */
-    fun rewrite(text: String, instruction: String, variant: Int, onText: (String) -> Unit): String {
+    fun rewrite(text: String, message: String, variant: Int, onText: (String) -> Unit): String {
         val e = engine ?: error(L("Gemma n'est pas chargé", "Gemma is not loaded"))
         val config = ConversationConfig(
             systemInstruction = Contents.of(SYSTEM),
@@ -82,7 +82,7 @@ class Rewriter(private val ctx: Context) {
             val out = StringBuilder()
             val done = CountDownLatch(1)
             var failure: Throwable? = null
-            conv.sendMessageAsync("Consigne : $instruction\n\nTexte :\n$text", object : MessageCallback {
+            conv.sendMessageAsync(message, object : MessageCallback {
                 override fun onMessage(message: Message) {
                     out.append(message.toString())
                     try { onText(clean(out.toString())) } catch (t: Throwable) { failure = t; conv.cancelProcess() }
@@ -188,6 +188,22 @@ class Rewriter(private val ctx: Context) {
             L("Chaleureux", "Warmer") to "Réécris ce message sur un ton chaleureux et amical, naturel.",
             L("Résumer", "Summarize") to "Résume ce texte en quelques phrases.",
         )
+
+        /** Une consigne quelconque, puis le texte. */
+        fun message(text: String, instruction: String) = "Consigne : $instruction\n\nTexte :\n$text"
+
+        /**
+         * Traduire [text], de [from] vers [to] (noms en français, en minuscules). La langue d'arrivée est redite après
+         * le texte : sans cela, Gemma rendait telles quelles des phrases espagnoles, porté par ce qu'il venait de lire.
+         */
+        fun translation(text: String, from: String, to: String): String {
+            fun vowel(s: String) = s.first() in "aeiou"
+            val pair = (if (vowel(from)) "de l’$from" else "du $from") + " vers " + (if (vowel(to)) "l’$to" else "le $to")
+            return "Consigne : Traduis ce message $pair. " +
+                "Écris comme une personne dont c'est la langue maternelle : naturel et idiomatique, même ton et même registre " +
+                "(un message familier reste familier). Garde la ponctuation, les emoji, les noms et les chiffres. " +
+                "Réponds uniquement par la traduction.\n\nTexte en $from :\n$text\n\nTraduction en $to :"
+        }
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */
         fun clean(out: String): String {

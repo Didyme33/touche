@@ -170,40 +170,69 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
    "ru"
   ],
   "forcedLanguage": false,
   "streaming": false,
-  "sizeBytes": 670478772,
+  "sizeBytes": 671607391,
   "files": [
    {
     "role": "encoder",
     "path": "encoder.int8.onnx",
-    "size": 652184281,
-    "sha256": "acfc2b4456377e15d04f0243af540b7fe7c992f8d898d751cf134c3a55fd2247",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/encoder.int8.onnx"
+    "size": 653312901,
+    "sha256": "75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/1b9656b62082e659d631466eedad15e7fa75b2e0/encoder.int8.onnx"
    },
    {
     "role": "decoder",
     "path": "decoder.int8.onnx",
-    "size": 11845275,
-    "sha256": "179e50c43d1a9de79c8a24149a2f9bac6eb5981823f2a2ed88d655b24248db4e",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/decoder.int8.onnx"
+    "size": 11845274,
+    "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/1b9656b62082e659d631466eedad15e7fa75b2e0/decoder.int8.onnx"
    },
    {
     "role": "joiner",
     "path": "joiner.int8.onnx",
     "size": 6355277,
-    "sha256": "3164c13fc2821009440d20fcb5fdc78bff28b4db2f8d0f0b329101719c0948b3",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/joiner.int8.onnx"
+    "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/1b9656b62082e659d631466eedad15e7fa75b2e0/joiner.int8.onnx"
    },
    {
     "role": "tokens",
     "path": "tokens.txt",
     "size": 93939,
     "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
-    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/tokens.txt"
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/1b9656b62082e659d631466eedad15e7fa75b2e0/tokens.txt"
+   }
+  ]
+ },
+ {
+  "id": "sense-voice",
+  "name": "SenseVoiceSmall",
+  "kind": "asr",
+  "engine": "sensevoice",
+  "languages": [
+   "zh"
+  ],
+  "forcedLanguage": false,
+  "streaming": false,
+  "sizeBytes": 239549735,
+  "files": [
+   {
+    "role": "model",
+    "path": "model.int8.onnx",
+    "size": 239233841,
+    "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx"
+   },
+   {
+    "role": "tokens",
+    "path": "tokens.txt",
+    "size": 315894,
+    "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
+    "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt"
    }
   ]
  },
@@ -556,7 +585,7 @@
  },
  {
   "id": "bergamot-fr-en",
-  "name": "Bergamot FR\u2192EN",
+  "name": "Bergamot FR→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -592,7 +621,7 @@
  },
  {
   "id": "bergamot-es-en",
-  "name": "Bergamot ES\u2192EN",
+  "name": "Bergamot ES→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -628,7 +657,7 @@
  },
  {
   "id": "bergamot-de-en",
-  "name": "Bergamot DE\u2192EN",
+  "name": "Bergamot DE→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -664,7 +693,7 @@
  },
  {
   "id": "bergamot-it-en",
-  "name": "Bergamot IT\u2192EN",
+  "name": "Bergamot IT→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -700,7 +729,7 @@
  },
  {
   "id": "bergamot-pt-en",
-  "name": "Bergamot PT\u2192EN",
+  "name": "Bergamot PT→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -736,7 +765,7 @@
  },
  {
   "id": "bergamot-nl-en",
-  "name": "Bergamot NL\u2192EN",
+  "name": "Bergamot NL→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -772,7 +801,7 @@
  },
  {
   "id": "bergamot-pl-en",
-  "name": "Bergamot PL\u2192EN",
+  "name": "Bergamot PL→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -808,7 +837,7 @@
  },
  {
   "id": "bergamot-cs-en",
-  "name": "Bergamot CS\u2192EN",
+  "name": "Bergamot CS→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -843,8 +872,44 @@
   ]
  },
  {
+  "id": "bergamot-sk-en",
+  "name": "Bergamot SK→EN",
+  "kind": "mt",
+  "engine": "bergamot",
+  "languages": [
+   "sk",
+   "en"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 22862457,
+  "files": [
+   {
+    "role": "model",
+    "path": "model.sken.intgemm.alphas.bin",
+    "size": 17141051,
+    "sha256": "1686f94838ace314719e945606a09a66dafd40847dd3fd352ad3f7a969aac62f",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/sken/model.sken.intgemm.alphas.bin"
+   },
+   {
+    "role": "shortlist",
+    "path": "lex.50.50.sken.s2t.bin",
+    "size": 4913324,
+    "sha256": "18577a7ded6b9957c948f2a384683f7ce09def42336c8141eee7ba86b79e2c8e",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/sken/lex.50.50.sken.s2t.bin"
+   },
+   {
+    "role": "vocab",
+    "path": "vocab.sken.spm",
+    "size": 808082,
+    "sha256": "7d25655bd15f34d77db5d2cb96a51c7943c5528f37f83b677a09bb0ea4e4f59b",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/sken/vocab.sken.spm"
+   }
+  ]
+ },
+ {
   "id": "bergamot-uk-en",
-  "name": "Bergamot UK\u2192EN",
+  "name": "Bergamot UK→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -880,7 +945,7 @@
  },
  {
   "id": "bergamot-ru-en",
-  "name": "Bergamot RU\u2192EN",
+  "name": "Bergamot RU→EN",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -915,8 +980,44 @@
   ]
  },
  {
+  "id": "bergamot-zh-en",
+  "name": "Bergamot ZH→EN",
+  "kind": "mt",
+  "engine": "bergamot",
+  "languages": [
+   "zh",
+   "en"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 70084668,
+  "files": [
+   {
+    "role": "model",
+    "path": "model.zhen.intgemm.alphas.bin",
+    "size": 59504955,
+    "sha256": "3535442962ec8f4a553cc19b206befcac689ee9cddaea44fa91e21527fc30ac2",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/zhen/model.zhen.intgemm.alphas.bin"
+   },
+   {
+    "role": "shortlist",
+    "path": "lex.50.50.zhen.s2t.bin",
+    "size": 9220016,
+    "sha256": "cdcad3592dc2bc4676c34c4d37203f7649ee989195cf083cbb60f1ea011f976b",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/zhen/lex.50.50.zhen.s2t.bin"
+   },
+   {
+    "role": "vocab",
+    "path": "vocab.zhen.spm",
+    "size": 1359697,
+    "sha256": "dff594318ab7d8b7b60b844ab98ebe6b932ae8045fab15235404c787715965b3",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/zhen/vocab.zhen.spm"
+   }
+  ]
+ },
+ {
   "id": "bergamot-en-fr",
-  "name": "Bergamot EN\u2192FR",
+  "name": "Bergamot EN→FR",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -952,7 +1053,7 @@
  },
  {
   "id": "bergamot-en-es",
-  "name": "Bergamot EN\u2192ES",
+  "name": "Bergamot EN→ES",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -988,7 +1089,7 @@
  },
  {
   "id": "bergamot-en-de",
-  "name": "Bergamot EN\u2192DE",
+  "name": "Bergamot EN→DE",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1024,7 +1125,7 @@
  },
  {
   "id": "bergamot-en-it",
-  "name": "Bergamot EN\u2192IT",
+  "name": "Bergamot EN→IT",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1060,7 +1161,7 @@
  },
  {
   "id": "bergamot-en-pt",
-  "name": "Bergamot EN\u2192PT",
+  "name": "Bergamot EN→PT",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1096,7 +1197,7 @@
  },
  {
   "id": "bergamot-en-nl",
-  "name": "Bergamot EN\u2192NL",
+  "name": "Bergamot EN→NL",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1132,7 +1233,7 @@
  },
  {
   "id": "bergamot-en-pl",
-  "name": "Bergamot EN\u2192PL",
+  "name": "Bergamot EN→PL",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1168,7 +1269,7 @@
  },
  {
   "id": "bergamot-en-cs",
-  "name": "Bergamot EN\u2192CS",
+  "name": "Bergamot EN→CS",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1203,8 +1304,44 @@
   ]
  },
  {
+  "id": "bergamot-en-sk",
+  "name": "Bergamot EN→SK",
+  "kind": "mt",
+  "engine": "bergamot",
+  "languages": [
+   "en",
+   "sk"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 35727023,
+  "files": [
+   {
+    "role": "model",
+    "path": "model.ensk.intgemm.alphas.bin",
+    "size": 31561787,
+    "sha256": "e33af359fd58c8958104b1b74b3ea302800ccba2f125c1629e09d7f9dd9a3804",
+    "url": "https://huggingface.co/TiberiuCristianLeon/Bergamot/resolve/18008da9d2922dde09dae47f5fee71cac4253701/base-memory/ensk/model.ensk.intgemm.alphas.bin"
+   },
+   {
+    "role": "shortlist",
+    "path": "lex.50.50.ensk.s2t.bin",
+    "size": 3356348,
+    "sha256": "f3d1aec4ee5246d6a6ee5dc7ed4c6b18f6071c7baca69bf1344aef675b95515d",
+    "url": "https://huggingface.co/TiberiuCristianLeon/Bergamot/resolve/18008da9d2922dde09dae47f5fee71cac4253701/base-memory/ensk/lex.50.50.ensk.s2t.bin"
+   },
+   {
+    "role": "vocab",
+    "path": "vocab.ensk.spm",
+    "size": 808888,
+    "sha256": "cfa6a9e601d74686b117f041eb1ad9de94c34219110b67367d570a9e27026a46",
+    "url": "https://huggingface.co/TiberiuCristianLeon/Bergamot/resolve/18008da9d2922dde09dae47f5fee71cac4253701/base-memory/ensk/vocab.ensk.spm"
+   }
+  ]
+ },
+ {
   "id": "bergamot-en-uk",
-  "name": "Bergamot EN\u2192UK",
+  "name": "Bergamot EN→UK",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1240,7 +1377,7 @@
  },
  {
   "id": "bergamot-en-ru",
-  "name": "Bergamot EN\u2192RU",
+  "name": "Bergamot EN→RU",
   "kind": "mt",
   "engine": "bergamot",
   "languages": [
@@ -1275,8 +1412,51 @@
   ]
  },
  {
+  "id": "bergamot-en-zh",
+  "name": "Bergamot EN→ZH",
+  "kind": "mt",
+  "engine": "bergamot",
+  "languages": [
+   "en",
+   "zh"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 51078159,
+  "files": [
+   {
+    "role": "model",
+    "path": "model.enzh.intgemm.alphas.bin",
+    "size": 42992955,
+    "sha256": "ce4486f728641a36269a245248dcb53405e76d96d9eba68dcb4172f29521e092",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/enzh/model.enzh.intgemm.alphas.bin"
+   },
+   {
+    "role": "shortlist",
+    "path": "lex.50.50.enzh.s2t.bin",
+    "size": 6506248,
+    "sha256": "4a5e5827788060f1d718a8132b69440929387514a045796e9b77f935db68c055",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/enzh/lex.50.50.enzh.s2t.bin"
+   },
+   {
+    "role": "vocab",
+    "path": "srcvocab.enzh.spm",
+    "size": 806952,
+    "sha256": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/enzh/srcvocab.enzh.spm"
+   },
+   {
+    "role": "vocab-target",
+    "path": "trgvocab.enzh.spm",
+    "size": 772004,
+    "sha256": "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d",
+    "url": "https://huggingface.co/manateelazycat/firefox-translations-93-pairs/resolve/32fd180b178abf56cb0ff01410ab23d470074966/enzh/trgvocab.enzh.spm"
+   }
+  ]
+ },
+ {
   "id": "espeak-ng-data",
-  "name": "Donn\u00e9es de prononciation (espeak-ng)",
+  "name": "Données de prononciation (espeak-ng)",
   "kind": "tts-data",
   "engine": "espeak",
   "languages": [
@@ -1289,6 +1469,7 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
    "ru"
   ],
@@ -3785,7 +3966,7 @@
  },
  {
   "id": "piper-cs",
-  "name": "Jirka \u00b7 Tch\u00e9quie",
+  "name": "Jirka · Tchéquie",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3812,8 +3993,36 @@
   ]
  },
  {
+  "id": "piper-sk",
+  "name": "Lili · Slovaquie",
+  "kind": "tts",
+  "engine": "piper",
+  "languages": [
+   "sk"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 63202361,
+  "files": [
+   {
+    "role": "model",
+    "path": "sk_SK-lili-medium.onnx",
+    "size": 63201421,
+    "sha256": "4184b6990b4cd832ed7889abbeaff217d96cb1eb168c29231168b0d8c4848993",
+    "url": "https://huggingface.co/csukuangfj/vits-piper-sk_SK-lili-medium/resolve/e24926b2960bdd9f471d40384adb33558b14e3b5/sk_SK-lili-medium.onnx"
+   },
+   {
+    "role": "tokens",
+    "path": "tokens.txt",
+    "size": 940,
+    "sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d",
+    "url": "https://huggingface.co/csukuangfj/vits-piper-sk_SK-lili-medium/resolve/e24926b2960bdd9f471d40384adb33558b14e3b5/tokens.txt"
+   }
+  ]
+ },
+ {
   "id": "piper-de-mls",
-  "name": "Mls \u00b7 Allemagne",
+  "name": "Mls · Allemagne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3841,7 +4050,7 @@
  },
  {
   "id": "piper-de",
-  "name": "Thorsten \u00b7 Allemagne",
+  "name": "Thorsten · Allemagne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3869,7 +4078,7 @@
  },
  {
   "id": "piper-de-thorsten-emotional",
-  "name": "Thorsten Emotional \u00b7 Allemagne",
+  "name": "Thorsten Emotional · Allemagne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3897,7 +4106,7 @@
  },
  {
   "id": "piper-en-alan",
-  "name": "Alan \u00b7 Royaume-Uni",
+  "name": "Alan · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3925,7 +4134,7 @@
  },
  {
   "id": "piper-en-alba",
-  "name": "Alba \u00b7 Royaume-Uni",
+  "name": "Alba · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3953,7 +4162,7 @@
  },
  {
   "id": "piper-en-aru",
-  "name": "Aru \u00b7 Royaume-Uni",
+  "name": "Aru · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -3981,7 +4190,7 @@
  },
  {
   "id": "piper-en-cori",
-  "name": "Cori \u00b7 Royaume-Uni",
+  "name": "Cori · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4009,7 +4218,7 @@
  },
  {
   "id": "piper-en-jenny-dioco",
-  "name": "Jenny Dioco \u00b7 Royaume-Uni",
+  "name": "Jenny Dioco · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4037,7 +4246,7 @@
  },
  {
   "id": "piper-en-northern-english-male",
-  "name": "Northern English Male \u00b7 Royaume-Uni",
+  "name": "Northern English Male · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4065,7 +4274,7 @@
  },
  {
   "id": "piper-en-semaine",
-  "name": "Semaine \u00b7 Royaume-Uni",
+  "name": "Semaine · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4093,7 +4302,7 @@
  },
  {
   "id": "piper-en-southern-english-female",
-  "name": "Southern English Female \u00b7 Royaume-Uni",
+  "name": "Southern English Female · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4121,7 +4330,7 @@
  },
  {
   "id": "piper-en-southern-english-male",
-  "name": "Southern English Male \u00b7 Royaume-Uni",
+  "name": "Southern English Male · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4149,7 +4358,7 @@
  },
  {
   "id": "piper-en-vctk",
-  "name": "Vctk \u00b7 Royaume-Uni",
+  "name": "Vctk · Royaume-Uni",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4177,7 +4386,7 @@
  },
  {
   "id": "piper-en-amy",
-  "name": "Amy \u00b7 \u00c9tats-Unis",
+  "name": "Amy · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4205,7 +4414,7 @@
  },
  {
   "id": "piper-en-arctic",
-  "name": "Arctic \u00b7 \u00c9tats-Unis",
+  "name": "Arctic · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4233,7 +4442,7 @@
  },
  {
   "id": "piper-en-bryce",
-  "name": "Bryce \u00b7 \u00c9tats-Unis",
+  "name": "Bryce · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4261,7 +4470,7 @@
  },
  {
   "id": "piper-en-hfc-female",
-  "name": "Hfc Female \u00b7 \u00c9tats-Unis",
+  "name": "Hfc Female · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4289,7 +4498,7 @@
  },
  {
   "id": "piper-en-hfc-male",
-  "name": "Hfc Male \u00b7 \u00c9tats-Unis",
+  "name": "Hfc Male · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4317,7 +4526,7 @@
  },
  {
   "id": "piper-en-joe",
-  "name": "Joe \u00b7 \u00c9tats-Unis",
+  "name": "Joe · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4345,7 +4554,7 @@
  },
  {
   "id": "piper-en-john",
-  "name": "John \u00b7 \u00c9tats-Unis",
+  "name": "John · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4373,7 +4582,7 @@
  },
  {
   "id": "piper-en-kristin",
-  "name": "Kristin \u00b7 \u00c9tats-Unis",
+  "name": "Kristin · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4401,7 +4610,7 @@
  },
  {
   "id": "piper-en-kusal",
-  "name": "Kusal \u00b7 \u00c9tats-Unis",
+  "name": "Kusal · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4429,7 +4638,7 @@
  },
  {
   "id": "piper-en",
-  "name": "Lessac \u00b7 \u00c9tats-Unis",
+  "name": "Lessac · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4457,7 +4666,7 @@
  },
  {
   "id": "piper-en-libritts-r",
-  "name": "Libritts R \u00b7 \u00c9tats-Unis",
+  "name": "Libritts R · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4485,7 +4694,7 @@
  },
  {
   "id": "piper-en-ljspeech",
-  "name": "Ljspeech \u00b7 \u00c9tats-Unis",
+  "name": "Ljspeech · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4513,7 +4722,7 @@
  },
  {
   "id": "piper-en-norman",
-  "name": "Norman \u00b7 \u00c9tats-Unis",
+  "name": "Norman · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4541,7 +4750,7 @@
  },
  {
   "id": "piper-en-ryan",
-  "name": "Ryan \u00b7 \u00c9tats-Unis",
+  "name": "Ryan · États-Unis",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4569,7 +4778,7 @@
  },
  {
   "id": "piper-es",
-  "name": "Davefx \u00b7 Espagne",
+  "name": "Davefx · Espagne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4597,7 +4806,7 @@
  },
  {
   "id": "piper-es-sharvard",
-  "name": "Sharvard \u00b7 Espagne",
+  "name": "Sharvard · Espagne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4625,7 +4834,7 @@
  },
  {
   "id": "piper-es-ald",
-  "name": "Ald \u00b7 Mexique",
+  "name": "Ald · Mexique",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4653,7 +4862,7 @@
  },
  {
   "id": "piper-fr-mls",
-  "name": "Mls \u00b7 France",
+  "name": "Mls · France",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4681,7 +4890,7 @@
  },
  {
   "id": "piper-fr",
-  "name": "Siwis \u00b7 France",
+  "name": "Siwis · France",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4709,7 +4918,7 @@
  },
  {
   "id": "piper-fr-tom",
-  "name": "Tom \u00b7 France",
+  "name": "Tom · France",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4737,7 +4946,7 @@
  },
  {
   "id": "piper-fr-upmc",
-  "name": "Upmc \u00b7 France",
+  "name": "Upmc · France",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4765,7 +4974,7 @@
  },
  {
   "id": "piper-it",
-  "name": "Paola \u00b7 Italie",
+  "name": "Paola · Italie",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4793,7 +5002,7 @@
  },
  {
   "id": "piper-nl",
-  "name": "Nathalie \u00b7 Belgique",
+  "name": "Nathalie · Belgique",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4821,7 +5030,7 @@
  },
  {
   "id": "piper-nl-rdh",
-  "name": "Rdh \u00b7 Belgique",
+  "name": "Rdh · Belgique",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4849,7 +5058,7 @@
  },
  {
   "id": "piper-nl-mls",
-  "name": "Mls \u00b7 Pays-Bas",
+  "name": "Mls · Pays-Bas",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4877,7 +5086,7 @@
  },
  {
   "id": "piper-pl-darkman",
-  "name": "Darkman \u00b7 Pologne",
+  "name": "Darkman · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4905,7 +5114,7 @@
  },
  {
   "id": "piper-pl",
-  "name": "Gosia \u00b7 Pologne",
+  "name": "Gosia · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4933,7 +5142,7 @@
  },
  {
   "id": "piper-pl-jarvis-wg-glos",
-  "name": "Jarvis Wg Glos \u00b7 Pologne",
+  "name": "Jarvis Wg Glos · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4961,7 +5170,7 @@
  },
  {
   "id": "piper-pl-justyna-wg-glos",
-  "name": "Justyna Wg Glos \u00b7 Pologne",
+  "name": "Justyna Wg Glos · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -4989,7 +5198,7 @@
  },
  {
   "id": "piper-pl-mc-speech",
-  "name": "Mc Speech \u00b7 Pologne",
+  "name": "Mc Speech · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5017,7 +5226,7 @@
  },
  {
   "id": "piper-pl-meski-wg-glos",
-  "name": "Meski Wg Glos \u00b7 Pologne",
+  "name": "Meski Wg Glos · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5045,7 +5254,7 @@
  },
  {
   "id": "piper-pl-zenski-wg-glos",
-  "name": "Zenski Wg Glos \u00b7 Pologne",
+  "name": "Zenski Wg Glos · Pologne",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5073,7 +5282,7 @@
  },
  {
   "id": "piper-pt-cadu",
-  "name": "Cadu \u00b7 Br\u00e9sil",
+  "name": "Cadu · Brésil",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5101,7 +5310,7 @@
  },
  {
   "id": "piper-pt",
-  "name": "Faber \u00b7 Br\u00e9sil",
+  "name": "Faber · Brésil",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5129,7 +5338,7 @@
  },
  {
   "id": "piper-pt-jeff",
-  "name": "Jeff \u00b7 Br\u00e9sil",
+  "name": "Jeff · Brésil",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5157,7 +5366,7 @@
  },
  {
   "id": "piper-pt-tugao",
-  "name": "Tugao \u00b7 Portugal",
+  "name": "Tugao · Portugal",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5185,7 +5394,7 @@
  },
  {
   "id": "piper-ru-denis",
-  "name": "Denis \u00b7 Russie",
+  "name": "Denis · Russie",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5213,7 +5422,7 @@
  },
  {
   "id": "piper-ru-dmitri",
-  "name": "Dmitri \u00b7 Russie",
+  "name": "Dmitri · Russie",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5241,7 +5450,7 @@
  },
  {
   "id": "piper-ru",
-  "name": "Irina \u00b7 Russie",
+  "name": "Irina · Russie",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5269,7 +5478,7 @@
  },
  {
   "id": "piper-ru-ruslan",
-  "name": "Ruslan \u00b7 Russie",
+  "name": "Ruslan · Russie",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5297,7 +5506,7 @@
  },
  {
   "id": "piper-uk",
-  "name": "Ukrainian Tts \u00b7 Ukraine",
+  "name": "Ukrainian Tts · Ukraine",
   "kind": "tts",
   "engine": "piper",
   "languages": [
@@ -5324,6 +5533,118 @@
   ]
  },
  {
+  "id": "piper-zh",
+  "name": "Xiao Ya · Chine",
+  "kind": "tts",
+  "engine": "piper",
+  "languages": [
+   "zh"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 65499397,
+  "files": [
+   {
+    "role": "model",
+    "path": "zh_CN-xiao_ya-medium.onnx",
+    "size": 63222141,
+    "sha256": "c8882021fe2da5440870c4d18a45ffd8036ee3219660b0eef8a1f57cc3f0c166",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium/resolve/79e24967a196e2aeb8ee72b067fb4c0cceacc8e0/zh_CN-xiao_ya-medium.onnx"
+   },
+   {
+    "role": "tokens",
+    "path": "tokens.txt",
+    "size": 485,
+    "sha256": "e9e6d2838a2676749adbf0376c4cf3c3cd28eb27ed953dcc2adcab8db3c33ba7",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium/resolve/79e24967a196e2aeb8ee72b067fb4c0cceacc8e0/tokens.txt"
+   },
+   {
+    "role": "lexicon",
+    "path": "lexicon.txt",
+    "size": 2064505,
+    "sha256": "003e76f89fec389ec109b557f47cc315a1ac31a99091f0cc9d15949f9024416b",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium/resolve/79e24967a196e2aeb8ee72b067fb4c0cceacc8e0/lexicon.txt"
+   },
+   {
+    "role": "fst-phone",
+    "path": "phone.fst",
+    "size": 88630,
+    "sha256": "1ac2b6fa56b1442320c4de7db08353bab8963a2b57f365eebcdd3a2d3562f8d7",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium/resolve/79e24967a196e2aeb8ee72b067fb4c0cceacc8e0/phone.fst"
+   },
+   {
+    "role": "fst-date",
+    "path": "date.fst",
+    "size": 59154,
+    "sha256": "eb8aa079ae3cb81d8f4404992f39d61a0cb990947512b5b8d1e54d1f6980e718",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium/resolve/79e24967a196e2aeb8ee72b067fb4c0cceacc8e0/date.fst"
+   },
+   {
+    "role": "fst-number",
+    "path": "number.fst",
+    "size": 64482,
+    "sha256": "743f402181fcfebf76cc2f0546b71fa26476e626fbe4e460fb7b4c3a7a8bd5bd",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-xiao_ya-medium/resolve/79e24967a196e2aeb8ee72b067fb4c0cceacc8e0/number.fst"
+   }
+  ]
+ },
+ {
+  "id": "piper-zh-chaowen",
+  "name": "Chaowen · Chine",
+  "kind": "tts",
+  "engine": "piper",
+  "languages": [
+   "zh"
+  ],
+  "forcedLanguage": true,
+  "streaming": false,
+  "sizeBytes": 65499397,
+  "files": [
+   {
+    "role": "model",
+    "path": "zh_CN-chaowen-medium.onnx",
+    "size": 63222141,
+    "sha256": "1cb646ea826a6ee73e329ea06319fb8d459da8a35be6c1ba30210387deb3bc55",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium/resolve/430ecaf3f99385508293860c1ae883a4120c71af/zh_CN-chaowen-medium.onnx"
+   },
+   {
+    "role": "tokens",
+    "path": "tokens.txt",
+    "size": 485,
+    "sha256": "e9e6d2838a2676749adbf0376c4cf3c3cd28eb27ed953dcc2adcab8db3c33ba7",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium/resolve/430ecaf3f99385508293860c1ae883a4120c71af/tokens.txt"
+   },
+   {
+    "role": "lexicon",
+    "path": "lexicon.txt",
+    "size": 2064505,
+    "sha256": "003e76f89fec389ec109b557f47cc315a1ac31a99091f0cc9d15949f9024416b",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium/resolve/430ecaf3f99385508293860c1ae883a4120c71af/lexicon.txt"
+   },
+   {
+    "role": "fst-phone",
+    "path": "phone.fst",
+    "size": 88630,
+    "sha256": "1ac2b6fa56b1442320c4de7db08353bab8963a2b57f365eebcdd3a2d3562f8d7",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium/resolve/430ecaf3f99385508293860c1ae883a4120c71af/phone.fst"
+   },
+   {
+    "role": "fst-date",
+    "path": "date.fst",
+    "size": 59154,
+    "sha256": "eb8aa079ae3cb81d8f4404992f39d61a0cb990947512b5b8d1e54d1f6980e718",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium/resolve/430ecaf3f99385508293860c1ae883a4120c71af/date.fst"
+   },
+   {
+    "role": "fst-number",
+    "path": "number.fst",
+    "size": 64482,
+    "sha256": "743f402181fcfebf76cc2f0546b71fa26476e626fbe4e460fb7b4c3a7a8bd5bd",
+    "url": "https://huggingface.co/csukuangfj2/vits-piper-zh_CN-chaowen-medium/resolve/430ecaf3f99385508293860c1ae883a4120c71af/number.fst"
+   }
+  ]
+ },
+ {
   "id": "translategemma-4b",
   "name": "TranslateGemma 4B",
   "kind": "llm",
@@ -5338,8 +5659,10 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
-   "ru"
+   "ru",
+   "zh"
   ],
   "forcedLanguage": true,
   "streaming": false,
@@ -5369,8 +5692,10 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
-   "ru"
+   "ru",
+   "zh"
   ],
   "forcedLanguage": false,
   "streaming": false,
@@ -5400,8 +5725,10 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
-   "ru"
+   "ru",
+   "zh"
   ],
   "forcedLanguage": false,
   "streaming": false,
@@ -5431,8 +5758,10 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
-   "ru"
+   "ru",
+   "zh"
   ],
   "forcedLanguage": false,
   "streaming": false,
@@ -5462,8 +5791,10 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
-   "ru"
+   "ru",
+   "zh"
   ],
   "forcedLanguage": false,
   "streaming": false,
@@ -5480,7 +5811,7 @@
  },
  {
   "id": "gemma-4-e2b-litert",
-  "name": "Gemma 4 E2B \u00b7 LiteRT",
+  "name": "Gemma 4 E2B · LiteRT",
   "kind": "llm",
   "engine": "litert",
   "languages": [
@@ -5493,8 +5824,10 @@
    "nl",
    "pl",
    "cs",
+   "sk",
    "uk",
-   "ru"
+   "ru",
+   "zh"
   ],
   "forcedLanguage": false,
   "streaming": false,

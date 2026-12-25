@@ -1,6 +1,7 @@
 package com.didyme.touche.moteurs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RewriterTest {
@@ -9,6 +10,13 @@ class RewriterTest {
         assertEquals("Cuisson\n- mollet : 6 min\n- dur : 9 min", Rewriter.plain("## Cuisson\n* mollet : 6 min\n* dur : 9 min"))
         // Une multiplication n'est pas du gras.
         assertEquals("2 * 3 = 6", Rewriter.plain("2 * 3 = 6"))
+    }
+
+    @Test fun translationEndsWithTheTargetLanguage() {
+        val m = Rewriter.translation("Hola", "espagnol", "français")
+        assertTrue(m.startsWith("Consigne : Traduis ce message de l’espagnol vers le français. "))
+        assertTrue(m.endsWith("\n\nTexte en espagnol :\nHola\n\nTraduction en français :"))
+        assertTrue(Rewriter.translation("Salut", "français", "anglais").startsWith("Consigne : Traduis ce message du français vers l’anglais. "))
     }
 
     @Test fun cleanKeepsInnerQuotes() {

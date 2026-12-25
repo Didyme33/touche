@@ -1186,14 +1186,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         trNote = null
         validateWhenTranslated = false
         renderBand()
-        engines.rewrite(trSeq, content, gemmaInstruction(), 0, prefs.rewriteGpu)
+        engines.translate(trSeq, content, langNameFr(bandSrc).lowercase(), langNameFr(bandTgt).lowercase(), prefs.rewriteGpu)
     }
-
-    private fun gemmaInstruction() =
-        "Traduis ce message en ${langNameFr(bandTgt).lowercase()} (il est écrit en ${langNameFr(bandSrc).lowercase()}). " +
-            "Écris comme une personne dont c'est la langue maternelle : naturel et idiomatique, même ton et même registre " +
-            "(un message familier reste familier). Garde la ponctuation, les emoji, les noms et les chiffres. " +
-            "Réponds uniquement par la traduction."
 
     private var trNote: String? = null
 

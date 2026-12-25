@@ -111,6 +111,11 @@ class Engines(private val ctx: Context) {
         putString("text", text); putString("instruction", instruction); putInt("variant", variant); putBoolean("gpu", gpu)
     }, seq)
 
+    /** Traduit [text] ; [from] et [to] : les noms des langues en français. Réponse par [Listener.onRewrite]. */
+    fun translate(seq: Int, text: String, from: String, to: String, gpu: Boolean) = send(Msg.REWRITE, Bundle().apply {
+        putString("text", text); putString("from", from); putString("to", to); putBoolean("gpu", gpu)
+    }, seq)
+
     /** Une question ; [attached] seulement avec la première ([fresh]). Réponse par [Listener.onRewrite]. */
     fun ask(seq: Int, question: String, attached: String?, attachedName: String, fresh: Boolean, brief: Boolean, date: String?, gpu: Boolean) =
         send(Msg.ASK, Bundle().apply {

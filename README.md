@@ -26,7 +26,7 @@ Touche comes in two versions; pick one once and for all:
 | For whom | Touche on its own | Touche alongside Verbatim or Glyphe |
 | Models (dictation, translation, Gemma) | Downloaded by Touche on first use | Lent by [Réserve](https://github.com/Didyme33/reserve), shared between the apps |
 | Network permission | Yes, for models only (Hugging Face) | None |
-| File | `touche-autonome-X.Y.Z.apk` | `touche-X.Y.Z.apk` |
+| File | `touche-standalone-X.Y.Z.apk` | `touche-X.Y.Z.apk` |
 
 You switch from one to the other by installing the other APK on top, without losing anything. The
 standalone version also uses Réserve if it is installed.
@@ -99,7 +99,7 @@ Touche existe en deux versions, à choisir une fois pour toutes :
 | Pour qui | Touche seule | Touche avec Verbatim ou Glyphe |
 | Modèles (dictée, traduction, Gemma) | Téléchargés par Touche au premier usage | Prêtés par [Réserve](https://github.com/Didyme33/reserve), partagés entre les applis |
 | Permission Réseau | Oui, pour les modèles seulement (Hugging Face) | Aucune |
-| Fichier | `touche-autonome-X.Y.Z.apk` | `touche-X.Y.Z.apk` |
+| Fichier | `touche-standalone-X.Y.Z.apk` | `touche-X.Y.Z.apk` |
 
 On passe de l'une à l'autre en installant l'autre APK par-dessus, sans rien perdre. La version
 autonome se sert aussi de Réserve si elle est installée.

@@ -111,7 +111,10 @@ class EngineService : Service() {
                 val data = m.data
                 rewriter.prepare(data.getBoolean("gpu"))
                 var last = 0L
-                val out = rewriter.rewrite(data.getString("text")!!, data.getString("instruction")!!, data.getInt("variant")) { partial ->
+                val text = data.getString("text")!!
+                val message = data.getString("to")?.let { Rewriter.translation(text, data.getString("from")!!, it) }
+                    ?: Rewriter.message(text, data.getString("instruction")!!)
+                val out = rewriter.rewrite(text, message, data.getInt("variant")) { partial ->
                     // Au plus un envoi toutes les 50 ms : le clavier n'a pas à tout redessiner à chaque jeton.
                     val now = System.nanoTime()
                     if (now - last > 50_000_000L) { last = now; reply(m, Msg.REWRITE_PARTIAL, Bundle().apply { putString("text", partial) }) }
