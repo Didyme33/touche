@@ -83,10 +83,10 @@
     <string name="ui_traduit_tout_le_message_un">↵ traduit tout le message, un second ↵ le valide : plus naturel, environ 2 s. Sans, et toujours en tchèque et vers l\'ukrainien où il est meilleur : Bergamot traduit en direct pendant la frappe.</string>
     <string name="ui_le_direct_reste_charge_environ">Le direct reste chargé (environ 120 Mo de mémoire) : il écrit dès le premier mot, sans 2 à 5 s de chargement.</string>
     <string name="ui_ouvrir_reserve">Ouvrir Réserve</string>
-    <string name="ui_reformulation_et_questions">Reformulation et questions</string>
+    <string name="ui_reformulation_et_questions">Aide IA</string>
     <string name="ui_calculer_sur_le_gpu">Calculer sur le GPU</string>
     <string name="ui_le_cpu_suffit_pour_des">Le CPU suffit pour des messages. Le GPU lit plus vite les longs textes, mais sa toute première préparation prend environ 30 s.</string>
-    <string name="ui_demander_reponses_detaillees">Demander : réponses détaillées</string>
+    <string name="ui_demander_reponses_detaillees">Réponses détaillées</string>
     <string name="ui_sinon_breves_quelques_phrases_plus">Sinon brèves : quelques phrases, plus rapides.</string>
     <string name="ui_donner_la_date_du_jour">Donner la date du jour à Gemma</string>
     <string name="ui_pour_quel_jour_tombe_le">Pour « quel jour tombe le 25 ? ». Rien d\'autre sur vous. Les questions et les réponses ne sont jamais gardées.</string>
@@ -99,7 +99,7 @@
     <string name="ui_apercu_de_la_touche_au">Aperçu de la touche au-dessus du doigt</string>
     <string name="ui_ecran_a_120_hz_pendant">Écran à 120 Hz pendant la frappe (un peu plus de batterie, touches affichées jusqu\'à 8 ms plus tôt)</string>
     <string name="ui_gestes">Gestes</string>
-    <string name="ui_toucher_une_suggestion_la_valider">• Toucher une suggestion : la valider, suivie d\'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l\'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l\'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l\'espace : changer de clavier\n• Grille (en haut à gauche) : outils (Gemma, Copies, GIF, Traduire, Dictée, Scanner, réglages)\n• Touche 🙂 : emoji (recherche en français), stickers, GIF</string>
+    <string name="ui_toucher_une_suggestion_la_valider">• Toucher une suggestion : la valider, suivie d\'une espace\n• ⌫ juste après une correction : revenir à ce qui était tapé (et l\'apprendre)\n• Appui long sur une suggestion : ne plus la proposer\n• Glisser sur l\'espace : déplacer le curseur\n• Glisser depuis ⌫ vers la gauche : effacer mot par mot\n• Appui long sur une lettre : accents et chiffres\n• Double toucher sur ⇧ : majuscules verrouillées\n• Appui long sur l\'espace : changer de clavier\n• Grille (en haut à gauche) : outils (Aide IA, Copies, GIF, Traduire, Dictée, Scanner, réglages)\n• Touche 🙂 : emoji (recherche en français), stickers, GIF</string>
     <string name="ui_confidentialite">Confidentialité</string>
     <string name="ui_champ_d_essai">Champ d\'essai</string>
     <string name="ui_tapez_vite_pendant_une_minute_2">Tapez vite pendant une minute, puis revenez dans Touche pour copier le rapport. Ce champ tourne à part, comme une vraie app : les mesures sont justes.</string>

@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="docs/captures/clavier.png" width="270" alt="Le clavier AZERTY, avec trois suggestions au-dessus des touches">
-  <img src="docs/captures/outils.png" width="270" alt="La barre d'outils ouverte : Gemma, Copies, GIF, Traduire, Dictée, Scanner, Réglages">
+  <img src="docs/captures/outils.png" width="270" alt="La barre d'outils ouverte : Aide IA, Copies, GIF, Traduire, Dictée, Scanner, Réglages">
   <img src="docs/captures/emoji.png" width="270" alt="Le panneau des emoji">
   <br><sub>Captures prises sur l'émulateur Android avec Touche 0.8.2.</sub>
 </p>
@@ -60,9 +60,12 @@ Versions older than 20 December 2026 were signed with another key: uninstall suc
   receives the translation: by Gemma when you press ↵ if it is installed, otherwise live by Bergamot,
   which also takes over when Gemma fails and keeps Czech and anything into Ukrainian, where it does
   better. A copied text in a foreign language is translated too.
-- **Gemma 4 E2B**: *Rewrite* the selection or the whole field (Fix, More professional, Shorter,
-  Warm, Summarize, or your own instruction), and *Ask* a question; all on the phone. On a phone with
-  a Tensor G6, a Gemma made for this chip (3.5 GB) answers almost twice as fast.
+- **AI help** (Gemma 4 E2B, all on the phone): it starts from the text it finds. Your message or your
+  selection: fix mistakes, more formal, shorter, warmer, translate, summarize. A text you just copied:
+  translate, summarize, explain simply, draft a reply. No text: write a message, find ideas, explain a
+  word. Or say what you want in your own words, typed or dictated. Your message only changes when you tap
+  *Replace my message*, and *Undo* brings it back. On a phone with a Tensor G6, a Gemma made for this
+  chip (3.5 GB) answers almost twice as fast.
 - **Scanner**: reads the text of a photo or a gallery image (PaddleOCR, the engine of
   [Glyphe](https://github.com/Didyme33/glyphe)); tap the words to keep, then insert, translate
   and insert, or copy them.
@@ -123,7 +126,7 @@ Les versions antérieures au 20/12/2026 étaient signées avec une autre clé : 
 ## Réglages en rubriques (v0.13)
 
 L'app s'ouvre sur un accueil court : l'état du clavier, un champ pour l'essayer, puis les rubriques
-Apparence, Frappe et gestes, Prédiction, Emoji GIF et copies, Dictée et traduction, Gemma,
+Apparence, Frappe et gestes, Prédiction, Emoji GIF et copies, Dictée et traduction, Aide IA,
 Confidentialité, Aide et version, chacune avec son état en une ligne. Dans Apparence, l'aperçu du
 clavier reste collé en haut pendant qu'on règle. Le Labo (banc de fluidité, carnet des ratés,
 diagnostic de la dictée) s'ouvre par un appui long sur la version, dans Aide et version.
@@ -145,7 +148,7 @@ Touche GIF et le rapport du banc restent en français.
   (tout autre hôte est refusé, chaque fichier est vérifié par SHA-256). Ce qui est tapé ou dicté ne
   le traverse jamais.
 - **Trois moteurs pour seules dépendances** : sherpa-onnx (fichier local, le même que Verbatim) pour
-  la dictée, LiteRT-LM (celui des résumés de Verbatim) pour la reformulation, LiteRT (celui de
+  la dictée, LiteRT-LM (celui des résumés de Verbatim) pour l'Aide IA, LiteRT (celui de
   Glyphe) pour le scanner ; CameraX pour le viseur. Ni service Google, ni statistiques d'usage, ni
   bibliothèque réseau.
 - **Micro** : lu seulement pendant la dictée (permission demandée au premier usage) ; le son ne
@@ -290,43 +293,42 @@ les note à votre place, le temps de trouver ce qui cloche.
   repris tels quels de Glyphe). Mesuré sur l'émulateur (CPU de PC, sans accélération) : 31 mots en
   2,4 s sur une image de 900 × 1200.
 
-## Demander à Gemma (v0.8)
+## Aide IA (v0.16)
 
 <p align="center">
-  <img src="docs/captures/reformuler.png" width="270" alt="Gemma, onglet Reformuler : le message réécrit avec le style Chaleureux">
-  <img src="docs/captures/demander-question.png" width="270" alt="Gemma, onglet Demander : la question s'écrit dans le bandeau">
-  <img src="docs/captures/demander-reponse.png" width="270" alt="La réponse de Gemma, avec Insérer, Copier et Suite">
+  <img src="docs/captures/aide-message.png" width="270" alt="Aide IA : que faire du message écrit dans le champ">
+  <img src="docs/captures/aide-reponse.png" width="270" alt="Le message corrigé, avec Remplacer mon message, Copier et les retouches">
+  <img src="docs/captures/aide-copie.png" width="270" alt="Aide IA : que faire du texte que l'on vient de copier">
 </p>
 
-- **Un seul outil « Gemma »** dans la barre d'outils, sous la grille en haut à gauche (pas dans un mot de passe ni un champ de chiffres),
-  avec deux onglets **Reformuler | Demander** en tête du panneau et du bandeau. Il s'ouvre sur
-  Reformuler s'il y a une sélection ou du texte dans le champ, sinon sur Demander (Reformuler y est
-  grisé jusqu'à ce qu'une réponse soit insérée).
-- **Demander** : une question libre, écrite dans le bandeau avec suggestions et correction ; ↵
-  l'envoie. Gemma se charge pendant qu'on l'écrit. Passer à l'onglet Reformuler oublie l'échange.
-- **Avec : Rien · Sélection · Champ · Copie**, en bas du bandeau : ce que Gemma lit en plus de la
-  question. Par défaut la sélection s'il y en a une, sinon rien ; le texte joint est rappelé dans
-  le bandeau puis en tête du panneau (2 400 caractères au plus, comme la reformulation).
-- La réponse s'écrit au fil de l'eau, **brève** par défaut (« réponses détaillées » dans les
-  Réglages). **Insérer** l'écrit au curseur de l'app (après la sélection, sans la remplacer ;
-  « ↶ Annuler » ensuite), **Copier**, ou **Suite…** pour une question de suite : la conversation
-  LiteRT-LM reste dans `:moteurs` tant que le panneau est ouvert, puis elle est oubliée. Si
-  l'échange dépasse le contexte (2 048 jetons), Touche repart d'une nouvelle question.
-- **Rien n'est gardé** : ni les questions, ni les réponses ; le journal ne note que des durées. La
-  date du jour est donnée à Gemma (réglage), rien d'autre. En bas du panneau : « hors ligne, peut
-  se tromper ». Le gras et les titres Markdown que Gemma ajoute malgré la consigne sont retirés.
-- Émulateur (CPU x86) : « combien de temps pour un œuf mollet » en 11,0 s (Gemma déjà préparé
-  pendant la frappe), la question de suite en 7,3 s, « résumé en cinq mots » du champ en 5,2 s.
-
-## Reformulation (v0.5)
-
-- **Reformuler** (outil Gemma, premier onglet) : Gemma 4 E2B réécrit la **sélection**, ou **tout le
-  champ** s'il n'y a rien de sélectionné (2 400 caractères au plus, contexte de 2 048 jetons).
-  Styles : Corriger, Plus pro, Plus court, Chaleureux, Résumer, et une **consigne libre** écrite
-  dans le bandeau (avec suggestions et correction) ; les 5 dernières consignes sont proposées.
-- La proposition s'écrit au fil de l'eau, dans la langue du texte. Le champ de l'app n'est modifié
-  qu'au toucher de **Remplacer** (ou **Insérer** après, **Copier**) ; ensuite, « ↶ Annuler » dans
-  la barre de suggestions remet l'original. « ↺ Autre version » refait un tirage.
+- **Un seul panneau, qui part du texte trouvé** (`ime/Aid.kt`, `ime/AidPanel.kt`), à la place des deux
+  onglets Reformuler et Demander. L'outil « Aide IA » est dans la barre d'outils, sous la grille en haut à
+  gauche (pas dans un mot de passe ni un champ de chiffres). Dans l'ordre :
+  - la **sélection**, sinon **le message en cours** : Corriger les fautes, Plus professionnel, Plus court,
+    Plus chaleureux, Traduire, Résumer ;
+  - sinon **le texte copié depuis moins de 10 minutes** : Traduire, Résumer, Expliquer simplement,
+    Préparer une réponse ;
+  - sinon, trois débuts de demande : Écrire un message, Trouver des idées, Expliquer un mot.
+- **Changer** permet de prendre un autre de ces textes, une copie d'il y a moins d'une heure, ou aucun.
+- **Le champ libre** (« Ou dites ce que vous voulez… ») s'écrit dans le bandeau, avec suggestions et
+  correction, ou se dicte. Sur son propre texte, une question (« est-ce poli ? ») reçoit une réponse, le
+  reste (« en anglais ») réécrit le texte (`Aid.isQuestion`). Les 5 dernières consignes de réécriture sont
+  proposées ; la croix de « Sur votre message » fait une demande sans texte.
+- **La réponse** s'écrit au fil de l'eau. **Remplacer mon message** ou **Insérer dans mon message** : le
+  champ de l'app ne change qu'à ce toucher, et « ↶ Annuler » remet l'original. **Pas tout à fait ça ?**
+  propose une autre version, plus court, plus simple, ou un changement à dire. La flèche revient au choix.
+- 2 400 caractères au plus (contexte de 2 048 jetons). Les réponses à une question sont **brèves** par
+  défaut (« Réponses détaillées » dans les Réglages) ; la conversation LiteRT-LM reste dans `:moteurs` tant
+  que le panneau est ouvert, puis elle est oubliée.
+- **Rien n'est gardé**, sauf les 5 consignes de réécriture (un bouton des Réglages les efface) : ni les
+  questions, ni les réponses ; le journal ne note que des durées. La date du jour est donnée à Gemma
+  (réglage), rien d'autre. Le gras et les titres Markdown que Gemma ajoute malgré la consigne sont retirés.
+- **La langue du texte est nommée à Gemma** quand ce n'est pas le français (`predict/TextLanguage.kt`, repris de
+  Glyphe) : les consignes sont en français, et « Plus professionnel » rendait du français pour 8 textes
+  étrangers sur 8. En la nommant : aucune réponse sur 45 dans la mauvaise langue (anglais, espagnol, allemand,
+  italien ; moteur et modèle de l'appli, sur PC). « En anglais » passe par la consigne de traduction.
+- **Traduire** : un texte déjà en français part vers l'autre langue retenue pour l'app (l'anglais sinon),
+  le reste vers le français ; l'inverse quand l'interface est en anglais.
 - Un extrait de phrase garde la casse de son premier mot et sa fin : Gemma y met une majuscule et
   un point même quand on lui demande de ne pas le faire, c'est donc corrigé après coup. De même,
   il changeait une question en affirmation, et « Autre version » redonnait la même phrase malgré
@@ -574,7 +576,7 @@ app/src/main/
     ├── clip/      Clips (historique, expiration, épingles) + SecureFile (chiffrement)
     ├── gif/       MyGifs (fichiers et mots clés), Media (vignettes, partage), GifProvider
     ├── moteurs/   processus :moteurs : EngineService, Translator (Bergamot), Dictation
-    │              (Kroko + Parakeet + Silero), Rewriter (Gemma : reformuler, demander), Lend (emprunt à
+    │              (Kroko + Parakeet + Silero), Rewriter (Gemma : Aide IA), Lend (emprunt à
     │              Réserve), Engines (côté clavier)
     ├── scan/      Scanner : Paddle (PaddleOCR, LiteRT), ScanActivity (CameraX, galerie),
     │              ScanView (choix des mots), mise en page du texte reprise de Glyphe
@@ -630,7 +632,7 @@ Réserve, Verbatim et Glyphe : indispensable pour la permission « signature » 
 4. v0.5 reformulation (Gemma 4 E2B, LiteRT-LM), puis ⇄ pour traduire dans l'autre sens (v0.5.1)
 5. v0.6 scanner (v0.6.0), puis onglet Klipy et app Touche GIF (v0.6.1)
 6. v0.7 saisie gestuelle
-7. v0.8 demander à Gemma, hors reformulation (question libre, avec ou sans texte joint)
+7. v0.8 demander à Gemma, hors reformulation (question libre, avec ou sans texte joint) ; v0.16 les deux réunis dans l'Aide IA
 8. v0.9 vos stickers (import, rognage, 512 px, envoi depuis le clavier, paquet de départ)
 9. v0.9.3 carnet des ratés, pour mesurer avant de toucher au dictionnaire ; **v0.9.4** dictionnaire
    plus juste (langue du mot d'avant, plus de mots suivants) ; **v0.9.5** les corrections du
@@ -646,6 +648,8 @@ Réserve, Verbatim et Glyphe : indispensable pour la permission « signature » 
   https://github.com/googlefonts/noto-emoji), légendes en Baloo 2 (SIL Open Font License 1.1).
 - Police : Atkinson Hyperlegible Next, SIL Open Font License 1.1 (`OFL-atkinson.txt`).
 - Polices au choix (Réglages › Apparence) : Inter (`OFL-inter.txt`), Nunito (`OFL-nunito.txt`), JetBrains Mono (`OFL-jetbrainsmono.txt`), SIL Open Font License 1.1 ; Roboto = police du système.
+- Reconnaissance de la langue (`assets/langid.txt`) : fréquences de lettres comptées sur le corpus FLEURS de Google
+  (CC BY 4.0, https://huggingface.co/datasets/google/fleurs).
 - Listes de mots : AOSP / OpenBoard (Apache 2.0) et listes « experimental » de HeliBoard tirées
   des corpus de Leipzig (CC BY 4.0, https://wortschatz.uni-leipzig.de) :
   https://codeberg.org/Helium314/aosp-dictionaries

@@ -160,7 +160,7 @@ class Rewriter(private val ctx: Context) {
     }
 
     /**
-     * Les questions : une conversation gardée tant que le panneau Demander est ouvert, pour que la
+     * Les questions : une conversation gardée tant que l'Aide IA est ouverte, pour que la
      * suite ne relise pas tout. Rien n'en est écrit nulle part.
      */
     private var asking: Conversation? = null
@@ -265,29 +265,26 @@ class Rewriter(private val ctx: Context) {
             .replace(Regex("(?m)^#{1,6}\\s+"), "")
             .replace(Regex("(?m)^(\\s*)[*•]\\s+"), "$1- ")
 
-        /** Les styles du panneau (libellé dans la langue de l'interface), et leur consigne à Gemma (en français). */
-        val STYLES get() = linkedMapOf(
-            L("Corriger", "Fix") to "Corrige l'orthographe, la grammaire, les accents et la ponctuation, sans changer les mots, le ton ni le sens.",
-            L("Plus pro", "More formal") to "Réécris ce message dans un registre professionnel et courtois, clair et concis.",
-            L("Plus court", "Shorter") to "Raccourcis ce message en gardant l'essentiel et le ton.",
-            L("Chaleureux", "Warmer") to "Réécris ce message sur un ton chaleureux et amical, naturel.",
-            L("Résumer", "Summarize") to "Résume ce texte en quelques phrases.",
-        )
-
-        /** Une consigne quelconque, puis le texte. */
-        fun message(text: String, instruction: String) = "Consigne : $instruction\n\nTexte :\n$text"
+        /**
+         * Une consigne quelconque, puis le texte. [lang] : la langue du texte (en français, en minuscules), quand ce n'est pas
+         * le français : sans la nommer, Gemma suivait la langue de la consigne (« Plus professionnel » rendait du français pour
+         * 8 textes étrangers sur 8, mesuré le 25/12/2026 ; aucune réponse sur 45 en la nommant).
+         */
+        fun message(text: String, instruction: String, lang: String? = null) =
+            if (lang == null) "Consigne : $instruction\n\nTexte :\n$text"
+            else "Consigne : $instruction Le texte est en $lang : réponds en $lang.\n\nTexte en $lang :\n$text\n\nTexte réécrit en $lang :"
 
         /**
-         * Traduire [text], de [from] vers [to] (noms en français, en minuscules). La langue d'arrivée est redite après
+         * Traduire [text], de [from] (null : langue inconnue) vers [to] (noms en français, en minuscules). La langue d'arrivée est redite après
          * le texte : sans cela, Gemma rendait telles quelles des phrases espagnoles, porté par ce qu'il venait de lire.
          */
-        fun translation(text: String, from: String, to: String): String {
+        fun translation(text: String, from: String?, to: String): String {
             fun vowel(s: String) = s.first() in "aeiou"
-            val pair = (if (vowel(from)) "de l’$from" else "du $from") + " vers " + (if (vowel(to)) "l’$to" else "le $to")
+            val pair = (if (from == null) "" else if (vowel(from)) "de l’$from " else "du $from ") + "vers " + (if (vowel(to)) "l’$to" else "le $to")
             return "Consigne : Traduis ce message $pair. " +
                 "Écris comme une personne dont c'est la langue maternelle : naturel et idiomatique, même ton et même registre " +
                 "(un message familier reste familier). Garde la ponctuation, les emoji, les noms et les chiffres. " +
-                "Réponds uniquement par la traduction.\n\nTexte en $from :\n$text\n\nTraduction en $to :"
+                "Réponds uniquement par la traduction.\n\nTexte${if (from == null) "" else " en $from"} :\n$text\n\nTraduction en $to :"
         }
 
         /** Sans jetons de contrôle, ni guillemets autour de toute la réponse. */

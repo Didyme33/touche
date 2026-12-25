@@ -85,10 +85,10 @@
     <string name="ui_traduit_tout_le_message_un">↵ translates the whole message, a second ↵ confirms it: more natural, about 2 s. Without it, and always for Czech and into Ukrainian where it does better: Bergamot translates live as you type.</string>
     <string name="ui_le_direct_reste_charge_environ">The live engine stays loaded (about 120 MB of memory): it writes from the first word, without 2 to 5 s of loading.</string>
     <string name="ui_ouvrir_reserve">Open Réserve</string>
-    <string name="ui_reformulation_et_questions">Rewriting and questions</string>
+    <string name="ui_reformulation_et_questions">AI help</string>
     <string name="ui_calculer_sur_le_gpu">Compute on the GPU</string>
     <string name="ui_le_cpu_suffit_pour_des">The CPU is enough for messages. The GPU reads long texts faster, but its very first preparation takes about 30 s.</string>
-    <string name="ui_demander_reponses_detaillees">Ask: detailed answers</string>
+    <string name="ui_demander_reponses_detaillees">Detailed answers</string>
     <string name="ui_sinon_breves_quelques_phrases_plus">Otherwise short: a few sentences, faster.</string>
     <string name="ui_donner_la_date_du_jour">Give Gemma today\'s date</string>
     <string name="ui_pour_quel_jour_tombe_le">For “what day is the 25th?”. Nothing else about you. Questions and answers are never kept.</string>
@@ -101,7 +101,7 @@
     <string name="ui_apercu_de_la_touche_au">Key preview above the finger</string>
     <string name="ui_ecran_a_120_hz_pendant">120 Hz screen while typing (a bit more battery, keys shown up to 8 ms sooner)</string>
     <string name="ui_gestes">Gestures</string>
-    <string name="ui_toucher_une_suggestion_la_valider">• Tap a suggestion: accept it, followed by a space\n• ⌫ right after a correction: go back to what was typed (and learn it)\n• Long-press a suggestion: stop suggesting it\n• Slide on the space bar: move the cursor\n• Slide left from ⌫: delete word by word\n• Long-press a letter: accents and numbers\n• Double-tap ⇧: caps lock\n• Long-press the space bar: switch keyboards\n• Grid (top left): tools (Gemma, Copies, GIF, Translate, Dictation, Scanner, settings)\n• 🙂 key: emoji (search in French), stickers, GIFs</string>
+    <string name="ui_toucher_une_suggestion_la_valider">• Tap a suggestion: accept it, followed by a space\n• ⌫ right after a correction: go back to what was typed (and learn it)\n• Long-press a suggestion: stop suggesting it\n• Slide on the space bar: move the cursor\n• Slide left from ⌫: delete word by word\n• Long-press a letter: accents and numbers\n• Double-tap ⇧: caps lock\n• Long-press the space bar: switch keyboards\n• Grid (top left): tools (AI help, Copies, GIF, Translate, Dictation, Scanner, settings)\n• 🙂 key: emoji (search in French), stickers, GIFs</string>
     <string name="ui_confidentialite">Privacy</string>
     <string name="ui_champ_d_essai">Test field</string>
     <string name="ui_tapez_vite_pendant_une_minute_2">Type fast for a minute, then come back to Touche to copy the report. This field runs separately, like a real app: the measurements are accurate.</string>

@@ -61,12 +61,10 @@ private const val BACK_PREFIX = "\u0001retour"
 private const val RETYPE_MS = 10_000L
 /** Le mot au bout d'un texte (lettres, apostrophes, traits d'union). */
 private val WORD_END = Regex("[\\p{L}'’-]+$")
-/** Les onglets du bandeau de question, comme ceux des panneaux de Gemma. */
-private val GEMMA_TABS get() = listOf(L("Reformuler", "Rewrite"), L("Demander", "Ask"))
-/** Les réponses de Gemma aux questions ont leurs propres numéros (ceux de la reformulation restent petits). */
-const val ASK_SEQ = 1_000_000
-/** Le texte joint à une question : comme pour la reformulation. */
-private const val ASK_MAX_ATTACHED = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
+/** Les réponses de l'Aide IA ont leurs propres numéros, loin de ceux des traductions. */
+private const val AID_SEQ = 1_000_000
+/** « Changer » reprend une copie jusqu'à une heure, comme l'historique des copies. */
+private const val AID_COPY_MS = 60 * 60_000L
 private const val GESTURE_PREFIX = "\u0001geste:"
 /** Une copie de moins de 2 minutes est proposée dans la barre. */
 private const val CLIP_OFFER_MS = 120_000L
@@ -219,7 +217,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     // --- Panneaux, outils, médias -------------------------------------------------------------
 
-    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, STICKERS, KLIPY, LANGS, DICTATION, REWRITE, ASK }
+    private enum class Panel { NONE, EMOJI, CLIPS, GIFS, STICKERS, KLIPY, LANGS, DICTATION, AID }
     /** Le champ accepte la dictée (texte, pas un mot de passe). */
     private var fieldMic = false
     private var panel = Panel.NONE
@@ -376,12 +374,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         } else if (resumeBand) {
             resumeBand = false
             afterFrame { openBand() }
-        } else if (resumeRewrite) {
-            resumeRewrite = false
-            afterFrame { openGemma() }
-        } else if (resumeAsk) {
-            resumeAsk = false
-            afterFrame { openAsk() }
+        } else if (resumeAid) {
+            resumeAid = false
+            afterFrame { openAid() }
         }
         if (!restarting) { rwUndo = null; erasedTrace = null; Engine.suggest?.let { e -> workerHandler.post { e.newField() } } }
         // Retour du scanner : le texte choisi s'écrit au curseur.
@@ -1154,7 +1149,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         bandEditor = null
         bandShown = ""
         cardText = null
-        consigne = false; klipyBand = false; askBand = false
+        if (aidBand) { aidEnd(); currentInputEditorInfo?.let { view?.enterIcon = enterIconFor(it) } }
+        consigne = false; klipyBand = false; aidBand = false
         e.clear()
         view?.band = null
         resetComposing()
@@ -1276,12 +1272,10 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun renderBand() {
         val e = bandEditor ?: return
-        if (askBand) { renderAskBand(e); return }
+        if (aidBand) { renderAidBand(e); return }
         if (consigne) {
-            view?.band = if (klipyBand) KeyboardView.Band("Klipy", "Search KLIPY", e.content, e.cursor, e.composingStart, e.composingEnd,
+            view?.band = KeyboardView.Band("Klipy", "Search KLIPY", e.content, e.cursor, e.composingStart, e.composingEnd,
                 L("↵ cherche · ✕ revient", "↵ searches · ✕ goes back"), null, null, languages = false)
-            else KeyboardView.Band(L("✦ Consigne", "✦ Instruction"), L("Par exemple : en anglais, ton détendu", "For example: in French, relaxed tone"), e.content, e.cursor, e.composingStart, e.composingEnd,
-                L("↵ reformule · ✕ revient", "↵ rewrites · ✕ goes back"), null, null, languages = false)
             return
         }
         val note = when {
@@ -1368,11 +1362,11 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private fun langNameFr(c: String) = NAMES_FR[c] ?: c
     private val NAMES_FR = mapOf(
         "fr" to "Français", "en" to "Anglais", "es" to "Espagnol", "de" to "Allemand", "it" to "Italien", "pt" to "Portugais",
-        "nl" to "Néerlandais", "pl" to "Polonais", "cs" to "Tchèque", "uk" to "Ukrainien", "ru" to "Russe",
+        "nl" to "Néerlandais", "pl" to "Polonais", "cs" to "Tchèque", "uk" to "Ukrainien", "ru" to "Russe", "sk" to "Slovaque", "zh" to "Chinois",
     )
     private val NAMES_EN = mapOf(
         "fr" to "French", "en" to "English", "es" to "Spanish", "de" to "German", "it" to "Italian", "pt" to "Portuguese",
-        "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech", "uk" to "Ukrainian", "ru" to "Russian",
+        "nl" to "Dutch", "pl" to "Polish", "cs" to "Czech", "uk" to "Ukrainian", "ru" to "Russian", "sk" to "Slovak", "zh" to "Chinese",
     )
 
     private fun catalog() = com.didyme.touche.moteurs.Catalog.get(this)
@@ -1515,88 +1509,177 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         bandTranslate.run()
     }
 
-    // --- Reformulation ---------------------------------------------------------------------------
+    // --- Aide IA -----------------------------------------------------------------------------------
     //
-    // Gemma 4 E2B (dans `:moteurs`) réécrit la sélection, ou tout le champ. Le champ de l'app n'est
-    // modifié qu'au toucher de « Remplacer » ou « Insérer » ; « Annuler » remet l'original.
+    // Un seul panneau, qui part du texte trouvé : la sélection, le champ, une copie récente, ou rien
+    // (voir [Aid]). Gemma, dans `:moteurs`, réécrit le texte de l'utilisateur, ou répond à une demande :
+    // l'échange vit là-bas tant que le panneau est ouvert, puis il est oublié. Le champ de l'app n'est
+    // modifié qu'au toucher du bouton principal ; « Annuler » remet l'original.
 
-    /** Le texte à reformuler, et où il est dans le champ. */
-    private class RwSource(val text: String, val start: Int, val end: Int, val whole: Boolean)
+    /** Un texte du champ, et où il s'y trouve. */
+    private class RwSource(val text: String, val start: Int, val end: Int)
     private class RwUndo(val start: Int, val written: String, val original: String)
+    /** Une réécriture. [to] : traduction, et sa langue d'arrivée ; [own] : le résultat peut remplacer le texte du champ. */
+    private class AidJob(val input: String, val title: String, val instruction: String, val own: Boolean, val from: String? = null, val to: String? = null)
+    /** Une demande et sa réponse (null : en cours) ; [shown] : la demande telle qu'on l'affiche. */
+    private class AidTurn(val shown: String?, val sent: String, var answer: String? = null)
+    private enum class AidScreen { HOME, CHOICES, ANSWER }
 
-    private var rwPanel: RewritePanel? = null
-    private var rwSource: RwSource? = null
-    private var rwSeq = 0
-    private var rwKey: String? = null
-    private var rwInstruction = ""
-    private var rwVariant = 0
-    private var rwResult: String? = null
+    private var aidPanel: AidPanel? = null
+    private var aidScreen = AidScreen.HOME
+    /** Les textes que l'on peut prendre, lus à l'ouverture (le bandeau a ensuite son propre curseur). */
+    private val aidTexts = java.util.EnumMap<Aid.Source, String>(Aid.Source::class.java)
+    /** Où sont ceux du champ. */
+    private val aidPlaces = java.util.EnumMap<Aid.Source, RwSource>(Aid.Source::class.java)
+    private var aidSource = Aid.Source.NONE
+    private var aidCopyAge = Long.MAX_VALUE
+    private var aidTitle = ""
+    /** La réécriture affichée ; null : un échange ([aidTurns]). */
+    private var aidJob: AidJob? = null
+    private var aidVariant = 0
+    private val aidTurns = ArrayList<AidTurn>()
+    /** Le texte joint à l'échange, avec sa première demande. */
+    private var aidAttached: String? = null
+    private var aidAttachedName = ""
+    /** Gemma écrit : [aidSeq] est attendu. */
+    private var aidBusy = false
+    private var aidSeq = 0
+    private var aidCount = 0
+    /** La dernière réponse complète. */
+    private var aidResult: String? = null
+    /** La conversation de `:moteurs` est perdue (erreur) : la demande suivante en ouvre une autre. */
+    private var aidLost = false
+    /** Le panneau se ferme pour écrire dans le bandeau : rien n'est oublié. */
+    private var aidKeep = false
+    /** Le bandeau sert à écrire une demande. */
+    private var aidBand = false
+    /** Le curseur de l'app pendant que le bandeau a le sien. */
+    private var aidCursor = 0 to 0
+    private var resumeAid = false
     private var rwReady = false
     private var rwUndo: RwUndo? = null
-    /** Une consigne libre à lancer dès que le panneau rouvre. */
-    private var rwPending: String? = null
-    private var resumeRewrite = false
-    /** Le bandeau sert à écrire une consigne (et non à traduire). */
+    /** Le bandeau sert à écrire une demande ou une recherche (et non à traduire). */
     private var consigne = false
 
-    /** L'outil Gemma : Reformuler s'il y a du texte, sinon Demander. */
-    private fun openGemma() {
-        rwSource = readSource()
-        if (rwSource != null) openPanel(Panel.REWRITE) else openAsk()
+    private fun openAid() {
+        if (bandEditor != null) closeBand(commit = true)
+        aidEnd()
+        workerHandler.post { textLanguage }
+        readAidTexts()
+        aidSource = Aid.source(aidTexts.keys, aidCopyAge)
+        openPanel(Panel.AID)
     }
 
-    /** La sélection, sinon tout le champ (sans les blancs autour). */
-    private fun readSource(): RwSource? {
-        val ic = currentInputConnection ?: return null
-        if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
-        val a = minOf(selStart, selEnd); val b = maxOf(selStart, selEnd)
-        val raw: RwSource = if (a >= 0 && b > a && !ic.getSelectedText(0).isNullOrBlank()) {
-            RwSource(ic.getSelectedText(0).toString(), a, b, false)
-        } else {
+    private fun readAidTexts() {
+        val ic = currentInputConnection
+        if (ic != null) {
+            if (typed.isNotEmpty()) { ic.finishComposingText(); resetComposing() }
             val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0)
-            if (et?.text != null) RwSource(et.text.toString(), et.startOffset, et.startOffset + et.text.length, true)
+            ic.getSelectedText(0)?.toString()?.let { t ->
+                val at = if (et != null && et.selectionStart >= 0) et.startOffset + minOf(et.selectionStart, et.selectionEnd) else minOf(selStart, selEnd)
+                keepPlace(Aid.Source.SELECTION, t, at)
+            }
+            if (et?.text != null) keepPlace(Aid.Source.FIELD, et.text.toString(), et.startOffset)
             else {
                 val before = ic.getTextBeforeCursor(10_000, 0)?.toString() ?: ""
-                val after = ic.getTextAfterCursor(10_000, 0)?.toString() ?: ""
-                val cur = maxOf(selEnd, 0)
-                RwSource(before + after, cur - before.length, cur + after.length, true)
+                keepPlace(Aid.Source.FIELD, before + (ic.getTextAfterCursor(10_000, 0)?.toString() ?: ""), maxOf(selEnd, 0) - before.length)
             }
         }
-        val lead = raw.text.length - raw.text.trimStart().length
-        val trail = raw.text.length - raw.text.trimEnd().length
-        if (raw.text.isBlank() || raw.start < 0) return null
-        return RwSource(raw.text.trim(), raw.start + lead, raw.end - trail, raw.whole)
+        val now = System.currentTimeMillis()
+        Media.clips.recent(now, AID_COPY_MS)?.let { c ->
+            c.text.trim().takeIf { it.isNotEmpty() }?.let { aidTexts[Aid.Source.COPY] = it; aidCopyAge = now - c.time }
+        }
+    }
+
+    /** Sans les blancs autour, pour ne remplacer que le texte lui-même. */
+    private fun keepPlace(s: Aid.Source, raw: String, start: Int) {
+        val text = raw.trim()
+        if (text.isEmpty() || start < 0) return
+        val at = start + raw.length - raw.trimStart().length
+        aidTexts[s] = text
+        aidPlaces[s] = RwSource(text, at, at + text.length)
     }
 
     private fun rewriteMissing() = !com.didyme.touche.moteurs.Gemma.installed(this)
 
-    private fun rewritePanel(): View {
-        val theme = KeyboardTheme.resolve(this, prefs.theme)
-        val p = RewritePanel(this, theme, this, rewriteHost, com.didyme.touche.moteurs.Rewriter.STYLES.toList(), prefs.rewriteRecent)
-        rwPanel = p
-        rwKey = null; rwResult = null; rwReady = false
-        val src = rwSource ?: run { p.showError(L("Rien à reformuler : écrivez ou sélectionnez un texte.", "Nothing to rewrite: type or select some text.")); return p }
-        val words = src.text.split(Regex("\\s+")).count { it.isNotEmpty() }
-        p.setMeta((if (src.whole) L("Tout le champ", "Whole field") else L("Sélection", "Selection")) + " · " + L("$words mot${if (words > 1) "s" else ""}", "$words word${if (words > 1) "s" else ""}"))
-        val max = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
-        when {
-            src.text.length > max -> p.showError(L("Ce texte est trop long pour Gemma (${src.text.length} caractères, $max au plus). Sélectionnez-en une partie.", "This text is too long for Gemma (${src.text.length} characters, $max at most). Select part of it."))
-            rewriteMissing() -> showRewriteMissing(p)
-            else -> {
-                // Gemma se charge pendant que l'on choisit un style.
-                engines.rewritePrepare(prefs.rewriteGpu)
-                rwPending?.let { c -> rwPending = null; main.post { runRewrite(c, c, 0) } }
-            }
-        }
-        return p
+    private fun aidPanelView(): View {
+        aidPanel = AidPanel(this, KeyboardTheme.resolve(this, prefs.theme), this, aidHost, mic = fieldMic,
+            compact = (view?.keysHeight ?: 0) + aidExtra() < 340 * resources.displayMetrics.density)
+        // Gemma se charge pendant que l'on choisit.
+        if (rewriteMissing()) showAidMissing() else { if (aidScreen == AidScreen.HOME) engines.rewritePrepare(prefs.rewriteGpu); renderAid() }
+        return aidPanel!!
     }
 
-    private fun showRewriteMissing(p: RewritePanel, ids: List<String> = listOf(com.didyme.touche.moteurs.Gemma.toInstall(this))) {
-        val alive = { rwPanel === p && panel == Panel.REWRITE }
-        val show = { showRewriteMissing(p, ids) }
-        val ready = { openGemma() }
-        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(ids), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
-            if (onNeed(ids, "Pour reformuler vos messages", alive, show, ready)) resumeRewrite = true
+    private fun aidStrip(title: String, back: Boolean) { view?.stripBack = back; view?.stripTitle = title }
+
+    private fun renderAid() {
+        val p = aidPanel ?: return
+        val text = aidTexts[aidSource]
+        when (aidScreen) {
+            AidScreen.HOME -> if (text == null) {
+                aidStrip(L("Que voulez-vous faire ?", "What would you like to do?"), back = false)
+                p.showStarts(if (aidTexts.isEmpty()) null else if (aidTexts.keys == setOf(Aid.Source.COPY)) L("Prendre le texte copié plus tôt", "Use the text copied earlier") else L("Partir d'un texte", "Start from a text"))
+            } else {
+                aidStrip(L("Que faire de ce texte ?", "What to do with this text?"), back = false)
+                val to = langName(aidLanguages(text).second)
+                val fresh = aidSource == Aid.Source.COPY && aidCopyAge <= Aid.FRESH_COPY_MS
+                p.showText(if (fresh) L("Texte que vous venez de copier", "Text you just copied") else aidSource.label, text, tooLong(text),
+                    Aid.actions(aidSource).map { it to it.label(to) },
+                    if (aidSource.own) L("Ou dites ce que vous voulez…", "Or say what you want…") else L("Ou posez une question dessus…", "Or ask a question about it…"))
+            }
+            AidScreen.CHOICES -> {
+                aidStrip(L("Quel texte ?", "Which text?"), back = true)
+                p.showChoices(aidTexts.map { (s, t) -> Triple(s, s.label, t) } +
+                    Triple(Aid.Source.NONE, Aid.Source.NONE.label, L("Écrire un nouveau message, trouver une idée, poser une question", "Write a new message, find an idea, ask a question")), aidSource)
+            }
+            AidScreen.ANSWER -> {
+                aidStrip(aidTitle, back = true)
+                val job = aidJob
+                val apply = when {
+                    job?.own != true -> L("Insérer dans mon message", "Insert into my message")
+                    aidSource == Aid.Source.SELECTION -> L("Remplacer la sélection", "Replace the selection")
+                    else -> L("Remplacer mon message", "Replace my message")
+                }
+                if (job != null) p.showAnswer(emptyList(), null, apply, L("Demander un changement…", "Ask for a change…"))
+                else p.showAnswer(aidTurns.dropLast(1).map { it.shown to (it.answer ?: "") }, aidTurns.lastOrNull()?.shown, apply, L("Demander autre chose…", "Ask something else…"))
+                aidResult?.let { p.showResult(it, true, aidChip()) } ?: p.showWaiting(aidWaiting())
+            }
+        }
+    }
+
+    private fun aidWaiting() = if (rwReady) L("Gemma écrit…", "Gemma is writing…") else L("Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).", "Preparing Gemma… a few seconds (a bit longer the very first time).")
+
+    private fun aidChip() = engines.gemmaUnit == com.didyme.touche.moteurs.Rewriter.CHIP_UNIT
+
+    private fun tooLong(t: String): String? {
+        val max = com.didyme.touche.moteurs.Rewriter.MAX_CHARS
+        if (t.length <= max) return null
+        return L("Ce texte est trop long pour Gemma : ${t.length} caractères, $max au plus. ", "This text is too long for Gemma: ${t.length} characters, $max at most. ") +
+            if (aidSource == Aid.Source.COPY) L("Copiez-en une partie.", "Copy part of it.") else L("Sélectionnez-en une partie, puis rouvrez l'aide.", "Select part of it, then open this help again.")
+    }
+
+    /** De quelle langue (null : inconnue) vers laquelle traduire [text]. */
+    private fun aidLanguages(text: String): Pair<String?, String> {
+        val from = languageOf(text)
+        val kept = prefs.translateTo[currentInputEditorInfo?.packageName ?: ""]?.removePrefix("<")
+        return Aid.languages(com.didyme.touche.Lang.french, from ?: if (aidSource.own && com.didyme.touche.Lang.french) "fr" else null, kept?.takeIf { com.didyme.touche.moteurs.Rewriter.suits("fr", it) })
+    }
+
+    /** Les profils des 13 langues, lus à la première ouverture de l'aide. */
+    private val textLanguage by lazy { com.didyme.touche.predict.TextLanguage(assets.open("langid.txt").bufferedReader().readText()) }
+
+    /** La langue de [text], null si rien ne la dit. Quelques mots : le dictionnaire français les connaît mieux. */
+    private fun languageOf(text: String): String? =
+        if (text.length < 40 && looksFrench(text)) "fr" else textLanguage.guess(text)
+
+    private fun showAidMissing(ids: List<String> = listOf(com.didyme.touche.moteurs.Gemma.toInstall(this))) {
+        val p = aidPanel ?: return
+        aidStrip(L("Aide IA", "AI help"), back = false)
+        val alive = { aidPanel === p && panel == Panel.AID }
+        val show = { showAidMissing(ids) }
+        val ready = { openAid() }
+        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(ids), "Gemma 4 E2B · ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
+            if (onNeed(ids, "Pour l'aide à l'écriture", alive, show, ready)) resumeAid = true
         }
     }
 
@@ -1613,22 +1696,95 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
      * La consigne envoyée à Gemma. Il transforme volontiers une question en affirmation, et un
      * nouveau tirage redonnait la même phrase : on le lui dit explicitement.
      */
-    private fun fullInstruction(src: RwSource, instruction: String, previous: String?) = buildString {
-        append(instruction)
-        if (src.text.trimEnd().endsWith("?")) append(" Le texte est une question : la réécriture doit rester une question et finir par « ? ».")
-        if (previous != null) append(" Propose une formulation nettement différente de celle-ci : « $previous ».")
+    private fun fullInstruction(job: AidJob, previous: String?) = buildString {
+        append(if (job.to != null) "Traduis ce texte en ${langNameFr(job.to).lowercase()}, de façon naturelle." else job.instruction)
+        if (job.input.trimEnd().endsWith("?")) append(" Le texte est une question : la réécriture doit rester une question et finir par « ? ».")
+        // Un extrait suffit à s'en écarter, et le contexte est compté.
+        if (previous != null) append(" Propose une formulation nettement différente de celle-ci : « ${previous.take(600)} ».")
     }
 
-    private fun runRewrite(key: String, instruction: String, variant: Int) {
-        val p = rwPanel ?: return
-        val src = rwSource ?: return
-        if (src.text.length > com.didyme.touche.moteurs.Rewriter.MAX_CHARS || rewriteMissing()) return
-        rwSeq++
-        val previous = rwResult.takeIf { variant > 0 }
-        rwKey = key; rwInstruction = instruction; rwVariant = variant; rwResult = null
-        p.select(key)
-        p.showWaiting(if (rwReady) L("Gemma écrit…", "Gemma is writing…") else L("Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).", "Preparing Gemma… a few seconds (a bit longer the very first time)."))
-        engines.rewrite(rwSeq, src.text, fullInstruction(src, instruction, previous), variant, prefs.rewriteGpu)
+    /** Réécrit ou traduit ; [variant] > 0 : une autre version. */
+    private fun aidRewrite(job: AidJob, variant: Int = 0) {
+        val previous = aidResult.takeIf { variant > 0 }
+        aidForget()
+        aidJob = job; aidVariant = variant; aidTitle = job.title.replaceFirstChar { it.uppercase() }
+        aidStart()
+        if (job.to != null && previous == null) engines.translate(aidSeq, job.input, job.from?.let { langNameFr(it).lowercase() }, langNameFr(job.to).lowercase(), prefs.rewriteGpu)
+        else {
+            // La langue du texte est nommée, sauf si l'on en demande une autre, ou si c'est déjà celle des consignes.
+            val lang = if (job.to != null || Aid.namesLanguage(job.instruction)) null else languageOf(job.input)?.takeIf { it != "fr" }
+            engines.rewrite(aidSeq, job.input, fullInstruction(job, previous), lang?.let { langNameFr(it).lowercase() }, variant, prefs.rewriteGpu)
+        }
+    }
+
+    /** Une nouvelle demande, avec [attached] ou sans texte. */
+    private fun aidAsk(title: String, shown: String?, question: String, attached: String?, name: String) {
+        aidForget()
+        aidTitle = title; aidAttached = attached; aidAttachedName = name
+        aidSend(shown, question)
+    }
+
+    /** La demande part, la première ou la suite de l'échange. */
+    private fun aidSend(shown: String?, question: String) {
+        val fresh = aidTurns.isEmpty() || aidLost
+        aidLost = false
+        aidTurns += AidTurn(shown, question)
+        aidStart()
+        val date = if (prefs.askDate) java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", java.util.Locale.FRANCE)) else null
+        engines.ask(aidSeq, question, aidAttached.takeIf { fresh }, aidAttachedName, fresh, !prefs.askDetailed, date, prefs.rewriteGpu)
+    }
+
+    private fun aidStart() {
+        aidSeq = AID_SEQ + ++aidCount
+        aidBusy = true
+        aidResult = null
+        aidScreen = AidScreen.ANSWER
+        renderAid()
+    }
+
+    /** La demande écrite dans le bandeau : sur le texte de départ, ou la suite de la réponse affichée. */
+    private fun aidRequest(t: String) {
+        val job = aidJob
+        val last = aidResult
+        when {
+            aidScreen == AidScreen.ANSWER && last != null && job != null ->
+                if (Aid.isQuestion(t)) aidAsk(L("Réponse", "Answer"), t, t, last, "le texte")
+                else { keepRequest(t, job.own); aidRewrite(requested(last, t, job.own)) }
+            aidScreen == AidScreen.ANSWER && aidTurns.isNotEmpty() -> {
+                aidTitle = L("Réponse", "Answer")
+                // Trop long pour le contexte : on repart du texte joint.
+                if (aidLength() + t.length > aidBudget()) aidAsk(aidTitle, t, t, aidAttached, aidAttachedName) else aidSend(t, t)
+            }
+            aidSource.own && !Aid.isQuestion(t) -> { keepRequest(t, true); aidRewrite(requested(aidTexts[aidSource]!!, t, own = true)) }
+            else -> aidAsk(L("Réponse", "Answer"), t, t, aidTexts[aidSource], aidSource.prompt)
+        }
+    }
+
+    /** Une consigne libre ; « en anglais » est une traduction. */
+    private fun requested(text: String, t: String, own: Boolean) = AidJob(text, t, t, own, to = Aid.translationTo(t))
+
+    /** Seules les consignes de réécriture sont retenues, pour être reproposées ; jamais les questions. */
+    private fun keepRequest(t: String, own: Boolean) { if (own) prefs.rewriteRecent = listOf(t) + prefs.rewriteRecent.filter { it != t } }
+
+    /** Ce que l'échange occupe déjà (caractères). */
+    private fun aidLength() = (aidAttached?.length ?: 0) + aidTurns.sumOf { it.sent.length + (it.answer?.length ?: 0) }
+
+    /** Le contexte de 2 048 jetons, moins la réponse et la consigne, à ≈ 3 caractères par jeton. */
+    private fun aidBudget() = (com.didyme.touche.moteurs.Rewriter.CONTEXT - 250 -
+        (if (prefs.askDetailed) com.didyme.touche.moteurs.Rewriter.DETAILED_TOKENS else com.didyme.touche.moteurs.Rewriter.BRIEF_TOKENS)) * 3
+
+    private fun onAidText(text: String, done: Boolean) {
+        rwReady = true
+        val job = aidJob
+        val shown = if (job?.own == true && aidSource == Aid.Source.SELECTION) fitExcerpt(text) else text
+        if (done) { aidBusy = false; aidResult = shown; if (job == null) aidTurns.lastOrNull()?.answer = shown }
+        aidPanel?.showResult(shown, done, aidChip())
+    }
+
+    private fun onAidError(error: String) {
+        aidBusy = false
+        if (aidJob == null) { aidLost = true; aidTurns.removeLastOrNull() }
+        aidPanel?.showError(L("Gemma n'a pas pu répondre : ", "Gemma could not answer: ") + error.take(160))
     }
 
     /**
@@ -1636,244 +1792,46 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
      * majuscule et un point, même quand on lui demande de ne pas le faire.
      */
     private fun fitExcerpt(text: String): String {
-        val src = rwSource ?: return text
-        if (src.whole || text.isEmpty()) return text
+        val src = aidTexts[Aid.Source.SELECTION] ?: return text
+        if (text.isEmpty()) return text
         var t = text
-        val first = src.text.first()
+        val first = src.first()
         val word = t.takeWhile { !it.isWhitespace() }
         if (first.isLowerCase() && t.first().isUpperCase() && word.drop(1).none { it.isUpperCase() }) t = t.replaceFirstChar { it.lowercase() }
-        if (src.text.last() !in ".!?…" && t.last() == '.' && !t.endsWith("...")) t = t.dropLast(1)
+        if (src.last() !in ".!?…" && t.last() == '.' && !t.endsWith("...")) t = t.dropLast(1)
         return t
     }
 
-    private fun unitLabel(): String = "GEMMA 4 E2B · " + when (val u = engines.gemmaUnit) {
-        com.didyme.touche.moteurs.Rewriter.CHIP_UNIT -> "TENSOR G6"
-        else -> u ?: if (prefs.rewriteGpu) "GPU" else "CPU"
+    /** La réponse affichée est oubliée, dans `:moteurs` aussi ; les textes restent. */
+    private fun aidForget() {
+        if (aidBusy) engines.rewriteStop()
+        if (aidTurns.isNotEmpty() || aidLost) engines.askEnd()
+        aidBusy = false; aidSeq = -1; aidLost = false; aidJob = null; aidResult = null
+        aidTurns.clear(); aidAttached = null
     }
 
-    /** Remplace le texte d'origine par la proposition, ou l'ajoute après lui ([insert]). */
-    private fun applyRewrite(insert: Boolean) {
-        val src = rwSource ?: return
-        val out = rwResult?.takeIf { it.isNotBlank() } ?: return
+    /** Fin de l'aide : plus rien n'est gardé. */
+    private fun aidEnd() {
+        aidForget()
+        aidTexts.clear(); aidPlaces.clear(); aidCopyAge = Long.MAX_VALUE
+        aidSource = Aid.Source.NONE; aidScreen = AidScreen.HOME
+    }
+
+    /** Remplace le texte d'origine par la réponse. */
+    private fun replaceWithAnswer(out: String) {
+        val src = aidPlaces[aidSource] ?: return
         val ic = currentInputConnection ?: return
+        // L'app a pu changer son texte entre-temps : on n'écrase que le texte lu à l'ouverture.
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0)
+        if (et?.text != null && !et.text.toString().regionMatches(src.start - et.startOffset, src.text, 0, src.text.length)) { insertAnswer(out); return }
         pendingEdits++
         ic.beginBatchEdit()
         ic.finishComposingText()
-        if (insert) {
-            ic.setSelection(src.end, src.end)
-            ic.commitText((if (src.whole || '\n' in src.text) "\n\n" else " ") + out, 1)
-            rwUndo = null
-        } else {
-            ic.setSelection(src.start, src.end)
-            ic.commitText(out, 1)
-            rwUndo = RwUndo(src.start, out, src.text)
-        }
+        ic.setSelection(src.start, src.end)
+        ic.commitText(out, 1)
         ic.endBatchEdit()
+        rwUndo = RwUndo(src.start, out, src.text)
         panelBack()
-    }
-
-    /** Remet le texte d'origine, si la proposition est toujours là telle quelle. */
-    private fun undoRewrite() {
-        val u = rwUndo ?: return
-        rwUndo = null
-        val ic = currentInputConnection ?: return
-        pendingEdits++
-        ic.beginBatchEdit()
-        ic.setSelection(u.start, u.start + u.written.length)
-        if (ic.getSelectedText(0)?.toString() == u.written) ic.commitText(u.original, 1)
-        else ic.setSelection(u.start + u.written.length, u.start + u.written.length)
-        ic.endBatchEdit()
-        showSuggestions()
-    }
-
-    // --- Demander à Gemma -------------------------------------------------------------------------
-    //
-    // Une question libre, écrite dans le bandeau, avec ou sans texte joint (la sélection, le champ,
-    // la dernière copie). La conversation vit dans `:moteurs` tant que le panneau est ouvert ; rien
-    // n'est gardé ensuite, ni ici ni là-bas.
-
-    /** Le texte joint : puce, nom affiché, et nom donné à Gemma (en français, comme ses consignes). */
-    private enum class AskWith(private val chipFr: String, private val chipEn: String, val prompt: String, private val labelEn: String) {
-        NONE("Rien", "None", "", ""), SELECTION("Sélection", "Selection", "la sélection", "the selection"),
-        FIELD("Champ", "Field", "le champ", "the field"), COPY("Copie", "Copy", "la dernière copie", "the last copy");
-
-        val chip: String get() = L(chipFr, chipEn)
-        val label: String get() = L(prompt, labelEn)
-    }
-
-    private var askPanel: AskPanel? = null
-    /** Le bandeau sert à écrire une question. */
-    private var askBand = false
-    /** Les textes que l'on peut joindre, lus à l'ouverture (le bandeau a ensuite son propre curseur). */
-    private val askTexts = HashMap<AskWith, String>()
-    private var askWith = AskWith.NONE
-    /** Le texte joint à la conversation en cours (fixé à la première question). */
-    private var askSentWith = AskWith.NONE
-    /** Questions et réponses (null : en cours). */
-    private val askTurns = ArrayList<Pair<String, String?>>()
-    private var askSeq = 0
-    private var askCount = 0
-    private var askPending: String? = null
-    /** La conversation de `:moteurs` est perdue (erreur) : la question suivante en ouvre une autre. */
-    private var askLost = false
-    /** Le panneau se ferme pour une question de suite : la conversation reste. */
-    private var askFollowing = false
-    private var resumeAsk = false
-
-    private fun openAsk() {
-        askEnd()
-        askTexts.clear()
-        val ic = currentInputConnection
-        if (typed.isNotEmpty()) { ic?.finishComposingText(); resetComposing() }
-        ic?.getSelectedText(0)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { askTexts[AskWith.SELECTION] = it }
-        ic?.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0)
-            ?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { askTexts[AskWith.FIELD] = it }
-        Media.clips.recent(System.currentTimeMillis(), Long.MAX_VALUE)?.text?.trim()?.takeIf { it.isNotEmpty() }?.let { askTexts[AskWith.COPY] = it }
-        val sel = askTexts[AskWith.SELECTION]
-        askWith = if (sel != null && sel.length <= ASK_MAX_ATTACHED) AskWith.SELECTION else AskWith.NONE
-        if (rewriteMissing()) { openPanel(Panel.ASK); return }
-        // Gemma se charge pendant que l'on écrit la question.
-        engines.rewritePrepare(prefs.rewriteGpu)
-        openAskBand()
-    }
-
-    private fun openAskBand() {
-        val v = view ?: return
-        if (bandEditor != null) return
-        askBand = true
-        consigne = true
-        bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
-        fieldSuggests = prefs.suggestions; fieldCorrects = fieldSuggests && prefs.autoCorrect; fieldLearns = fieldSuggests && prefs.learn
-        fieldCapsSentences = false
-        selStart = 0; selEnd = 0; pendingEdits = 0
-        resetComposing(); sentenceStart = false; prevWord = null
-        renderBand(); updateAutoCaps(); showSuggestions()
-    }
-
-    private fun renderAskBand(e: BandEditor) {
-        val first = askTurns.isEmpty() || askLost
-        val att = if (first) askTexts[askWith] else null
-        view?.band = KeyboardView.Band(
-            L("Demander à Gemma", "Ask Gemma"), if (first) L("Votre question…", "Your question…") else L("Votre question de suite…", "Your follow-up question…"), e.content, e.cursor, e.composingStart, e.composingEnd,
-            if (first) null else L("suite de l'échange", "follow-up"), att, att?.let { L("Texte joint · ", "Attached text · ") + "${askWith.label} · ${words(it)}" }, languages = false,
-            chips = if (first) AskWith.entries.map { it.chip } else null, chipOn = askWith.ordinal,
-            chipsOff = AskWith.entries.filter { it != AskWith.NONE && it !in askTexts }.map { it.ordinal }.toSet(),
-            tabs = GEMMA_TABS, tabOn = 1, tabsOff = if (askCanRewrite()) emptySet() else setOf(0),
-        )
-    }
-
-    private fun words(t: String): String { val n = t.split(Regex("\\s+")).count { it.isNotEmpty() }; return L("$n mot${if (n > 1) "s" else ""}", "$n word${if (n > 1) "s" else ""}") }
-
-    /** Du texte à reformuler : la sélection ou le champ, lus à l'ouverture. */
-    private fun askCanRewrite() = AskWith.SELECTION in askTexts || AskWith.FIELD in askTexts
-
-    /** L'onglet Reformuler du bandeau : la question en cours est abandonnée. */
-    override fun bandTab(index: Int) {
-        if (!askBand || index != 0 || !askCanRewrite()) return
-        askEnd()
-        askBand = false
-        rwSource = null
-        closeConsigne(null)
-    }
-
-    override fun bandChip(index: Int) {
-        if (!askBand) return
-        val w = AskWith.entries.getOrNull(index) ?: return
-        val t = askTexts[w]
-        if (t != null && t.length > ASK_MAX_ATTACHED) { flash(L("Trop long pour Gemma : ${t.length} caractères, $ASK_MAX_ATTACHED au plus", "Too long for Gemma: ${t.length} characters, $ASK_MAX_ATTACHED at most")); return }
-        askWith = w
-        renderBand()
-    }
-
-    /** ↵ ([question]) ou ✕ (null) dans le bandeau. */
-    private fun askBandClosed(question: String?) {
-        if (question == null) {
-            // ✕ : retour au panneau s'il y a déjà un échange, sinon au clavier.
-            if (askTurns.isNotEmpty()) openPanel(Panel.ASK) else { askEnd(); showSuggestions() }
-            return
-        }
-        askPending = question
-        openPanel(Panel.ASK)
-    }
-
-    private fun askPanelView(): View {
-        val theme = KeyboardTheme.resolve(this, prefs.theme)
-        val p = AskPanel(this, theme, this, askHost, rewriteOff = !askCanRewrite())
-        askPanel = p
-        if (rewriteMissing()) { showAskMissing(p); return p }
-        // Une question de suite trop longue pour le contexte : on repart d'une nouvelle conversation.
-        val q = askPending
-        if (q != null && askTurns.isNotEmpty() && askLength() + q.length > askBudget()) {
-            flash(L("Échange trop long pour Gemma : nouvelle question", "Exchange too long for Gemma: new question"))
-            askEnd()
-        }
-        if (askTurns.isEmpty() || askLost) askSentWith = askWith.takeIf { it in askTexts } ?: AskWith.NONE
-        val att = askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE }
-        p.setAttached(askSentWith.label.takeIf { att != null }, att)
-        askTurns.forEach { (q0, a) -> p.addQuestion(q0); if (a != null) p.showAnswer(a, true, askFoot(null)) }
-        askMeta()
-        askPending = null
-        if (q != null) main.post { runAsk(q) }
-        return p
-    }
-
-    private fun askMeta() {
-        val att = askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE }
-        val n = askTurns.size + (if (askPending != null) 1 else 0)
-        askPanel?.setMeta((if (att != null) L("Avec ", "With ") + "${askSentWith.label} · ${words(att)}" else L("Sans texte", "No text")) +
-            if (n > 1) L(" · $n échanges", " · $n exchanges") else "")
-    }
-
-    private fun askFoot(ms: Long?) = unitLabel() + (if (ms != null) " · ${"%.1f".format(com.didyme.touche.Lang.locale, ms / 1000f)} s" else "") + L(" · HORS LIGNE, PEUT SE TROMPER", " · OFFLINE, MAY BE WRONG")
-
-    /** Ce que la conversation occupe déjà (caractères). */
-    private fun askLength() = (askTexts[askSentWith]?.takeIf { askSentWith != AskWith.NONE }?.length ?: 0) + askTurns.sumOf { it.first.length + (it.second?.length ?: 0) }
-
-    /** Le contexte de 2 048 jetons, moins la réponse et la consigne, à ≈ 3 caractères par jeton. */
-    private fun askBudget() = (com.didyme.touche.moteurs.Rewriter.CONTEXT - 250 -
-        (if (prefs.askDetailed) com.didyme.touche.moteurs.Rewriter.DETAILED_TOKENS else com.didyme.touche.moteurs.Rewriter.BRIEF_TOKENS)) * 3
-
-    private fun runAsk(question: String) {
-        val p = askPanel ?: return
-        if (rewriteMissing()) return
-        val fresh = askTurns.isEmpty() || askLost
-        if (askLost) askLost = false
-        askSeq = ASK_SEQ + ++askCount
-        askTurns += question to null
-        askMeta()
-        p.addQuestion(question)
-        p.showWaiting(if (rwReady) L("Gemma écrit…", "Gemma is writing…") else L("Préparation de Gemma… quelques secondes (la toute première fois, un peu plus).", "Preparing Gemma… a few seconds (a bit longer the very first time)."))
-        val att = if (fresh) askTexts[askSentWith].takeIf { askSentWith != AskWith.NONE } else null
-        val date = if (prefs.askDate) java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", java.util.Locale.FRANCE)) else null
-        engines.ask(askSeq, question, att, askSentWith.prompt, fresh, !prefs.askDetailed, date, prefs.rewriteGpu)
-    }
-
-    private fun onAnswer(text: String, done: Boolean, ms: Long) {
-        val p = askPanel ?: return
-        rwReady = true
-        if (done && askTurns.isNotEmpty()) askTurns[askTurns.size - 1] = askTurns.last().first to text
-        p.showAnswer(text, done, askFoot(if (done) ms else null))
-    }
-
-    private fun onAskError(error: String) {
-        askLost = true
-        if (askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askTurns.removeAt(askTurns.size - 1)
-        askPanel?.showError(L("Gemma n'a pas pu répondre : ", "Gemma could not answer: ") + error.take(160))
-    }
-
-    /** Fin de l'échange : `:moteurs` oublie la conversation. */
-    private fun askEnd() {
-        if (askTurns.isNotEmpty() || askLost) engines.askEnd()
-        askTurns.clear(); askLost = false; askSentWith = AskWith.NONE
-    }
-
-    private fun showAskMissing(p: AskPanel, ids: List<String> = listOf(com.didyme.touche.moteurs.Gemma.toInstall(this))) {
-        val alive = { askPanel === p && panel == Panel.ASK }
-        val show = { showAskMissing(p, ids) }
-        val ready = { openAsk() }
-        p.showNeed(gemmaNeedTitle(), gemmaNeedBody(ids), "Gemma 4 E2B ${mo(sizeOf(ids))}", needLabel(ids, alive, show, ready)) {
-            if (onNeed(ids, "Pour poser vos questions à Gemma", alive, show, ready)) resumeAsk = true
-        }
     }
 
     /** Écrit la réponse au curseur de l'app (après la sélection, sans la remplacer). */
@@ -1882,40 +1840,131 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
         val at = if (et != null) et.startOffset + maxOf(et.selectionStart, et.selectionEnd) else maxOf(selStart, selEnd)
         if (at < 0) return
+        val before = if (et?.text != null) et.text.toString().take((at - et.startOffset).coerceAtLeast(0)).takeLast(1) else ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
         pendingEdits++
         ic.beginBatchEdit()
         ic.finishComposingText()
         ic.setSelection(at, at)
-        val before = ic.getTextBeforeCursor(1, 0)?.toString() ?: ""
         val out = (if (before.isNotEmpty() && !before.last().isWhitespace()) (if ('\n' in text) "\n\n" else " ") else "") + text
         ic.commitText(out, 1)
         ic.endBatchEdit()
         rwUndo = RwUndo(at, out, "")
-        askTexts[AskWith.FIELD] = out
-        askPanel?.setRewriteOff(false)
-        flash(L("Réponse insérée", "Answer inserted"))
+        panelBack()
     }
 
-    private val askHost = object : AskHost {
-        override fun askInsert() { askTurns.lastOrNull()?.second?.takeIf { it.isNotBlank() }?.let { insertAnswer(it) } }
-        override fun askCopy() {
-            val out = askTurns.lastOrNull()?.second ?: return
+    /** Remet le texte d'origine, si la proposition est toujours là telle quelle. */
+    private fun undoRewrite() {
+        val u = rwUndo ?: return
+        rwUndo = null
+        val ic = currentInputConnection ?: return
+        val end = u.start + u.written.length
+        // Lu avant de modifier : dans un champ Compose, une sélection faite pendant un lot ne se lit qu'à la fin du lot.
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest().apply { hintMaxChars = 100_000 }, 0)
+        val there = if (et?.text != null) et.text.toString().regionMatches(u.start - et.startOffset, u.written, 0, u.written.length)
+            else { ic.setSelection(u.start, end); ic.getSelectedText(0)?.toString() == u.written }
+        if (!there) { ic.setSelection(end, end); showSuggestions(); return }
+        pendingEdits++
+        ic.beginBatchEdit()
+        ic.setSelection(u.start, end)
+        ic.commitText(u.original, 1)
+        ic.endBatchEdit()
+        showSuggestions()
+    }
+
+    /** Le bandeau, pour écrire une demande avec les touches (suggestions et correction comme d'habitude). */
+    private fun openAidBand(begin: String) {
+        val v = view ?: return
+        if (bandEditor != null) return
+        aidKeep = true; closePanel(); aidKeep = false
+        aidBand = true
+        consigne = true
+        aidCursor = selStart to selEnd
+        bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
+        fieldSuggests = prefs.suggestions; fieldCorrects = fieldSuggests && prefs.autoCorrect; fieldLearns = fieldSuggests && prefs.learn
+        fieldCapsSentences = false
+        selStart = 0; selEnd = 0; pendingEdits = 0
+        resetComposing(); sentenceStart = false; prevWord = null
+        if (begin.isNotEmpty()) bandEditor?.commitText(begin, 1)
+        v.enterIcon = Icons.send
+        switchTo(KeyType.LETTERS)
+        renderBand(); updateAutoCaps(); showSuggestions()
+    }
+
+    /** Les consignes déjà données, proposées dans le bandeau quand il s'agit de réécrire. */
+    private fun aidRecents(): List<String> =
+        if (if (aidScreen == AidScreen.ANSWER) aidJob?.own == true else aidSource.own) prefs.rewriteRecent else emptyList()
+
+    private fun renderAidBand(e: BandEditor) {
+        val follow = aidScreen == AidScreen.ANSWER
+        val title = when {
+            !follow -> L("Votre demande", "Your request")
+            aidJob != null -> L("Changer la réponse", "Change the answer")
+            else -> L("Continuer", "Continue")
+        }
+        val hint = when {
+            follow && aidJob != null -> L("Plus poli, ajoute merci, en anglais…", "More polite, add thanks, in French…")
+            follow -> L("Votre question de suite…", "Your follow-up question…")
+            aidSource.own -> L("Plus poli, ajoute merci, en anglais…", "More polite, add thanks, in French…")
+            else -> L("Votre question…", "Your question…")
+        }
+        view?.band = KeyboardView.Band(title, hint, e.content, e.cursor, e.composingStart, e.composingEnd, null, null, null, languages = false,
+            chips = aidRecents().map { if (it.length > 30) it.take(29).trim() + "…" else it }.takeIf { it.isNotEmpty() }, chipsLabel = L("Déjà demandé :", "Asked before:"),
+            pill = aidSource.about.takeIf { !follow && aidSource != Aid.Source.NONE }, tall = true)
+    }
+
+    /** ✕ de la pastille : la demande se passe du texte. */
+    override fun bandPill() { if (aidBand) { aidSource = Aid.Source.NONE; renderBand() } }
+
+    /** Une consigne déjà donnée : elle repart aussitôt. */
+    override fun bandChip(index: Int) { if (aidBand) aidRecents().getOrNull(index)?.let { closeConsigne(it) } }
+
+    /** La flèche, à gauche du titre : retour au choix. */
+    override fun stripBack() {
+        if (panel != Panel.AID) return
+        aidForget()
+        aidScreen = AidScreen.HOME
+        renderAid()
+    }
+
+    private val aidHost = object : AidHost {
+        override fun aidAction(a: Aid.Action) {
+            val text = aidTexts[aidSource] ?: return
+            val (from, to) = aidLanguages(text)
+            val title = a.label(langName(to))
+            when {
+                a == Aid.Action.TRANSLATE -> aidRewrite(AidJob(text, title, "", aidSource.own, from, to))
+                aidSource.own -> aidRewrite(AidJob(text, title, Aid.rewriting(a), own = true))
+                else -> aidAsk(title, null, Aid.question(a), text, aidSource.prompt)
+            }
+        }
+        override fun aidStart(s: Aid.Start) = openAidBand(s.begin)
+        override fun aidChange() { aidScreen = AidScreen.CHOICES; renderAid() }
+        override fun aidTake(s: Aid.Source) { aidSource = s; aidScreen = AidScreen.HOME; renderAid() }
+        override fun aidWrite(dictate: Boolean) {
+            if (aidBusy) return
+            openAidBand("")
+            if (dictate) openDictation()
+        }
+        override fun aidRetouch(r: Aid.Retouch) {
+            val job = aidJob
+            val last = aidResult ?: return
+            when {
+                job != null && r == Aid.Retouch.AGAIN -> aidRewrite(job, aidVariant + 1)
+                job != null -> aidRewrite(AidJob(last, r.label, r.rewriting, job.own))
+                // L'échange ne tient plus dans le contexte : la réponse est retouchée seule.
+                aidLost || aidLength() + r.followUp.length > aidBudget() ->
+                    aidRewrite(AidJob(last, r.label, if (r == Aid.Retouch.AGAIN) "Réécris ce texte autrement." else r.rewriting, own = false))
+                else -> aidSend(r.label, r.followUp)
+            }
+        }
+        override fun aidApply() {
+            val out = aidResult?.takeIf { it.isNotBlank() } ?: return
+            if (aidJob?.own == true) replaceWithAnswer(out) else insertAnswer(out)
+        }
+        override fun aidCopy() {
+            val out = aidResult ?: return
             (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                 .setPrimaryClip(android.content.ClipData.newPlainText("Touche", out))
-            flash(L("Réponse copiée", "Answer copied"))
-        }
-        override fun askFollowUp() {
-            askFollowing = true
-            closePanel()
-            askFollowing = false
-            openAskBand()
-        }
-        override fun askBack() = panelBack()
-        override fun askToRewrite() {
-            rwSource = readSource()
-            if (rwSource == null) { flash(L("Rien à reformuler : écrivez ou sélectionnez un texte", "Nothing to rewrite: type or select some text")); return }
-            closePanel()
-            openPanel(Panel.REWRITE)
         }
     }
 
@@ -2094,59 +2143,29 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         afterFrame { readContext(); updateAutoCaps(); showSuggestions() }
     }
 
-    /** Le bandeau, pour écrire une consigne libre (suggestions et correction comme d'habitude). */
-    private fun openConsigne() {
-        val v = view ?: return
-        if (bandEditor != null) return
-        consigne = true
-        bandEditor = BandEditor(v) { s, e, cs, ce -> onBandChanged(s, e, cs, ce) }
-        fieldSuggests = prefs.suggestions; fieldCorrects = fieldSuggests && prefs.autoCorrect; fieldLearns = fieldSuggests && prefs.learn
-        fieldCapsSentences = false
-        selStart = 0; selEnd = 0; pendingEdits = 0
-        resetComposing(); sentenceStart = false; prevWord = null
-        renderBand()
-        updateAutoCaps()
-        showSuggestions()
-    }
-
-    /** Ferme le bandeau de consigne et revient au panneau ; [text] : la consigne à lancer. */
+    /** Ferme le bandeau de demande ou de recherche, et revient au panneau ; [text] : ce qui est demandé (null : ✕). */
     private fun closeConsigne(text: String?) {
         val e = bandEditor ?: return
+        // Ce que la dictée relit encore ne doit pas s'écrire dans l'app.
+        if (panel == Panel.DICTATION) closePanel()
+        dictDrop = true; dictPartial = ""
         bandEditor = null
         consigne = false
         e.clear()
         view?.band = null
         resetComposing()
         currentInputEditorInfo?.let { readField(it) }
-        if (askBand) { askBand = false; askBandClosed(text); return }
-        if (klipyBand) {
-            klipyBand = false
-            if (text != null && text != klipyQuery) { klipyQuery = text; klipyItems = emptyList() }
-            openPanel(Panel.KLIPY)
+        if (aidBand) {
+            aidBand = false
+            selStart = aidCursor.first; selEnd = aidCursor.second
+            currentInputEditorInfo?.let { view?.enterIcon = enterIconFor(it) }
+            openPanel(Panel.AID)
+            if (text != null && !rewriteMissing()) aidRequest(text)
             return
         }
-        if (text != null) {
-            prefs.rewriteRecent = listOf(text) + prefs.rewriteRecent.filter { it != text }
-            rwPending = text
-        }
-        if (rwSource == null) rwSource = readSource()
-        openPanel(Panel.REWRITE)
-    }
-
-    private val rewriteHost = object : RewriteHost {
-        override fun rewriteWith(key: String, instruction: String) = runRewrite(key, instruction, 0)
-        override fun rewriteConsigne() { engines.rewriteStop(); closePanel(); openConsigne() }
-        override fun rewriteAgain() { rwKey?.let { runRewrite(it, rwInstruction, rwVariant + 1) } }
-        override fun rewriteReplace() = applyRewrite(insert = false)
-        override fun rewriteInsert() = applyRewrite(insert = true)
-        override fun rewriteCopy() {
-            val out = rwResult ?: return
-            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                .setPrimaryClip(android.content.ClipData.newPlainText("Touche", out))
-            flash(L("Proposition copiée", "Suggestion copied"))
-        }
-        override fun rewriteBack() = panelBack()
-        override fun rewriteToAsk() { closePanel(); openAsk() }
+        klipyBand = false
+        if (text != null && text != klipyQuery) { klipyQuery = text; klipyItems = emptyList() }
+        openPanel(Panel.KLIPY)
     }
 
     // --- Dictée ----------------------------------------------------------------------------------
@@ -2158,6 +2177,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     private var dictPanel: DictationPanel? = null
     /** Le micro vient d'être demandé : au retour dans le champ, la dictée reprend. */
     private var resumeDictation = false
+    /** La demande dictée à l'aide est partie : ce que la dictée relit encore est perdu. */
+    private var dictDrop = false
     private var recorder: Thread? = null
     @Volatile private var recording = false
     private var dictLive = false
@@ -2192,7 +2213,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         val lang = prefs.dictationLang
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             p.showNeed(L("Touche a besoin du micro", "Touche needs the microphone"), L("Seulement pendant la dictée. Le son ne quitte jamais le téléphone", "Only during dictation. The sound never leaves the phone") + if (BuildConfig.AUTONOMOUS) "." else L(" : Touche n'a pas la permission Réseau.", ": Touche has no Network permission."), null, L("Autoriser le micro", "Allow the microphone")) {
-                resumeDictation = true
+                if (aidBand) resumeAid = true else resumeDictation = true
                 startActivity(Intent(this, com.didyme.touche.ui.MicActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             return
@@ -2205,6 +2226,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         // les modèles soient prêts. On peut parler sans attendre le chargement.
         dictStart = SystemClock.elapsedRealtime()
         prefs.lastDictation = System.currentTimeMillis()
+        dictDrop = false
         engines.startDictation(lang)
         p.showMic(true, L("J'écoute · préparation…", "Listening · preparing…"))
         record()
@@ -2224,7 +2246,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 if (reserve) L(" Déjà là si Verbatim s'en sert.", " Already there if Verbatim uses it.") else L(" Depuis Hugging Face, vérifiés, puis gardés sur le téléphone.", " From Hugging Face, checked, then kept on the phone."),
             missing.joinToString(" · ") { "${catalog()[it]?.let { m -> if (m.id.startsWith("kroko")) "Kroko" else "Parakeet v3" }} ${mo(sizeOf(listOf(it)))}" },
             needLabel(missing, alive, show, ready),
-        ) { if (onNeed(missing, "Pour dicter en ${langNameFr(lang).lowercase()}", alive, show, ready)) resumeDictation = true }
+        ) { if (onNeed(missing, "Pour dicter en ${langNameFr(lang).lowercase()}", alive, show, ready)) { if (aidBand) resumeAid = true else resumeDictation = true } }
     }
 
     private fun stopDictation() {
@@ -2331,10 +2353,9 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             onBandTranslation(seq, text)
         }
         override fun onMissing(ids: List<String>) {
-            rwPanel?.let { if (panel == Panel.REWRITE) { showRewriteMissing(it, ids); return } }
-            askPanel?.let { if (panel == Panel.ASK) { showAskMissing(it, ids); return } }
+            if (panel == Panel.AID) { aidForget(); aidScreen = AidScreen.HOME; showAidMissing(ids); return }
             if (scanning != null) { scanFallback(); return }
-            if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) L("Gemma manque : installez-le dans Réserve", "Gemma is missing: install it in Réserve") else L("Gemma manque : ✦ Reformuler le télécharge", "Gemma is missing: ✦ Rewrite downloads it"); renderBand(); return }
+            if (trRunning) { trRunning = false; validateWhenTranslated = false; trNote = if (viaReserve()) L("Gemma manque : installez-le dans Réserve", "Gemma is missing: install it in Réserve") else L("Gemma manque : ✦ Aide IA le télécharge", "Gemma is missing: ✦ AI help downloads it"); renderBand(); return }
             if (dictPanel != null) { recording = false; showDictationMissing(ids) }
             else { bandMissing = ids; renderBand() }
         }
@@ -2346,8 +2367,8 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 cardGemma = -1
                 scanFallback()
                 if (trFallback >= 0) fallbackFailed()
-                if (trRunning || (panel == Panel.ASK && askTurns.isNotEmpty() && askTurns.last().second == null) || (panel == Panel.REWRITE && rwKey != null && rwResult == null)) onRewriteError(0, error)
-                else if (panel == Panel.ASK) askLost = true
+                if (trRunning || (panel == Panel.AID && aidBusy)) onRewriteError(0, error)
+                else if (aidTurns.isNotEmpty()) aidLost = true
             }
             if (seq == trFallback && seq > 0) fallbackFailed()
             android.util.Log.w("Touche", "moteurs : $error")
@@ -2362,26 +2383,19 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             android.util.Log.i("Touche", "dictée : micro → prête en $ms ms")
             record()
         }
-        override fun onPartial(text: String) { if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }
-        override fun onFinal(text: String) = dictationText(text, true)
+        override fun onPartial(text: String) { if (dictDrop) return; if (dictPanel != null || dictPartial.isNotEmpty()) dictationText(text, false) }
+        override fun onFinal(text: String) { if (!dictDrop) dictationText(text, true) }
         override fun onDiag(key: String, text: String) { if (prefs.dictationDiag) dictPanel?.diag(key, text) }
         override fun onDone() { if (dictPartial.isNotEmpty()) dictationText("", true) }
         override fun onRewriteReady() {
             rwReady = true
-            if (askPanel != null && askTurns.lastOrNull()?.second == null && askTurns.isNotEmpty()) askPanel?.showWaiting(L("Gemma écrit…", "Gemma is writing…"))
-            if (rwKey != null && rwResult == null) rwPanel?.showWaiting(L("Gemma écrit…", "Gemma is writing…"))
+            if (aidBusy) aidPanel?.showWaiting(aidWaiting())
         }
         override fun onRewrite(seq: Int, text: String, done: Boolean, ms: Long) {
             if (seq == cardGemma) { if (done) { cardGemma = -1; if (text.isNotBlank() && bandEditor != null) { cardText = text; renderBand() } }; return }
             if (seq == scanGemma) { if (done) { if (text.isBlank()) scanFallback() else { val p = scanning; scanGemma = -1; scanning = null; if (p != null) putScanned(p, text) } }; return }
             if (seq == trSeq && trRunning) { onGemmaTranslation(text, done); return }
-            if (seq == askSeq) { onAnswer(text, done, ms); return }
-            if (seq != rwSeq) return
-            val p = rwPanel ?: return
-            rwReady = true
-            val fitted = fitExcerpt(text)
-            if (done) rwResult = fitted
-            p.showResult(fitted, done, unitLabel() + if (done) " · ${"%.1f".format(com.didyme.touche.Lang.locale, ms / 1000f)} s" else L(" · sur le téléphone", " · on the phone"))
+            if (seq == aidSeq) onAidText(text, done)
         }
         override fun onRewriteError(seq: Int, error: String) {
             // Bergamot garde la carte du texte copié ; il traduit le texte scanné.
@@ -2392,9 +2406,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
                 bergamotTakesOver(trFor, L("Gemma a échoué", "Gemma failed")); return
             }
             // seq 0 : l'erreur ne répond à aucune demande précise (préparation, moteurs arrêtés).
-            if (if (seq == 0) panel == Panel.ASK else seq == askSeq) { onAskError(error); return }
-            if (seq != 0 && seq != rwSeq) return
-            rwPanel?.showError(L("Gemma n'a pas pu répondre : ", "Gemma could not answer: ") + error.take(160))
+            if (if (seq == 0) panel == Panel.AID else seq == aidSeq) onAidError(error)
         }
     }
 
@@ -2416,21 +2428,21 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
     }
 
     private enum class Tool(val icon: android.graphics.Path, private val fr: String, private val en: String, val fresh: Boolean) {
-        GEMMA(Icons.spark, "Gemma", "Gemma", false),
+        AID(Icons.spark, "Aide IA", "AI help", false),
         CLIPS(Icons.clipboard, "Copies", "Copies", false), GIFS(Icons.gif, "GIF", "GIF", false),
         TRANSLATE(Icons.translate, "Traduire", "Translate", false), DICTATE(Icons.mic, "Dictée", "Dictation", false),
         SCAN(Icons.scan, "Scanner", "Scanner", false), SETTINGS(Icons.settings, "Réglages", "Settings", false);
 
         val label: String get() = L(fr, en)
     }
-    /** Pas de Gemma dans un mot de passe ni un champ de chiffres. */
-    private val TOOLS get() = Tool.entries.filter { fieldMic || bandEditor != null || it != Tool.GEMMA }
+    /** Pas d'Aide IA dans un mot de passe ni un champ de chiffres. */
+    private val TOOLS get() = Tool.entries.filter { fieldMic || bandEditor != null || it != Tool.AID }
 
     override fun pickTool(index: Int) {
         val t = TOOLS.getOrNull(index) ?: return
         closeTools()
         when (t) {
-            Tool.GEMMA -> openGemma()
+            Tool.AID -> openAid()
             Tool.CLIPS -> openPanel(Panel.CLIPS)
             Tool.GIFS -> openPanel(if (klipyLast) Panel.KLIPY else Panel.GIFS)
             Tool.TRANSLATE -> openBand()
@@ -2468,14 +2480,14 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
             }
             Panel.LANGS -> langPanel()
             Panel.DICTATION -> dictationPanel()
-            Panel.REWRITE -> rewritePanel()
-            Panel.ASK -> askPanelView()
+            Panel.AID -> aidPanelView()
             Panel.NONE -> { closePanel(); return }
         }
         box.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         panel = p
         // Les GIF montent plus haut que les touches : sinon il n'en reste qu'une rangée visible.
-        v.panelExtra = if (p == Panel.GIFS || p == Panel.KLIPY || p == Panel.STICKERS) gifExtra() else 0
+        v.panelExtra = if (p == Panel.GIFS || p == Panel.KLIPY || p == Panel.STICKERS) gifExtra() else if (p == Panel.AID) aidExtra() else 0
+        if (p != Panel.AID) v.stripTitle = null
         v.panelOpen = true
         v.setSuggestions(arrayOfNulls(3), -1)
         slotText.fill(null)
@@ -2483,8 +2495,7 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
 
     private fun closePanel() {
         if (panel == Panel.DICTATION) stopDictation()
-        if (panel == Panel.REWRITE) { engines.rewriteStop(); rwPanel = null }
-        if (panel == Panel.ASK) { engines.rewriteStop(); askPanel = null; if (!askFollowing) askEnd() }
+        if (panel == Panel.AID) { aidPanel = null; view?.stripTitle = null; if (!aidKeep) aidEnd() }
         if (panel == Panel.KLIPY) { klipyPanelRef = null; com.didyme.touche.gif.KlipyClient.clearThumbnails() }
         panelBox?.removeAllViews()
         panel = Panel.NONE
@@ -2492,15 +2503,21 @@ class ToucheService : InputMethodService(), KeyboardView.Host, PanelHost,
         view?.panelOpen = false
     }
 
+    /** Hauteur ajoutée à l'Aide IA, pour montrer le texte, les six actions et le champ : 60 % de l'écran au plus. */
+    private fun aidExtra(): Int {
+        val d = resources.displayMetrics
+        return (160 * d.density).toInt().coerceAtMost((screenHeight() * 0.6f).toInt() - (view?.baseHeight ?: 0)).coerceAtLeast(0)
+    }
+
+    private fun screenHeight() = if (Build.VERSION.SDK_INT >= 30) (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).currentWindowMetrics.bounds.height()
+        else resources.displayMetrics.heightPixels
+
     /** Hauteur ajoutée aux panneaux de GIF : 130 dp, sans que le clavier passe 55 % de l'écran. */
     private fun gifExtra(): Int {
         val v = view ?: return 0
         val d = resources.displayMetrics
-        val screenH = if (Build.VERSION.SDK_INT >= 30) {
-            (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).currentWindowMetrics.bounds.height()
-        } else d.heightPixels
         val visible = v.measuredHeight - v.headroom - v.panelExtra
-        return (130 * d.density).toInt().coerceAtMost((screenH * 0.55f).toInt() - visible).coerceAtLeast(0)
+        return (130 * d.density).toInt().coerceAtMost((screenHeight() * 0.55f).toInt() - visible).coerceAtLeast(0)
     }
 
     override fun panelBack() {

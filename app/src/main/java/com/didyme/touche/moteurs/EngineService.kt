@@ -111,8 +111,8 @@ class EngineService : Service() {
                 val data = m.data
                 var last = 0L
                 val text = data.getString("text")!!
-                val message = data.getString("to")?.let { Rewriter.translation(text, data.getString("from")!!, it) }
-                    ?: Rewriter.message(text, data.getString("instruction")!!)
+                val message = data.getString("to")?.let { Rewriter.translation(text, data.getString("from"), it) }
+                    ?: Rewriter.message(text, data.getString("instruction")!!, data.getString("lang"))
                 val out = rewriter.rewrite(text, message, data.getInt("variant"), data.getBoolean("gpu")) { partial ->
                     // Au plus un envoi toutes les 50 ms : le clavier n'a pas à tout redessiner à chaque jeton.
                     val now = System.nanoTime()
@@ -203,6 +203,6 @@ object Msg {
     const val DIAG = 21
     /** Une question à Gemma ; la réponse revient comme une reformulation (PARTIAL, DONE, ERROR). */
     const val ASK = 22
-    /** Le panneau Demander est fermé : la conversation est oubliée. */
+    /** L'Aide IA est fermée : la conversation est oubliée. */
     const val ASK_END = 23
 }

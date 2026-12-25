@@ -109,16 +109,16 @@ class Engines(private val ctx: Context) {
     fun startDictation(lang: String) = send(Msg.DICT_START, Bundle().apply { putString("lang", lang) })
     fun audio(pcm: FloatArray) = send(Msg.DICT_AUDIO, Bundle().apply { putFloatArray("pcm", pcm) })
     fun stopDictation() = send(Msg.DICT_STOP, Bundle())
-    /** Charge Gemma en avance (à l'ouverture du panneau Reformuler). */
+    /** Charge Gemma en avance (à l'ouverture de l'Aide IA). */
     fun rewritePrepare(gpu: Boolean) = send(Msg.REWRITE_PREPARE, Bundle().apply { putBoolean("gpu", gpu) })
 
-    /** Réécrit [text] selon [instruction] ; la réponse arrive au fil de l'eau ([Listener.onRewrite]). */
-    fun rewrite(seq: Int, text: String, instruction: String, variant: Int, gpu: Boolean) = send(Msg.REWRITE, Bundle().apply {
-        putString("text", text); putString("instruction", instruction); putInt("variant", variant); putBoolean("gpu", gpu)
+    /** Réécrit [text] selon [instruction], dans sa langue [lang] (voir [Rewriter.message]) ; la réponse arrive au fil de l'eau ([Listener.onRewrite]). */
+    fun rewrite(seq: Int, text: String, instruction: String, lang: String?, variant: Int, gpu: Boolean) = send(Msg.REWRITE, Bundle().apply {
+        putString("text", text); putString("instruction", instruction); putString("lang", lang); putInt("variant", variant); putBoolean("gpu", gpu)
     }, seq)
 
-    /** Traduit [text] ; [from] et [to] : les noms des langues en français. Réponse par [Listener.onRewrite]. */
-    fun translate(seq: Int, text: String, from: String, to: String, gpu: Boolean) = send(Msg.REWRITE, Bundle().apply {
+    /** Traduit [text] ; [from] (null : inconnue) et [to] : les noms des langues en français. Réponse par [Listener.onRewrite]. */
+    fun translate(seq: Int, text: String, from: String?, to: String, gpu: Boolean) = send(Msg.REWRITE, Bundle().apply {
         putString("text", text); putString("from", from); putString("to", to); putBoolean("gpu", gpu)
     }, seq)
 

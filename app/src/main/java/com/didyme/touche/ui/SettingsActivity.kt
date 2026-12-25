@@ -288,7 +288,7 @@ class SettingsActivity : Activity() {
         Section.PREDICT -> L("Prédiction", "Prediction")
         Section.MEDIA -> L("Emoji, GIF et copies", "Emoji, GIFs and copies")
         Section.DICT -> L("Dictée et traduction", "Dictation and translation")
-        Section.GEMMA -> "Gemma"
+        Section.GEMMA -> L("Aide IA", "AI help")
         Section.PRIVACY -> L("Confidentialité", "Privacy")
         Section.HELP -> L("Aide et version", "Help and version")
         Section.LAB -> L("Labo", "Lab")
@@ -405,7 +405,7 @@ class SettingsActivity : Activity() {
             runOnUiThread {
                 set(Section.DICT, (if (dict) L("Dictée prête", "Dictation ready") else L("Dictée à installer", "Dictation to install")) +
                     " · " + L("traduction : $langs langue${if (langs > 1) "s" else ""}", "translation: $langs language${if (langs == 1) "" else "s"}"))
-                set(Section.GEMMA, (if (gemma != null) L("Prêt", "Ready") else L("À installer", "To install")) + " · $unit")
+                set(Section.GEMMA, (if (gemma != null) L("Gemma prêt", "Gemma ready") else L("Gemma à installer", "Gemma to install")) + " · $unit")
             }
         }.start()
     }

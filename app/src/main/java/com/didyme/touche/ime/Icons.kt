@@ -76,6 +76,36 @@ object Icons {
         lineTo(19f, 22f); lineTo(18.2f, 19.8f); lineTo(16f, 19f); lineTo(18.2f, 18.2f); close()
     }
 
+    // L'Aide IA.
+    val briefcase = Path().apply {
+        addRoundRect(4f, 8f, 20f, 19f, 1.5f, 1.5f, Path.Direction.CW)
+        moveTo(9f, 8f); lineTo(9f, 5f); lineTo(15f, 5f); lineTo(15f, 8f); moveTo(4f, 13f); lineTo(20f, 13f)
+    }
+    val shorter = Path().apply { moveTo(4f, 7f); lineTo(20f, 7f); moveTo(4f, 12f); lineTo(14f, 12f); moveTo(4f, 17f); lineTo(10f, 17f) }
+    val lines = Path().apply {
+        moveTo(5f, 5f); lineTo(19f, 5f); moveTo(5f, 9.5f); lineTo(19f, 9.5f); moveTo(5f, 14f); lineTo(14f, 14f); moveTo(5f, 18.5f); lineTo(10f, 18.5f)
+    }
+    val heart = Path().apply {
+        moveTo(12f, 20f); cubicTo(12f, 20f, 4.5f, 15.4f, 4.5f, 10f); cubicTo(4.5f, 5.6f, 10.2f, 4.6f, 12f, 8f)
+        cubicTo(13.8f, 4.6f, 19.5f, 5.6f, 19.5f, 10f); cubicTo(19.5f, 15.4f, 12f, 20f, 12f, 20f); close()
+    }
+    val bulb = Path().apply {
+        moveTo(9f, 18f); lineTo(15f, 18f); moveTo(10f, 21f); lineTo(14f, 21f)
+        moveTo(9.5f, 15.5f); cubicTo(9.5f, 13.6f, 6f, 13f, 6f, 9f); cubicTo(6f, 1f, 18f, 1f, 18f, 9f); cubicTo(18f, 13f, 14.5f, 13.6f, 14.5f, 15.5f); close()
+    }
+    val reply = Path().apply {
+        moveTo(10f, 7f); lineTo(4f, 12.5f); lineTo(10f, 18f); moveTo(4f, 12.5f); lineTo(14f, 12.5f); cubicTo(18f, 12.5f, 20f, 14.5f, 20f, 18.5f)
+    }
+    val pen = Path().apply { moveTo(4f, 20f); lineTo(5f, 16f); lineTo(16f, 5f); lineTo(19f, 8f); lineTo(8f, 19f); close(); moveTo(14f, 7f); lineTo(17f, 10f) }
+    val book = Path().apply {
+        moveTo(5f, 17f); lineTo(5f, 4f); lineTo(19f, 4f); lineTo(19f, 20f); lineTo(8f, 20f)
+        cubicTo(4f, 20f, 4f, 14f, 8f, 14f); lineTo(19f, 14f)
+    }
+    val copy = Path().apply {
+        addRoundRect(9f, 9f, 20f, 20f, 2f, 2f, Path.Direction.CW); moveTo(5f, 15f); lineTo(5f, 4f); lineTo(15f, 4f)
+    }
+    val again = Path().apply { addArc(5f, 5f, 19f, 19f, 0f, 315f); moveTo(17.4f, 3f); lineTo(17.4f, 7.2f); lineTo(13.2f, 7.2f) }
+
     val mic = Path().apply {
         addRoundRect(9f, 3f, 15f, 14f, 3f, 3f, Path.Direction.CW)
         moveTo(5.5f, 11f); cubicTo(5.5f, 19.7f, 18.5f, 19.7f, 18.5f, 11f)
